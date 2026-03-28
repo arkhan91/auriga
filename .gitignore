@@ -16,6 +16,9 @@ emulator/build/
 sim/work/
 sim/**/*.wlf
 sim/**/*.vstf
+src/common/tb/modelsim_build/
+src/common/tb/logs/
+obj_dir/
 *.vcd
 *.shm
 transcript
