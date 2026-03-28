@@ -1,0 +1,89 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+import json
+
+class SPIConfigGUI:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("SPI Configuration GUI")
+        self.root.geometry("700x800")
+
+        # Variables to hold configuration settings
+        self.frame_size_var = tk.StringVar(value='32')
+        self.integrity_var = tk.StringVar(value='CRC')
+        self.entries = {}  # Stores widgets for user inputs
+
+        # Setup GUI components
+        self.setup_general_settings()
+        self.canvas = self.setup_canvas()
+        self.setup_mosi_configuration()
+        self.setup_buttons()
+
+    def setup_general_settings(self):
+        """ Sets up general settings frame including the frame size combobox. """
+        general_frame = ttk.LabelFrame(self.root, text='SPI General Settings', padding=(20, 10))
+        general_frame.pack(fill='x', expand=True, padx=10, pady=10)
+
+        # Frame size selection
+        ttk.Label(general_frame, text="Frame Size:").grid(row=0, column=0, padx=5, pady=5)
+        frame_size_dropdown = ttk.Combobox(
+            general_frame, textvariable=self.frame_size_var,
+            values=["8", "16", "32", "48", "64"], state="readonly"
+        )
+        frame_size_dropdown.grid(row=0, column=1, padx=5, pady=5)
+        frame_size_dropdown.bind("<<ComboboxSelected>>", self.update_frame_size)
+
+    def setup_canvas(self):
+        """ Creates a canvas for visualizing MOSI frames. """
+        canvas_frame = ttk.Frame(self.root, padding=(10, 10))
+        canvas_frame.pack(fill='both', expand=True)
+        canvas = tk.Canvas(canvas_frame, bg='white', width=600, height=200)
+        canvas.pack()
+        return canvas
+
+    def setup_mosi_configuration(self):
+        """ Configures MOSI frame settings including starting and ending points. """
+        mosi_frame = ttk.LabelFrame(self.root, text='MOSI Configuration', padding=(20, 10))
+        mosi_frame.pack(fill='x', expand=True, padx=10, pady=10)
+
+        # Example entry for start and end configuration
+        ttk.Label(mosi_frame, text="Start Point:").grid(row=0, column=0, padx=5, pady=5)
+        start_entry = ttk.Entry(mosi_frame, width=20)
+        start_entry.grid(row=0, column=1, padx=5, pady=5)
+        self.entries['Start'] = start_entry
+
+        ttk.Label(mosi_frame, text="End Point:").grid(row=1, column=0, padx=5, pady=5)
+        end_entry = ttk.Entry(mosi_frame, width=20)
+        end_entry.grid(row=1, column=1, padx=5, pady=5)
+        self.entries['End'] = end_entry
+
+    def setup_buttons(self):
+        """ Creates buttons for saving configurations and exiting the application. """
+        button_frame = ttk.Frame(self.root, padding=(10, 10))
+        button_frame.pack(fill='x', expand=True)
+
+        save_btn = ttk.Button(button_frame, text="Save Configuration", command=self.save_configuration)
+        save_btn.pack(side=tk.LEFT, padx=10, pady=10)
+
+        exit_btn = ttk.Button(button_frame, text="Exit", command=self.root.destroy)
+        exit_btn.pack(side=tk.RIGHT, padx=10, pady=10)
+
+    def update_frame_size(self, event=None):
+        """ Update GUI based on frame size selected by the user. """
+        # This function can be expanded to update other components based on the frame size.
+        print(f"Frame size updated to {self.frame_size_var.get()}")
+
+    def save_configuration(self):
+        """ Saves the current configuration to a JSON file. """
+        try:
+            data = {key: entry.get() for key, entry in self.entries.items()}
+            with open("config.json", "w") as f:
+                json.dump(data, f, indent=4)
+            messagebox.showinfo("Success", "Configuration saved to config.json")
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to save configuration: {str(e)}")
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = SPIConfigGUI(root)
+    root.mainloop()

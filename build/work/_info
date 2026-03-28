@@ -1,0 +1,36 @@
+m255
+K4
+z2
+!s11f vlog 2020.1 2020.02, Feb 28 2020
+!s112 1.1
+!i10d 8192
+!i10e 25
+!i10f 100
+cModel Technology
+Z0 d/mnt/968ACA688ACA4489/Development/hardware/auriga/build
+vcore_tb
+DXx6 sv_std 3 std 0 22 VYECXdT12H8WgbUP_5Y6:3
+!s110 1757355286
+!i10b 1
+!s100 KiDg93OaMKoT?5UT20cM10
+!s11b Dg1SIo80bB@j0V0VzS_@n1
+Ih8_kTJzoVbb^W:U7Kgf:V2
+VDg1SIo80bB@j0V0VzS_@n1
+S1
+R0
+w1757246368
+8../src/core/tb/core_tb.sv
+F../src/core/tb/core_tb.sv
+!i122 3
+L0 1 126
+OV;L;2020.1;71
+r1
+!s85 0
+31
+!s108 1757355286.000000
+!s107 ../src/core/tb/core_tb.sv|
+!s90 -sv|-timescale=1ns/1ps|-work|work|-f|fileslist.f|
+!i113 1
+o-sv -timescale=1ns/1ps -work work
+!s92 -sv -timescale=1ns/1ps -work work +incdir+../src/common +incdir+../src/core +incdir+../src/controller +incdir+../src/interconnects +incdir+../src/memory +incdir+../src/peripherals +incdir+../src/system
+tCvgOpt 0

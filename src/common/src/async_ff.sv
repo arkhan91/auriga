@@ -2,7 +2,7 @@
 // LICENSE
 module async_ff  #(
     parameter int unsigned LEVELS = 2,
-    parameter int unsigned WIDTH  = 2,
+    parameter int unsigned WIDTH  = 2
     
 )(
     input  logic                wclk_i,
@@ -85,7 +85,9 @@ always_ff @(posedge rclk_i or negedge rclk_i) begin
     if (!rarst_ni) begin
         sync_q[LEVELS-1:1] <= '0;
     end else begin
-        sync_data_q <= (rising_edge_o) ? sync_data_d[LEVELS-1:1];
+        if(rising_edge_o) begin
+            sync_data_q <= sync_data_d[LEVELS-1:1]; 
+        end
     end     
 end
 assign stream_o = sync_data_q[LEVELS-1];

@@ -1,74 +1,179 @@
 import core_pkg::*;
 
-//import "DPI-C" function read_elf(input string filename);
-//import "DPI-C" function byte get_section(output longint address, output longint len)mailbox mbx
-import "DPI-C" context function byte read_section (input longint address,inout byte buffer[]);
-module auriga_harness 
-  (
-    input logic clk_i,     
-    input logic arst_ni
-    
-    
-  );
-    
+module auriga_harness (
+    input logic clk_i,         // Clock input, controlled by the C++ file
+    input logic arst_ni,       // Asynchronous reset (active low), controlled by the C++ file
 
- `ifndef VERILATOR
+    // Core I/O signals
+    output logic inst_req_o,          // Instruction request signal
+    input  logic inst_grnt_i,         // Instruction grant signal
+    output logic [31:0] inst_addr_o,  // Instruction address
+    input  logic [31:0] inst_data_i,  // Instruction data
+    input  logic inst_valid_i,        // Instruction valid signal
 
-  logic clk_i,     
-        arst_ni;
-  
-  logic clk;
-  
+    output logic data_mem_req_o,      // Data memory request signal
+    input  logic data_mem_grnt_i,     // Data memory grant signal
+    output logic [31:0] data_mem_addr_o, // Data memory address
+    input  logic [31:0] data_mem_rdata_i, // Data memory read data
+    output logic [31:0] data_mem_wdata_o, // Data memory write data
+    output logic data_mem_valid_o,    // Data memory valid signal
+    output logic data_mem_ren_o,      // Data memory read enable
+    output logic data_mem_wen_o       // Data memory write enable
+);
 
-  parameter real  CLK1G_PERIOD = 1.0ns;   // 1.0Hz
-    
-  /* Create common 1GHz clock for Core */ 
-  initial begin: clocking_block
-    clk = 0; 
-    forever #(CLK1G_PERIOD/2) clk = ~clk;
-  end: clocking_block
-  
-  assign  clk_i = clk;
-  
-  // Selective resets for all clock domains
-  task assert_rst(int unsigned n = 1);
-    arst_ni = 0;
-    repeat(n) @(posedge clk_i);
-    arst_ni = 1;
-  endtask
-    
+// Instruction and data memory arrays
+logic [31:0] instruction_memory [0:4095]; // 4096 x 32-bit instruction memory
+logic [31:0] data_memory [0:4095];        // 4096 x 32-bit data memory
 
 
-  task wait_1G_cycles(int unsigned n);
-    repeat(n) @(posedge clk);
-  endtask
-         
-`endif
+    // Mock signals for testing
+logic mock_inst_grnt;
+logic [31:0] mock_inst_data;
+logic mock_inst_valid;
+
+logic mock_data_mem_grnt;
+logic [31:0] mock_data_mem_rdata;
+
+// Assign mock signals to module inputs
+//assign inst_grnt_i = mock_inst_grnt;
+//assign inst_data_i = mock_inst_data;
+//assign inst_valid_i = mock_inst_valid;
+//
+//assign data_mem_grnt_i = mock_data_mem_grnt;
+//assign data_mem_rdata_i = mock_data_mem_rdata;
 
 
-core #(
-) u_core(
-    .clk_i(clk_i),
-    .arst_ni(arst_ni),
-    
-    .inst_req_o(inst_req_o),
-    .inst_grnt_i(inst_grnt_i),
-    .inst_addr_o(inst_addr_o),
-    .inst_data_i(32'b111111001110_00001_000_01111_0010011),
-    .inst_valid_i(1'b1),   
-    
-    .data_mem_req_o(data_mem_req),
-    .data_mem_grnt_i(data_mem_grnt),
-    .data_mem_addr_o(data_mem_ad),
-    .data_mem_rdata_i(data_mem_rdata),
-    .data_mem_wdata_o(data_mem_valid),
-    .data_mem_valid_o(data_mem_ren),
-    .data_mem_ren_o(data_mem_wda),
-    .data_mem_wen_o(data_mem_wen)
-    );
-    
-initial begin
- // load_binary();
+
+
+
+    // Instantiate the core module
+core u_core (
+  .clk_i(clk_i),
+  .arst_ni(arst_ni),
+  // Instruction memory interface
+  .inst_req_o(inst_req_o),
+  .inst_grnt_i(mock_inst_grnt),
+  .inst_addr_o(inst_addr_o),
+  .inst_data_i(mock_inst_data),
+  .inst_valid_i(mock_inst_valid),
+  // Data memory interface
+  .data_mem_req_o(data_mem_req_o),
+  .data_mem_grnt_i(mock_data_mem_grnt),
+  .data_mem_addr_o(data_mem_addr_o),
+  .data_mem_rdata_i(mock_data_mem_rdata),
+  .data_mem_wdata_o(data_mem_wdata_o),
+  .data_mem_valid_o(data_mem_valid_o),
+  .data_mem_ren_o(data_mem_ren_o),
+  .data_mem_wen_o(data_mem_wen_o)
+);
+
+    // Task to generate mock instructions
+/*task mock_instructions(
+  input [31:0] address,         // Address of the instruction
+  input string instr_type,      // Instruction type (e.g., "addi", "add")
+  input [4:0]  rd,              // Destination register
+  input [4:0]  rs1,             // Source register 1
+  input [31:0] immediate_or_rs2 // Immediate value or Source register 2
+);
+  begin
+      case (instr_type)
+          "addi": mock_inst_data = {immediate_or_rs2[11:0], rs1, 3'b000, rd, 7'b0010011}; // ADDI
+          "add" : mock_inst_data = {7'b0000000, immediate_or_rs2[4:0], rs1, 3'b000, rd, 7'b0110011}; // ADD
+          "ld"  : mock_inst_data = {immediate_or_rs2[11:0], rs1, 3'b011, rd, 7'b0000011}; // Load Word (LD)
+          "st"  : mock_inst_data = {immediate_or_rs2[11:5], rd, rs1, 3'b010, immediate_or_rs2[4:0], 7'b0100011}; // Store Word (ST)
+          default: mock_inst_data = 32'h00000000; // NOP
+      endcase
+      $display("Generated instruction: %b (type: %s)", mock_inst_data, instr_type);
+      
+  end
+endtask
+*/
+// Mock data memory logic (registered interface to avoid combinational feedback loops)
+always_ff @(posedge clk_i or negedge arst_ni) begin
+    if (!arst_ni) begin
+        mock_data_mem_rdata <= 32'h00000000;
+        mock_data_mem_grnt <= 1'b1;
+    end else begin
+        mock_data_mem_grnt <= 1'b1;
+        if (data_mem_req_o) begin
+            if (data_mem_wen_o) begin
+                data_memory[data_mem_addr_o[7:2]] <= data_mem_wdata_o;
+            end
+            if (data_mem_ren_o) begin
+                mock_data_mem_rdata <= data_memory[data_mem_addr_o[7:2]];
+            end else begin
+                mock_data_mem_rdata <= 32'h00000000;
+            end
+        end else begin
+            mock_data_mem_rdata <= 32'h00000000;
+        end
+    end
 end
 
-endmodule:auriga_harness
+
+// Mock instruction memory logic (registered interface to avoid combinational feedback loops)
+always_ff @(posedge clk_i or negedge arst_ni) begin
+    if (!arst_ni) begin
+        mock_inst_data  <= 32'h00000000;
+        mock_inst_valid <= 1'b0;
+        mock_inst_grnt  <= 1'b1;
+    end else begin
+        mock_inst_grnt <= 1'b1;
+        if (inst_req_o) begin
+            mock_inst_data  <= instruction_memory[inst_addr_o[7:2]];
+            mock_inst_valid <= 1'b1;
+        end else begin
+            mock_inst_data  <= 32'h00000000;
+            mock_inst_valid <= 1'b0;
+        end
+    end
+end
+
+    // Task to load instructions into instruction memory
+task load_instructions();
+begin
+    // Load benchmark image into instruction memory (generated by sw/simple/benchmark_runner.sh)
+    if (!$test$plusargs("use_default_bench")) begin
+        $readmemh("../sw/simple/hello_world_ld.mem", instruction_memory);
+    end else begin
+        $readmemh("../sw/simple/drystone_nostd.mem", instruction_memory);
+    end
+end
+endtask
+
+    // Task to load data into data memory
+task load_data();
+begin
+    data_memory[1] = 32'hDEADBEEF; // Example data
+    data_memory[2] = 32'hCAFEBABE;
+    data_memory[3] = 32'h12345678;
+    data_memory[4] = 32'hFEDCBA98;
+end
+endtask
+
+// Testbench initial block
+initial begin
+$display("Starting simulation...");
+
+// Load instructions and data
+load_instructions();
+load_data();
+
+// Wait for reset deassertion
+@(posedge arst_ni);
+
+// Simulate for 100 cycles
+repeat (100) @(posedge clk_i);
+
+// End simulation
+$display("Simulation complete.");
+$finish;
+end
+
+initial begin
+    $display("Time\tClock\tReset\tPC\tInst\tALU Result");
+    $monitor("%0t\t%b\t%b\t%h\t%h\t%h", $time, clk_i, arst_ni, inst_addr_o, mock_inst_data, data_mem_wdata_o);
+
+end
+
+endmodule : auriga_harness

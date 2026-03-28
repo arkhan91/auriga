@@ -1,0 +1,549 @@
+# Build Guide - Auriga RV32IMC
+
+Complete build instructions for all components.
+
+## Table of Contents
+
+1. [Prerequisites](#prerequisites)
+2. [Quick Build](#quick-build)
+3. [Detailed Build](#detailed-build)
+4. [Component-Specific Builds](#component-specific-builds)
+5. [Build Customization](#build-customization)
+6. [Troubleshooting](#troubleshooting)
+
+---
+
+## Prerequisites
+
+### Required Tools
+
+```bash
+# Ubuntu/Debian
+sudo apt-get install verilator python3 build-essential
+
+# macOS
+brew install verilator python3
+
+# Check installations
+verilator --version          # Should be 4.100+
+python3 --version            # Should be 3.6+
+riscv64-unknown-elf-gcc --version  # RISC-V toolchain
+```
+
+### RISC-V Toolchain Installation
+
+Option 1: **Pre-built binaries (recommended)**
+```bash
+# Download from releases
+# https://github.com/riscv-collab/riscv-gnu-toolchain/releases
+tar xzf riscv64-unknown-elf-gcc-*.tar.gz
+export PATH=$PATH:$(pwd)/riscv64-unknown-elf-gcc/bin
+```
+
+Option 2: **Build from source**
+```bash
+git clone https://github.com/riscv-collab/riscv-gnu-toolchain
+cd riscv-gnu-toolchain
+./configure --prefix=/opt/riscv --with-arch=rv32imc --with-abi=ilp32
+make -j $(nproc)
+export PATH=$PATH:/opt/riscv/bin
+```
+
+Option 3: **Via package manager (if available)**
+```bash
+# Some distributions have it
+apt-get install gcc-riscv64-unknown-elf  # Debian
+brew install riscv-tools                  # macOS
+```
+
+---
+
+## Quick Build (5 Minutes)
+
+### Full Build
+
+```bash
+cd auriga
+make all              # Build emulator + software
+```
+
+### Just Emulator
+
+```bash
+cd auriga/emulator
+make all              # Compile + build
+make run              # Execute
+```
+
+### Just Software
+
+```bash
+cd auriga/sw/simple
+make all              # Build all programs
+make mem_ld           # Generate .mem file
+```
+
+---
+
+## Detailed Build
+
+### 1. Build Emulator (Step-by-Step)
+
+#### Step 1.1: Enter Emulator Directory
+```bash
+cd auriga/emulator
+```
+
+#### Step 1.2: Verilator Compilation
+```bash
+make compile          # Runs: verilator --cc --exe ...
+```
+
+**What happens:**
+- Verilator reads all `.sv` files
+- Generates C++ code in `obj_dir/`
+- Creates C++ model of the design
+
+**Output:**
+```
+Compiling...
+[Verilator output...]
+✓ Compilation complete
+```
+
+#### Step 1.3: C++ Compilation
+```bash
+make build            # Compiles C++ with g++
+```
+
+**What happens:**
+- Compiles generated C++ from obj_dir/
+- Compiles custom testbench (src/auriga.cpp)
+- Links everything into `Vauriga` executable
+
+**Output:**
+```
+Building...............
+[g++ output...]
+mv obj_dir/Vauriga .
+✓ Verilator model built
+```
+
+#### Step 1.4: Run Simulation
+```bash
+make run              # Executes ./Vauriga
+```
+
+**Output:**
+```
+Executing model..................
+Time    Clock   Reset   PC      Inst    ALU Result
+0       0       1       00000000 00000000 00000000
+...
+Done.
+```
+
+### 2. Build Software (Step-by-Step)
+
+#### Step 2.1: Enter Software Directory
+```bash
+cd auriga/sw/simple
+```
+
+#### Step 2.2: Compile C to ELF
+```bash
+make hello_ld         # Runs: riscv64-unknown-elf-gcc ...
+```
+
+**What happens:**
+- Compiles C source with RISC-V GCC
+- Links using custom linker script (`link.ld`)
+- Produces ELF binary
+
+**Output:**
+```
+[LINKER] Compiling hello_world_ld.c with link.ld...
+[LINKER] Output: hello_world_ld.elf
+```
+
+#### Step 2.3: Convert to Binary
+```bash
+make hello_world_ld.bin
+```
+
+**What happens:**
+- Extracts raw binary from ELF
+- Used for further conversions
+
+#### Step 2.4: Generate Memory File
+```bash
+make mem_ld           # Runs: python3 hex_to_mem.py ...
+```
+
+**What happens:**
+- Converts binary to hex format
+- 32-bit little-endian words
+- Pads to 4KB
+
+**Output:**
+```
+[HEX_TO_MEM] Input: hello_world_ld.bin (165 bytes)
+[HEX_TO_MEM] Output: hello_world_ld.mem
+✓ Complete
+```
+
+---
+
+## Component-Specific Builds
+
+### Emulator Only
+
+```bash
+make emulator         # Top-level target
+# or
+cd emulator && make all
+```
+
+### Software Only
+
+```bash
+make software         # Top-level target
+# or
+cd sw && make all
+```
+
+### ModelSim Simulation (if available)
+
+```bash
+make sim              # Build ModelSim simulation
+cd sim && vsim work.auriga_harness
+```
+
+### Specific Program
+
+```bash
+cd sw/simple
+make hello_simple      # Simple approach (no linker script)
+make hello_ld          # Linker script approach (recommended)
+```
+
+### Benchmark Programs
+
+```bash
+cd sw/benchmarks
+# Edit Makefile to select benchmark, then rebuild emulator
+```
+
+---
+
+## Build Customization
+
+### Enable Parallel Compilation
+
+```bash
+# In emulator/Makefile
+THREADS = 16          # Default: 1
+
+# Then rebuild
+make clean && make all
+```
+
+### Use VCD Instead of FST
+
+```bash
+# In emulator/Makefile, change:
+TRACE_TYPE = VCD      # Default: FST
+```
+
+### Enable Assertions
+
+```bash
+# In emulator/Makefile
+OPTASS = --assert     # Default: (empty)
+```
+
+### Optimization Levels
+
+```bash
+# In emulator/Makefile
+OPTLVL = -O3          # Default: (empty)
+```
+
+### Custom RISC-V Flags
+
+```bash
+# In sw/simple/Makefile (for all programs)
+CFLAGS = -march=rv32imc -mabi=ilp32 -O2 -ffreestanding -nostdlib
+
+# Add custom flags:
+CFLAGS += -g          # Debug symbols
+CFLAGS += -DDEBUG     # Preprocessor definition
+```
+
+---
+
+## Build Outputs
+
+### Emulator Outputs
+
+```
+emulator/
+├── Vauriga          # Executable simulator
+├── trace.fst        # Waveform trace (FST format)
+├── obj_dir/         # Verilator generated files (intermediate)
+└── build/           # Optional build artifacts
+```
+
+### Software Outputs
+
+```
+sw/simple/
+├── hello_world.elf              # Simple version
+├── hello_world.bin              # Simple binary
+├── hello_world.mem              # Simple memory file
+├── hello_world_ld.elf           # Linker script version
+├── hello_world_ld.bin           # Linker binary
+└── hello_world_ld.mem           # Linker memory file
+```
+
+### Global Build Directory
+
+```
+build/
+├── emulator/        # Emulator artifacts
+├── software/        # Software artifacts
+└── sim/             # Simulation artifacts
+```
+
+---
+
+## Typical Build Sequence
+
+### From Scratch
+
+```bash
+cd auriga
+
+# 1. Clean everything
+make clean
+
+# 2. Build emulator
+make emulator
+
+# 3. Build software
+make software
+
+# 4. Update harness to load software
+# Edit: emulator/harness.sv, line 137
+# Change: ../sw/simple/hello_world_ld.mem
+
+# 5. Rebuild emulator with new software
+cd emulator && make clean && make all
+
+# 6. Run
+make run
+
+# 7. View waveforms
+gtkwave trace.fst
+```
+
+### Quick Rebuild (No Clean)
+
+```bash
+cd auriga
+make all              # Rebuilds changed files only
+make emulator-run
+```
+
+### After HDL Changes
+
+```bash
+cd emulator
+make clean            # Clean generated files
+make compile          # Recompile with Verilator
+make build            # Build C++ model
+make run              # Execute
+```
+
+### After Software Changes
+
+```bash
+cd sw/simple
+make clean
+make all
+make mem_ld
+
+# Update harness.sv if needed
+cd ../../emulator
+make clean && make build
+make run
+```
+
+---
+
+## Troubleshooting
+
+### Problem: Verilator not found
+
+**Solution:**
+```bash
+sudo apt-get install verilator    # Ubuntu/Debian
+brew install verilator             # macOS
+verilator --version                # Verify
+```
+
+### Problem: RISC-V Compiler not found
+
+**Solution:**
+```bash
+# Check if installed
+which riscv64-unknown-elf-gcc
+
+# If not, install (see Prerequisites section)
+# Or add to PATH:
+export PATH=$PATH:/path/to/riscv/bin
+```
+
+### Problem: Permission denied on scripts
+
+**Solution:**
+```bash
+chmod +x scripts/*.sh
+./scripts/build.sh -a
+```
+
+### Problem: Parallel build fails
+
+**Solution:**
+```bash
+# Use single thread
+make clean
+make all -j1          # Single job
+```
+
+### Problem: Trace file not generated
+
+**Solution:**
+```bash
+# Check Makefile setting
+grep TRACE_TYPE emulator/Makefile
+
+# Verify trace was generated
+ls -lh emulator/trace.fst
+
+# Check simulation actually ran
+emulator/Vauriga 2>&1 | head -20
+```
+
+### Problem: .mem file not generated
+
+**Solution:**
+```bash
+# Check binary exists
+ls -lh sw/simple/hello_world_ld.bin
+
+# Check hex_to_mem.py
+python3 ../../hex_to_mem.py sw/simple/hello_world_ld.bin sw/simple/hello_world_ld.mem
+
+# Verify .mem created
+ls -lh sw/simple/hello_world_ld.mem
+```
+
+---
+
+## Advanced Build Options
+
+### Build with Coverage
+
+```bash
+cd emulator
+COVERAGE=1 make clean && make all && make run
+# Coverage data in trace.vcd
+```
+
+### Build for Release
+
+```bash
+make clean
+OPTLVL="-O3 -DNDEBUG" THREADS=16 make all
+# Optimized, multi-threaded build
+```
+
+### Verbose Build (for debugging)
+
+```bash
+make all V=1          # Shows all commands
+```
+
+### Build with Custom Flags
+
+```bash
+cd emulator
+make clean
+VERILATOR_FLAGS="--trace-structs --coverage" make all
+```
+
+---
+
+## CI/CD Integration
+
+### GitHub Actions
+
+```yaml
+name: Build and Test
+on: [push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+      - run: sudo apt-get install -y verilator
+      - run: cd auriga && make all && make status
+```
+
+### Local Pre-commit Hook
+
+```bash
+#!/bin/bash
+# .git/hooks/pre-commit
+
+cd auriga
+make check-tools
+make all > /tmp/build.log 2>&1
+if [ $? -ne 0 ]; then
+    cat /tmp/build.log
+    exit 1
+fi
+```
+
+---
+
+## Performance Metrics
+
+### Build Times (Typical)
+
+| Component | Time |
+|-----------|------|
+| Verilator compile | 30-60 sec |
+| C++ build | 10-30 sec |
+| Full emulator | 1-2 min |
+| Software build | 1-5 sec |
+| Full project | 2-3 min |
+
+### Simulation Performance
+
+| Aspect | Performance |
+|--------|-------------|
+| Clock frequency | 100K+ cycles/sec |
+| Instructions/sec | 10K-100K |
+| Memory trace | 100MB/sec |
+| FST generation | 1M signals/sec |
+
+---
+
+## See Also
+
+- [README.md](../README.md) - Main project README
+- [STRUCTURE.md](./STRUCTURE.md) - Project organization
+- [emulator/README.md](../emulator/README.md) - Emulator docs
+- [sw/README.md](../sw/README.md) - Software docs

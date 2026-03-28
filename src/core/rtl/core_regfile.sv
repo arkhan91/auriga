@@ -20,50 +20,77 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
 */
+
 /***************************************************************************************
-File name     : branch_sel.sv
+File name     : core_regfile.sv
 Project       : Auriga
 Language      : SystemVerilog
-Description   : Branch selector
+Description   : Register file module for RISC-V processor core. 
+                - Supports dual-port read and single-port write operations.
+                - Handles 32 registers of 32-bit width.
+                - Implements synchronous write and asynchronous reset.
 ***************************************************************************************/
 
-  module core_regfile 
-  (
-    input  logic        clk_i,
-    input  logic        arst_ni,
-    input  logic        rdes_we_i,
-    input  logic [4:0]  rsrc0_addr_i,
-    input  logic [4:0]  rsrc1_addr_i,
-    input  logic [4:0]  rdes_addr_i,
-    input  logic [31:0] rdes_data_i,
-    output logic [31:0] rsrc0_data_o,
-    output logic [31:0] rsrc1_data_o
-  );
-     
-    localparam int unsigned OPRAND_ADDR_WIDTH = 5;
-    localparam int unsigned OPRAND_DATA_WIDTH = 32;
-    logic [OPRAND_DATA_WIDTH-1:0] regfile [2**OPRAND_ADDR_WIDTH];
-    
-    core_pkg::register_file_t rs0_addr;
-    core_pkg::register_file_t rs1_addr;
-    core_pkg::register_file_t rd_addr;
+import core_pkg::*;
 
-    assign rs0_addr = core_pkg::register_file_t'(rsrc0_addr_i);
-    assign rs1_addr = core_pkg::register_file_t'(rsrc1_addr_i);
-    assign rd_addr  = core_pkg::register_file_t'(rdes_addr_i);
+module core_regfile #(
+    parameter bit DEBUG_REGFILE = 1'b0 // Set to 1 to enable register write logging
+)(
+    input  logic        clk_i,           // Clock signal
+    input  logic        arst_ni,         // Asynchronous reset (active low)
+    input  logic        stall_i,         // stalling
+    input  logic        rdes_we_i,       // Write enable signal
+    input  logic [4:0]  rsrc0_addr_i,    // Address of source register 0
+    input  logic [4:0]  rsrc1_addr_i,    // Address of source register 1
+    input  logic [4:0]  rdes_addr_i,     // Address of destination register
+    input  logic [31:0] rdes_data_i,     // Data to write to destination register
+    output logic [31:0] rsrc0_data_o,    // Data read from source register 0
+    output logic [31:0] rsrc1_data_o     // Data read from source register 1
+);
 
+    // Parameters
+    localparam int unsigned REG_ADDR_WIDTH = 5;   // Width of register addresses
+    localparam int unsigned REG_DATA_WIDTH = 32;  // Width of register data
+    localparam int unsigned NUM_REGISTERS  = 1 << REG_ADDR_WIDTH; // Total number of registers
+
+    // Register file array
+    logic [REG_DATA_WIDTH-1:0] regfile [NUM_REGISTERS-1:0];
+
+    // Internal signals for address mapping
+    logic [REG_ADDR_WIDTH-1:0] rs0_addr;
+    logic [REG_ADDR_WIDTH-1:0] rs1_addr;
+    logic [REG_ADDR_WIDTH-1:0] rd_addr;
+
+    // Address assignments
+    assign rs0_addr = rsrc0_addr_i;
+    assign rs1_addr = rsrc1_addr_i;
+    assign rd_addr  = rdes_addr_i;
+
+    // Read logic: Registers are read on the positive clock edge
     always_ff @(posedge clk_i) begin
-        rsrc0_data_o <= regfile[rsrc0_addr_i];
-        rsrc1_data_o <= regfile[rsrc1_addr_i];
+        if (!stall_i) begin
+            rsrc0_data_o <= regfile[rs0_addr]; // Read data from source register 0
+            rsrc1_data_o <= regfile[rs1_addr]; // Read data from source register 1
+        end
     end
-    
-    
-    always_ff @(posedge clk_i) begin
-      if (rdes_we_i && rdes_addr_i!='d0)
-        regfile[rdes_addr_i] <= rdes_data_i;
+
+    // Write logic: Registers are written on the positive clock edge
+    // Reset logic: Registers are reset asynchronously when `arst_ni` is low
+    always_ff @(posedge clk_i or negedge arst_ni) begin
+        if (!arst_ni) begin
+            // Asynchronous reset: Initialize all registers to 0
+            for (int i = 0; i < NUM_REGISTERS; i++) begin
+                regfile[i] <= '0;
+            end
+        end else if (rdes_we_i && rd_addr != 'd0 && !stall_i) begin
+            // Write operation: Write to destination register (except x0, which is hardwired to 0 in RISC-V)
+            regfile[rd_addr] <= rdes_data_i;
+
+            if (DEBUG_REGFILE) begin
+                $display("[REGFILE] cycle=%0t: x%0d <= 0x%08h", $time, rd_addr, rdes_data_i);
+            end
+        end
     end
-    
-    
-  endmodule :core_regfile 
+
+endmodule : core_regfile

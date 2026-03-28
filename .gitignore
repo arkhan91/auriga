@@ -1,0 +1,235 @@
+# Auriga RV32IMC Project - Git Ignore Rules
+
+# ============================================
+# Build Artifacts & Generated Files
+# ============================================
+
+# Emulator/Verilator
+emulator/obj_dir/
+emulator/V*
+emulator/*.fst
+emulator/*.vcd
+emulator/Vauriga
+emulator/build/
+
+# ModelSim/Questa
+sim/work/
+sim/**/*.wlf
+sim/**/*.vstf
+*.vcd
+*.shm
+transcript
+work/
+
+# Synthesis outputs
+build/synth/
+*.rpt
+*.dcp
+*.edn
+*.runs/
+
+# ============================================
+# Software Build Artifacts
+# ============================================
+
+# ELF, binaries, maps
+*.elf
+*.bin
+*.hex
+*.mem
+*.map
+*.o
+*.a
+*.so
+*.d
+sw/build/
+sw/**/build/
+sw/**/*.elf
+sw/**/*.bin
+sw/**/*.mem
+
+# C/C++ compilation
+*.o
+*.obj
+*.do_o
+*.so
+*.so.*
+*.dylib
+*.lo
+*.la
+*.lai
+
+# ============================================
+# IDE & Editor Files
+# ============================================
+
+# VS Code
+.vscode/
+*.code-workspace
+.history/
+
+# Vim/Neovim
+*~
+.*.swo
+.*.swp
+*.vim
+
+# Emacs
+*~
+.\#*
+\#*\#
+.emacs.d/
+
+# Sublime
+*.sublime-workspace
+*.sublime-project
+
+# Visual Studio
+.vs/
+.vscode/
+*.sln.iml
+
+# JetBrains IDEs
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# ============================================
+# OS & System Files
+# ============================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+.Trash-*
+.nfs*
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ============================================
+# Temporary & Cache Files
+# ============================================
+
+# Compiler caches
+*.gch
+*.pch
+.cache/
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile.cmake
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+.pytest_cache/
+.tox/
+.coverage
+
+# Dependencies
+node_modules/
+.npm
+
+# Logs
+*.log
+logs/
+*.swp
+
+# ============================================
+# Project-Specific Patterns
+# ============================================
+
+# Don't ignore these even though they match patterns above
+!.gitkeep
+!.gitignore
+!Makefile
+!**/Makefile
+
+# ModelSim work library (but keep structure)
+sim/work/.gitkeep
+
+# Build directories (keep structure)
+build/
+build/.gitkeep
+build/**/.gitkeep
+emulator/build/.gitkeep
+sw/build/.gitkeep
+sim/build/.gitkeep
+
+# Wave files
+waves/*.work
+waves/*.vcd
+waves/*.fst
+
+# Keep directory structures
+!**/
+!.github/
+
+# ============================================
+# Don't Ignore Source Code & Documentation
+# ============================================
+
+# Make sure we track all HDL
+!*.sv
+!*.v
+!*.vhdl
+
+# Make sure we track all software
+!*.c
+!*.cpp
+!*.h
+!*.hpp
+!*.s
+!*.ld
+
+# Make sure we track documentation
+!*.md
+!*.txt
+!*.rst
+
+# Configuration files (usually tracked)
+!*.json
+!.github/
+!.gitmodules
+
+# ============================================
+# Large Files & Binaries (Optional)
+# ============================================
+
+# Compiled cross-compiler (large!)
+# Uncomment if needed:
+# tools/riscv-gnu-toolchain/build/
+# tools/oss-cad-suite/
+
+# ISE/Vivado projects (large!)
+*.xise
+*.ise
+*.xpr
+*.bit
+*.mcs

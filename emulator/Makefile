@@ -1,9 +1,9 @@
 
 VERILATOR = verilator
 GTKWAVE = gtkwave
-VERILATOR_FLAGS := -Wall --cc --exe --build --trace
+#VERILATOR_FLAGS := -Wall --cc --exe --build --trace --timing --no-timing
 VERILATOR_ROOT ?= $(shell bash -c 'verilator -V|grep VERILATOR_ROOT | head -1 | sed -e "s/^.*=\s*//"')
-
+VERILATOR_FLAGS := --cc --exe --no-timing --timing 
 RTLDIR 	= ../src
 SRCDIR 	= src
 INCDIR 	= include
@@ -20,7 +20,7 @@ OPTLVL  =
 OPTASS  = 
 #~ OPTASS  = --assert
 
-CFLAGS 	= $(OPTLVL) -std=c++11 -DVL_DEBUG -I../$(INCDIR) -lm
+CFLAGS 	= $(OPTLVL) -std=c++20 -DVL_DEBUG -I../$(INCDIR) -lm
 LDFLAGS	=	'-lpthread'
 
 VDEFS		=	+define+SIMULATION
@@ -76,29 +76,51 @@ CFILES	=		$(SRCDIR)/$(TB_NAME).cpp
 VFILES	=	$(RTLDIR)/core/rtl/core_pkg.sv \
 			$(RTLDIR)/core/rtl/core_regfile.sv \
 			$(RTLDIR)/core/rtl/alu.sv \
-			$(RTLDIR)/core/rtl/core_decoder.sv \
+			$(RTLDIR)/core/rtl/core_decoder_rv32m.sv \
 			$(RTLDIR)/core/rtl/core_execution.sv \
 			$(RTLDIR)/core/rtl/core_fetch.sv \
+			$(RTLDIR)/core/rtl/BranchPredictionUnit.sv \
 			$(RTLDIR)/core/rtl/core_mem.sv \
 			$(RTLDIR)/core/rtl/core_writeback.sv \
+			$(RTLDIR)/core/rtl/forwarding_unit.sv \
+			$(RTLDIR)/core/rtl/hazard_detection_unit.sv \
+			$(RTLDIR)/core/rtl/mul_div_unit.sv \
+			$(RTLDIR)/core/rtl/csr_unit.sv \
 			$(RTLDIR)/core/rtl/core.sv \
 			harness.sv
 
 all: build run
 
-help: 
-	@echo "make compile"
+# Quick usage
+# 1) from emulator dir:
+#        make clean && make
+# 2) run program: make run
+# 3) full test workflow: make test
+# 4) rebuild only: make compile
+# 5) extra info: make help
+
+help:
+	@echo "Usage: make [all|compile|build|run|test|clean]"
+	@echo "  all     - compile + run" 
+	@echo "  compile - compile RTL only" 
+	@echo "  build   - build compiled simulation" 
+	@echo "  run     - execute simulation executable" 
+	@echo "  test    - compile + run (same as all)"
+	@echo "  clean   - remove generated files"
 
 compile_rtl:  $(RTL_SRCS) $(TB_SRCS) $(CFILES)
 	@echo "\nCompiling..."
 	@echo $(CFLAGS)
-	$(VERILATOR)  $(OPTASS) $(VOPTS) $(VINCS) -CFLAGS '$(CFLAGS)' -LDFLAGS $(LDFLAGS) $(VDEFS) --top-module $(TOPLEVEL) $(VFILES) --cc --exe $(CFILES) -o V$(TB_NAME)
+	$(VERILATOR) $(VERILATOR_FLAGS) $(OPTASS) $(VOPTS) $(VINCS) -CFLAGS '$(CFLAGS)' -LDFLAGS $(LDFLAGS) $(VDEFS) --top-module $(TOPLEVEL) $(VFILES) --cc --exe $(CFILES) -o V$(TB_NAME)
+
+test: all
+	@echo "\nTest complete."
 
 # compile verilog into C++
 compile: $(RTL_SRCS) $(TB_SRCS) $(CFILES)
 	@echo "\nCompiling..."
 	@echo $(CFLAGS)
-	$(VERILATOR)  $(OPTASS) $(VOPTS) $(VINCS) -CFLAGS '$(CFLAGS)' -LDFLAGS $(LDFLAGS) $(VDEFS) --top-module $(TOPLEVEL) $(VFILES) --cc --exe $(CFILES) -o V$(TB_NAME)
+	$(VERILATOR) $(VERILATOR_FLAGS) $(OPTASS) $(VOPTS) $(VINCS) -CFLAGS '$(CFLAGS)' -LDFLAGS $(LDFLAGS) $(VDEFS) --top-module $(TOPLEVEL) $(VFILES) --cc --exe $(CFILES) -o V$(TB_NAME)
 	
 # compile C++ model into executable
 build: compile | $(OBJ_DIR)

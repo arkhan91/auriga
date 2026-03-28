@@ -26,7 +26,8 @@ always_ff @(posedge clk_i ) begin
 end
 
 always_ff @(posedge clk_i ) begin
-    if (re_i)
-        rdata_o <= dp_ram[raddr_i];end
+    if (re_i) begin
+        rdata_o <= dp_ram[raddr_i];
+    end
 end
 endmodule :dp_memory

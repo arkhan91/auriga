@@ -1,0 +1,12 @@
+{
+    "APB_Address_Width": "8",
+    "APB_Data_Width": "8",
+    "SPI_Shift_Width": "16",
+    "SPI_Counter_Length": "5",
+    "CPOL": "0",
+    "CPHA": "1",
+    "DAISY_Chain_Mode": "1",
+    "Status_Flags": "1",
+    "Address_Position": "1",
+    "Write_Data_Position_Length": "10"
+}

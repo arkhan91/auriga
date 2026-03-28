@@ -20,77 +20,149 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
 */
+
 /***************************************************************************************
-File name     : branch_sel.sv
+File name     : core_execution.sv
 Project       : Auriga
 Language      : SystemVerilog
-Description   : Branch selector
+Description   : Core execution module for the RISC-V processor. 
+                - Integrates the ALU for executing arithmetic and logical operations.
+                - Handles program counter and branching calculations.
+                - Updates internal state and control signals on clock cycles.
 ***************************************************************************************/
 
-module core_execution#(
-    parameter int unsigned DATA_WIDTH         = 32,
-    parameter int unsigned SHAMT_WIDTH        = 5
-  )(
-  
-    input logic                                       clk_i,
-    input logic                                       arst_ni,
+import core_pkg::*; // Import package containing core-specific types and constants.
 
-    input logic                                       stall_i,
+module core_execution #(
+    parameter int unsigned DATA_WIDTH  = 32,    // Data width
+    parameter int unsigned SHAMT_WIDTH = 5      // Shift amount width
+)(
+    input  logic                     clk_i,             // Clock signal
+    input  logic                     arst_ni,           // Asynchronous reset (active low)
+    input  logic                     stall_i,           // stalling
+    input  operands_t                operands_i,        // Operands for ALU operations
+    input  logic [DATA_WIDTH-1:0]    program_cnt_i,     // Current program counter
+    input  core_ctrl_t               core_ctrl_i,       // Input control signals
+    output core_ctrl_t               core_ctrl_o,       // Output control signals
+    output alu_result_t              alu_result_o,      // ALU result output
 
-    input  logic [DATA_WIDTH-1:0]                     operands_a_i,
-    input  logic [DATA_WIDTH-1:0]                     operands_b_i,
-    input  logic [DATA_WIDTH-1:0]                     program_cnt_i,
-    input logic [4:0] rd_addr_i,
+    // CSR interface
+    output logic                     csr_en_o,
+    output csr_op_t                  csr_op_o,
+    output logic [11:0]              csr_addr_o,
+    output logic [31:0]              csr_wdata_o,
+    input  logic [31:0]              csr_rdata_i,
+    input  logic                     csr_valid_i,
 
+    // M-extension busy indicator
+    output logic                     mul_busy_o,
 
-    input  logic [4:0]                                alu_op_i,
-    input  logic                                      invert_i,
-    output logic [DATA_WIDTH-1:0]                     result_o,
-    output logic [DATA_WIDTH:0]                       adder_o,
-    output logic                                      comp_o,
-    output logic [4:0] rd_addr_o
+    // Trap control
+    output logic                     exception_o,
+    output exc_cause_t               exc_cause_o,
+    output logic [31:0]              exc_pc_o,
+    output logic [31:0]              exc_tval_o,
+    output logic                     mret_o,
+    output logic                     sret_o
+);
 
+    // Internal signals
+    alu_result_t alu_result_d;                          // ALU result (combinational)
+    logic        is_csr_instr;
+    logic        is_ecall;
+    logic        is_ebreak;
+    logic        is_mret;
+    logic        is_sret;
+    logic        is_mul_instr;                          // M extension instruction
+    logic [31:0] mul_result;                            // MUL result
+    logic        mul_result_valid;                      // MUL result valid
+    logic        mul_busy;                              // MUL unit busy
+
+    // Decode system instructions
+    always_comb begin
+        is_csr_instr = (core_ctrl_i.csr_ctrl.csr_op != 3'b000); // Any CSR operation
+        is_ecall     = (core_ctrl_i.csr_ctrl.csr_addr == 12'h000 && core_ctrl_i.csr_ctrl.csr_op == 3'b000);
+        is_ebreak    = (core_ctrl_i.csr_ctrl.csr_addr == 12'h001 && core_ctrl_i.csr_ctrl.csr_op == 3'b000);
+        is_mret      = (core_ctrl_i.csr_ctrl.csr_addr == 12'h302 && core_ctrl_i.csr_ctrl.csr_op == 3'b000);
+        is_sret      = (core_ctrl_i.csr_ctrl.csr_addr == 12'h102 && core_ctrl_i.csr_ctrl.csr_op == 3'b000);
+        is_mul_instr = core_ctrl_i.mul_ctrl.mul_en;
+    end
+
+    // ALU Instantiation
+    alu u_alu (
+        .operands_i     (operands_i),                  // Operands for ALU
+        .alu_ctrl_i     (core_ctrl_i.alu_ctrl),      // ALU control signals
+        .branch_ctrl_i  (core_ctrl_i.branch_ctrl),     // Branch control signals
+        .alu_result_o   (alu_result_d),               // ALU result
+        .program_cnt_i  (program_cnt_i)               // Program counter input
     );
 
-  
-    logic [DATA_WIDTH-1:0] result_d; 
-    logic [DATA_WIDTH-1:0] result_q; 
-    logic [DATA_WIDTH:0] adder_d,adder_q;
-    logic comp_d,comp_q;
-    logic [4:0] rd_addr_d,rd_addr_q;
-
-alu #() u_alu(
-    .operands_a_i(operands_a_i),
-    .operands_b_i(operands_b_i),
-    .alu_op_i(alu_op_i),
-    .invert_i(invert_i),
-    .result_o(result_d),
-    .adder_o(adder_d),
-    .comp_o(comp_d)
+    // MUL/DIV Unit Instantiation
+    mul_div_unit u_mul_div_unit (
+        .clk_i          (clk_i),
+        .arst_ni        (arst_ni),
+        .operand_a_i    (operands_i.op_a),
+        .operand_b_i    (operands_i.op_b),
+        .mul_op_i       (core_ctrl_i.mul_ctrl.mul_op),
+        .valid_i        (is_mul_instr && !stall_i),
+        .result_o       (mul_result),
+        .result_valid_o (mul_result_valid),
+        .busy_o         (mul_busy)
     );
-    assign rd_addr_d = rd_addr_i;
+
+    // CSR operations
+    assign csr_en_o    = is_csr_instr && !stall_i;
+    assign csr_op_o    = core_ctrl_i.csr_ctrl.csr_op;
+    assign csr_addr_o  = core_ctrl_i.csr_ctrl.csr_addr;
+    assign csr_wdata_o = operands_i.op_a; // rs1 value for CSR write
+    assign mul_busy_o  = mul_busy;
+
+    // Exception handling
+    always_comb begin
+        exception_o = 1'b0;
+        exc_cause_o = EXC_ILL_INSTR;
+        exc_pc_o    = program_cnt_i;
+        exc_tval_o  = 32'h0;
+        mret_o      = 1'b0;
+        sret_o      = 1'b0;
+
+        if (is_ecall) begin
+            exception_o = 1'b1;
+            exc_cause_o = EXC_ECALL_M; // TODO: determine actual privilege level
+        end else if (is_ebreak) begin
+            exception_o = 1'b1;
+            exc_cause_o = EXC_BREAKPOINT;
+        end else if (is_mret) begin
+            mret_o = 1'b1;
+        end else if (is_sret) begin
+            sret_o = 1'b1;
+        end
+    end
+
+    // Sequential Logic: Update outputs on positive clock edge or asynchronous reset
     always_ff @(posedge clk_i or negedge arst_ni) begin
-      if (!arst_ni) begin
-          result_q <= '0;
-          comp_q   <= '0;
-          adder_q  <= '0;
-          rd_addr_q<='0;
-      end else begin
-          result_q <= (stall_i) ? result_q: result_d;
-          comp_q   <= (stall_i) ? comp_q  : comp_d;
-          adder_q  <= (stall_i) ? adder_q : adder_d;
-          rd_addr_q  <= (stall_i) ? rd_addr_q : rd_addr_d;
-      end      
-  end
-
-
-  assign result_o  = result_q;
-  assign comp_o    = comp_q;
-  assign adder_o   = adder_q;
-  assign rd_addr_o   = rd_addr_q;
-
-
+        if (!arst_ni) begin
+            // Reset outputs to zero
+            alu_result_o <= '0;
+            core_ctrl_o  <= '0;
+        end else begin
+            // Latch the ALU result and control signals
+            if (!stall_i) begin
+                // For CSR instructions, use CSR read data as result
+                if (is_csr_instr && csr_valid_i) begin
+                    alu_result_o <= alu_result_d;
+                    alu_result_o.alu_out <= csr_rdata_i;
+                end else if (is_mul_instr && mul_result_valid) begin
+                    // For M extension instructions, use MUL result
+                    alu_result_o <= alu_result_d;
+                    alu_result_o.alu_out <= mul_result;
+                end else begin
+                    alu_result_o <= alu_result_d;
+                end
+                core_ctrl_o  <= core_ctrl_i;
+            end
+        end
+    end
 
 endmodule : core_execution
