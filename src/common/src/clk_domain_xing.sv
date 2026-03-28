@@ -33,19 +33,17 @@
 // changes per transition, minimizing metastability windows.
 // ===========================================================================
 
-function automatic logic [BITS-1:0] bin_to_gray #(parameter int BITS = 8)(
-    input logic [BITS-1:0] bin
-);
-    logic [BITS-1:0] gray;
-    assign gray = bin ^ (bin >> 1);
+function automatic logic [7:0] bin_to_gray (input logic [7:0] bin, 
+                                            input int BITS_UNUSED = 8);
+    logic [7:0] gray;
+    gray = bin ^ (bin >> 1);
     return gray;
 endfunction
 
-function automatic logic [BITS-1:0] gray_to_bin #(parameter int BITS = 8)(
-    input logic [BITS-1:0] gray
-);
-    logic [BITS-1:0] bin;
-    assign bin[BITS-1] = gray[BITS-1];
+function automatic logic [7:0] gray_to_bin (input logic [7:0] gray,
+                                           input int BITS_UNUSED = 8);
+    logic [7:0] bin;
+    bin[7] = gray[7];
     for (int i = BITS-2; i >= 0; i--) begin
         bin[i] = bin[i+1] ^ gray[i];
     end
@@ -88,7 +86,8 @@ module cdc_gray_ptr #(
     logic [PTR_WIDTH-1:0] rptr_gray_sync [SYNC_LEVELS-1:0];
     
     // Convert binary pointers to Gray code
-    assign wptr_gray = bin_to_gray #(.BITS(PTR_WIDTH))(wptr_i);
+    assign wptr_gray = bin_to_gray(wptr_i);
+    assign rptr_gray = gray_to_bin(rptr_gray_sync[SYNC_LEVELS-1]);
     
     // Write pointer synchronization chain (into read domain)
     always_ff @(posedge rclk_i or negedge rarst_ni) begin

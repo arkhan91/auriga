@@ -59,10 +59,16 @@ compile_src: init_build
 	@echo "[COMPILE] Compiling source modules from $(ABS_SRC_DIR)..."
 	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work \
 		$(ABS_SRC_DIR)/address_decoder.sv \
+		$(ABS_SRC_DIR)/multi_address_decoder.sv \
+		$(ABS_SRC_DIR)/apb_interconnect_lite.sv \
 		$(ABS_SRC_DIR)/async_ff.sv \
 		$(ABS_SRC_DIR)/bin_to_gray.sv \
 		$(ABS_SRC_DIR)/bus_interconnect.sv \
 		$(ABS_SRC_DIR)/bus_sync.sv \
+		$(ABS_SRC_DIR)/cdc_gray_ptr.sv \
+		$(ABS_SRC_DIR)/cdc_pulse_sync.sv \
+		$(ABS_SRC_DIR)/cdc_handshake.sv \
+		$(ABS_SRC_DIR)/cdc_data_stable.sv \
 		$(ABS_SRC_DIR)/clk_domain_xing.sv \
 		$(ABS_SRC_DIR)/clk_mux.sv \
 		$(ABS_SRC_DIR)/clk_switch.sv \
@@ -87,10 +93,25 @@ compile_src: init_build
 # Test Targets - Run individual testbenches
 # ============================================================================
 
-test: compile_src test_sync test_memory test_control test_soc test_utility
+test: compile_src test_cdc test_sync test_memory test_control test_address_decoders test_soc test_utility
 	@echo "\n[TEST SUMMARY] All testbenches completed"
 	@echo "Results saved to: $(RESULTS)"
 	@echo ""
+
+test_cdc: compile_src
+	@echo "[TEST] Running CDC Module Tests..."
+	@echo "======================================" >> $(RESULTS)
+	@echo "CDC Modules Test (NEWLY SEPARATED)" >> $(RESULTS)
+	@echo "======================================" >> $(RESULTS)
+	@echo "Modules tested:" >> $(RESULTS)
+	@echo "  - cdc_gray_ptr" >> $(RESULTS)
+	@echo "  - cdc_pulse_sync" >> $(RESULTS)
+	@echo "  - cdc_handshake" >> $(RESULTS)
+	@echo "  - cdc_data_stable" >> $(RESULTS)
+	@echo "" >> $(RESULTS)
+	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work $(ABS_TB_DIR)/tb_cdc_modules.sv 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@cd $(ABS_BUILD_DIR) && $(VSIM) $(VSIM_FLAGS) -work work tb_cdc_modules -do "$(VSIM_RUN)" 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@echo "" >> $(RESULTS)
 
 test_sync: compile_src
 	@echo "[TEST] Running Synchronization Module Tests..."
@@ -133,6 +154,19 @@ test_control: compile_src
 	@echo "" >> $(RESULTS)
 	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work $(ABS_TB_DIR)/tb_control_modules.sv 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
 	@cd $(ABS_BUILD_DIR) && $(VSIM) $(VSIM_FLAGS) -work work tb_control_modules -do "$(VSIM_RUN)" 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@echo "" >> $(RESULTS)
+
+test_address_decoders: compile_src
+	@echo "[TEST] Running Address Decoder Tests..."
+	@echo "======================================" >> $(RESULTS)
+	@echo "Address Decoder Modules Test (NEWLY SEPARATED)" >> $(RESULTS)
+	@echo "======================================" >> $(RESULTS)
+	@echo "Modules tested:" >> $(RESULTS)
+	@echo "  - address_decoder" >> $(RESULTS)
+	@echo "  - multi_address_decoder" >> $(RESULTS)
+	@echo "" >> $(RESULTS)
+	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work $(ABS_TB_DIR)/tb_address_decoders.sv 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@cd $(ABS_BUILD_DIR) && $(VSIM) $(VSIM_FLAGS) -work work tb_address_decoder -do "$(VSIM_RUN)" 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
 	@echo "" >> $(RESULTS)
 
 test_soc: compile_src
