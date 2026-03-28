@@ -155,7 +155,7 @@ module priority_arbiter #(
         if (ARB_MODE == "WRR") begin : gen_weighted_rr
             
             logic [$clog2(NUM_PORTS+1)-1:0] credit_cnt_d, credit_cnt_q;
-            logic $clog2(NUM_PORTS)-1:0] rr_ptr_wrr;
+            logic [$clog2(NUM_PORTS)-1:0] rr_ptr_wrr;
             
             always_comb begin
                 arbiter_grant = '0;

@@ -38,4 +38,4 @@ edge_detector  #(
 
 
 
-endmodule : async_bus;
+endmodule : pulse_sync;

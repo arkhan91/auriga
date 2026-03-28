@@ -3,16 +3,14 @@
 module sram  #(
     parameter int unsigned DATA_WIDTH = 32,
     parameter int unsigned DEPTH      = 1024
-    
 )(
     input logic clk_i,
-  
     input logic     req_i,
     input logic     we_i,
     input logic     [$clog2(DEPTH)-1:0] addr_i,
     input logic     [DATA_WIDTH-1:0] wdata_i,
     input logic     [DATA_WIDTH-1:0] be_i,
-    output logic    [DATA_WIDTH-1:0] rdata_o,
+    output logic    [DATA_WIDTH-1:0] rdata_o
 );
 
 localparam ADDR_WIDTH = $clog2(DEPTH);
