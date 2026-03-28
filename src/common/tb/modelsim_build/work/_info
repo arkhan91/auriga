@@ -1,0 +1,115 @@
+m255
+K4
+z2
+!s11f MIXED_VERSIONS
+13
+!s112 1.1
+!i10d 8192
+!i10e 25
+!i10f 100
+cModel Technology
+Z0 d/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/tb/modelsim_build
+vaddress_decoder
+Z1 DXx6 sv_std 3 std 0 22 VYECXdT12H8WgbUP_5Y6:3
+Z2 !s110 1774721046
+!i10b 1
+!s100 8k`YY2IR@P7=o2]PQ^_Gd2
+Z3 !s11b Dg1SIo80bB@j0V0VzS_@n1
+I`ji?9AJUTb:@jfCPKYF>O3
+Z4 VDg1SIo80bB@j0V0VzS_@n1
+S1
+R0
+Z5 w1774719049
+Z6 8/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/address_decoder.sv
+Z7 F/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/address_decoder.sv
+!i122 2
+L0 56 142
+Z8 OV;L;2020.1;71
+r1
+!s85 0
+31
+Z9 !s108 1774721046.000000
+!s107 /mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/sync_ff.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/sram.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/reset_sync.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/pulse_sync.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/priority_arbiter.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/mux_demux.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/lfsr.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/instruction_buffer.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/gray_to_bin.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/fifo_scd.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/fifo_async.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/edge_detector.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/dp_memory.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/counter.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/clk_switch.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/clk_mux.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/clk_domain_xing.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/bus_sync.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/bus_interconnect.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/bin_to_gray.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/async_ff.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/address_decoder.sv|
+Z10 !s90 -sv|+incdir+../src|-work|work|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/address_decoder.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/async_ff.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/bin_to_gray.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/bus_interconnect.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/bus_sync.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/clk_domain_xing.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/clk_mux.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/clk_switch.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/counter.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/dp_memory.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/edge_detector.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/fifo_async.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/fifo_scd.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/gray_to_bin.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/instruction_buffer.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/lfsr.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/mux_demux.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/priority_arbiter.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/pulse_sync.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/reset_sync.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/sram.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/sync_ff.sv|
+!i113 1
+Z11 o-sv -work work
+Z12 !s92 -sv +incdir+../src -work work
+Z13 tCvgOpt 0
+vasync_ff
+R1
+R2
+!i10b 1
+!s100 z^X3AD^do57;JePXQGj5W0
+R3
+IfULU1EcMT=m0m3A_6ogKZ2
+R4
+S1
+R0
+w1774718917
+8/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/async_ff.sv
+F/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/async_ff.sv
+!i122 2
+L0 39 36
+R8
+r1
+!s85 0
+31
+R9
+Z14 !s107 /mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/sync_ff.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/sram.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/reset_sync.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/pulse_sync.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/priority_arbiter.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/mux_demux.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/lfsr.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/instruction_buffer.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/gray_to_bin.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/fifo_scd.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/fifo_async.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/edge_detector.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/dp_memory.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/counter.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/clk_switch.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/clk_mux.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/clk_domain_xing.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/bus_sync.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/bus_interconnect.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/bin_to_gray.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/async_ff.sv|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src/address_decoder.sv|
+R10
+!i113 1
+R11
+R12
+R13
+vmulti_address_decoder
+R1
+R2
+!i10b 1
+!s100 4Bjaf[gPAZ=SjS6P]cRO]2
+R3
+I[6`Ol>ZPMQdiTb1BYIoYo0
+R4
+S1
+R0
+R5
+R6
+R7
+!i122 2
+L0 205 59
+R8
+r1
+!s85 0
+31
+R9
+R14
+R10
+!i113 1
+R11
+R12
+R13
+vtb_sync_modules
+R1
+!s110 1774721032
+!i10b 1
+!s100 UmM3Wz>L;7MZRiKQlmaJX1
+R3
+IkY`IEGMiDPCKcRBS`aULO0
+R4
+S1
+R0
+w1774721027
+8/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/tb/tb_sync_modules.sv
+F/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/tb/tb_sync_modules.sv
+!i122 1
+L0 12 241
+R8
+r1
+!s85 0
+31
+!s108 1774721032.000000
+!s107 /mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/tb/tb_sync_modules.sv|
+!s90 -sv|+incdir+/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src|-work|work|/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/tb/tb_sync_modules.sv|
+!i113 1
+R11
+!s92 -sv +incdir+/mnt/968ACA688ACA4489/Development/hardware/auriga/src/common/src -work work
+R13

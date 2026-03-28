@@ -1,18 +1,35 @@
-# Makefile for AURIGA Common Library Testbenches
-# Runs all testbenches and generates reports
+# Makefile for AURIGA Common Library Testbenches - ModelSim Edition
+# Runs all testbenches and generates reports using ModelSim
 
-.PHONY: all clean test test_sync test_memory test_control test_soc test_utility coverage help
+.PHONY: all clean test test_sync test_memory test_control test_soc test_utility coverage help init_build
 
-# Simulation tool settings
-SIM_TOOL ?= iverilog
-VVPFLAGS ?= -vvp
+# ModelSim simulator settings
+SIMULATOR = modelsim
+VLOG = vlog
+VSIM = vsim
+VLIB = vlib
+VMAP = vmap
+
+# Simulation flags
+VLOG_FLAGS = -sv +incdir+$(SRC_DIR)
+VSIM_FLAGS = -c -quiet
+VSIM_RUN = run -all; quit -f
+
+# Testbench modules
 TOP_MODULES = tb_sync_modules tb_memory_modules tb_control_modules tb_soc_modules tb_utility_modules
 
 # Directories
 SRC_DIR = ../src
 TB_DIR = .
-BUILD_DIR = ./build
+BUILD_DIR = ./modelsim_build
 LOG_DIR = ./logs
+WORK_DIR = $(BUILD_DIR)/work
+
+# Absolute paths for file references
+ABS_SRC_DIR = $(shell cd ../src && pwd)
+ABS_TB_DIR = $(shell pwd)/tb
+ABS_BUILD_DIR = $(shell pwd)/modelsim_build
+ABS_LOG_DIR = $(shell pwd)/logs
 
 # Output files
 RESULTS = $(LOG_DIR)/test_results.log
@@ -21,26 +38,62 @@ COVERAGE = $(LOG_DIR)/coverage.txt
 # ============================================================================
 # Default target
 # ============================================================================
-all: clean build test report
+all: clean init_build test report
 
 # ============================================================================
-# Build targets
+# Build targets - Create ModelSim library
 # ============================================================================
-build:
-	@echo "[BUILD] Creating output directories..."
+init_build:
+	@echo "[BUILD] Creating ModelSim library and directories..."
 	@mkdir -p $(BUILD_DIR) $(LOG_DIR)
-	@echo "[BUILD] Completed"
+	@mkdir -p $(WORK_DIR)
+	@cd $(BUILD_DIR) && $(VLIB) work
+	@cd $(BUILD_DIR) && $(VMAP) work ./work
+	@echo "[BUILD] ModelSim library 'work' created successfully"
+	@echo ""
 
 # ============================================================================
-# Test Targets
+# Compile RTL source files
+# ============================================================================
+compile_src: init_build
+	@echo "[COMPILE] Compiling source modules from $(ABS_SRC_DIR)..."
+	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work \
+		$(ABS_SRC_DIR)/address_decoder.sv \
+		$(ABS_SRC_DIR)/async_ff.sv \
+		$(ABS_SRC_DIR)/bin_to_gray.sv \
+		$(ABS_SRC_DIR)/bus_interconnect.sv \
+		$(ABS_SRC_DIR)/bus_sync.sv \
+		$(ABS_SRC_DIR)/clk_domain_xing.sv \
+		$(ABS_SRC_DIR)/clk_mux.sv \
+		$(ABS_SRC_DIR)/clk_switch.sv \
+		$(ABS_SRC_DIR)/counter.sv \
+		$(ABS_SRC_DIR)/dp_memory.sv \
+		$(ABS_SRC_DIR)/edge_detector.sv \
+		$(ABS_SRC_DIR)/fifo_async.sv \
+		$(ABS_SRC_DIR)/fifo_scd.sv \
+		$(ABS_SRC_DIR)/gray_to_bin.sv \
+		$(ABS_SRC_DIR)/instruction_buffer.sv \
+		$(ABS_SRC_DIR)/lfsr.sv \
+		$(ABS_SRC_DIR)/mux_demux.sv \
+		$(ABS_SRC_DIR)/priority_arbiter.sv \
+		$(ABS_SRC_DIR)/pulse_sync.sv \
+		$(ABS_SRC_DIR)/reset_sync.sv \
+		$(ABS_SRC_DIR)/sram.sv \
+		$(ABS_SRC_DIR)/sync_ff.sv
+	@echo "[COMPILE] Source modules compiled successfully"
+	@echo ""
+
+# ============================================================================
+# Test Targets - Run individual testbenches
 # ============================================================================
 
-test: build test_sync test_memory test_control test_soc test_utility
+test: compile_src test_sync test_memory test_control test_soc test_utility
 	@echo "\n[TEST SUMMARY] All testbenches completed"
 	@echo "Results saved to: $(RESULTS)"
+	@echo ""
 
-test_sync: build
-	@echo "\n[TEST] Running Synchronization Module Tests..."
+test_sync: compile_src
+	@echo "[TEST] Running Synchronization Module Tests..."
 	@echo "======================================" >> $(RESULTS)
 	@echo "Synchronization Modules Test" >> $(RESULTS)
 	@echo "======================================" >> $(RESULTS)
@@ -49,11 +102,12 @@ test_sync: build
 	@echo "  - sync_ff" >> $(RESULTS)
 	@echo "  - edge_detector" >> $(RESULTS)
 	@echo "" >> $(RESULTS)
-	@cd $(BUILD_DIR) && $(SIM_TOOL) -o tb_sync $(TB_DIR)/tb_sync_modules.sv -I$(SRC_DIR) 2>&1 | tee -a $(RESULTS)
-	@cd $(BUILD_DIR) && vvp tb_sync $(VVPFLAGS) 2>&1 | tee -a $(RESULTS)
+	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work $(ABS_TB_DIR)/tb_sync_modules.sv 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@cd $(ABS_BUILD_DIR) && $(VSIM) $(VSIM_FLAGS) -work work tb_sync_modules -do "$(VSIM_RUN)" 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@echo "" >> $(RESULTS)
 
-test_memory: build
-	@echo "\n[TEST] Running Memory Module Tests..."
+test_memory: compile_src
+	@echo "[TEST] Running Memory Module Tests..."
 	@echo "======================================" >> $(RESULTS)
 	@echo "Memory Modules Test" >> $(RESULTS)
 	@echo "======================================" >> $(RESULTS)
@@ -63,11 +117,12 @@ test_memory: build
 	@echo "  - fifo_scd" >> $(RESULTS)
 	@echo "  - fifo_async" >> $(RESULTS)
 	@echo "" >> $(RESULTS)
-	@cd $(BUILD_DIR) && $(SIM_TOOL) -o tb_memory $(TB_DIR)/tb_memory_modules.sv -I$(SRC_DIR) 2>&1 | tee -a $(RESULTS)
-	@cd $(BUILD_DIR) && vvp tb_memory $(VVPFLAGS) 2>&1 | tee -a $(RESULTS)
+	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work $(ABS_TB_DIR)/tb_memory_modules.sv 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@cd $(ABS_BUILD_DIR) && $(VSIM) $(VSIM_FLAGS) -work work tb_memory_modules -do "$(VSIM_RUN)" 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@echo "" >> $(RESULTS)
 
-test_control: build
-	@echo "\n[TEST] Running Control Module Tests..."
+test_control: compile_src
+	@echo "[TEST] Running Control Module Tests..."
 	@echo "======================================" >> $(RESULTS)
 	@echo "Control Modules Test" >> $(RESULTS)
 	@echo "======================================" >> $(RESULTS)
@@ -76,11 +131,12 @@ test_control: build
 	@echo "  - priority_arbiter" >> $(RESULTS)
 	@echo "  - mux_demux" >> $(RESULTS)
 	@echo "" >> $(RESULTS)
-	@cd $(BUILD_DIR) && $(SIM_TOOL) -o tb_control $(TB_DIR)/tb_control_modules.sv -I$(SRC_DIR) 2>&1 | tee -a $(RESULTS)
-	@cd $(BUILD_DIR) && vvp tb_control $(VVPFLAGS) 2>&1 | tee -a $(RESULTS)
+	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work $(ABS_TB_DIR)/tb_control_modules.sv 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@cd $(ABS_BUILD_DIR) && $(VSIM) $(VSIM_FLAGS) -work work tb_control_modules -do "$(VSIM_RUN)" 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@echo "" >> $(RESULTS)
 
-test_soc: build
-	@echo "\n[TEST] Running SOC Module Tests..."
+test_soc: compile_src
+	@echo "[TEST] Running SOC Module Tests..."
 	@echo "======================================" >> $(RESULTS)
 	@echo "SOC Modules Test" >> $(RESULTS)
 	@echo "======================================" >> $(RESULTS)
@@ -88,11 +144,12 @@ test_soc: build
 	@echo "  - address_decoder" >> $(RESULTS)
 	@echo "  - bus_interconnect" >> $(RESULTS)
 	@echo "" >> $(RESULTS)
-	@cd $(BUILD_DIR) && $(SIM_TOOL) -o tb_soc $(TB_DIR)/tb_soc_modules.sv -I$(SRC_DIR) 2>&1 | tee -a $(RESULTS)
-	@cd $(BUILD_DIR) && vvp tb_soc $(VVPFLAGS) 2>&1 | tee -a $(RESULTS)
+	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work $(ABS_TB_DIR)/tb_soc_modules.sv 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@cd $(ABS_BUILD_DIR) && $(VSIM) $(VSIM_FLAGS) -work work tb_soc_modules -do "$(VSIM_RUN)" 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@echo "" >> $(RESULTS)
 
-test_utility: build
-	@echo "\n[TEST] Running Utility Module Tests..."
+test_utility: compile_src
+	@echo "[TEST] Running Utility Module Tests..."
 	@echo "======================================" >> $(RESULTS)
 	@echo "Utility Modules Test" >> $(RESULTS)
 	@echo "======================================" >> $(RESULTS)
@@ -102,8 +159,9 @@ test_utility: build
 	@echo "  - clk_mux" >> $(RESULTS)
 	@echo "  - lfsr" >> $(RESULTS)
 	@echo "" >> $(RESULTS)
-	@cd $(BUILD_DIR) && $(SIM_TOOL) -o tb_utility $(TB_DIR)/tb_utility_modules.sv -I$(SRC_DIR) 2>&1 | tee -a $(RESULTS)
-	@cd $(BUILD_DIR) && vvp tb_utility $(VVPFLAGS) 2>&1 | tee -a $(RESULTS)
+	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work $(ABS_TB_DIR)/tb_utility_modules.sv 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@cd $(ABS_BUILD_DIR) && $(VSIM) $(VSIM_FLAGS) -work work tb_utility_modules -do "$(VSIM_RUN)" 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
+	@echo "" >> $(RESULTS)
 
 # ============================================================================
 # Report and Coverage
@@ -112,19 +170,27 @@ test_utility: build
 report:
 	@echo "\n[REPORT] Test Summary"
 	@echo "====================="
-	@grep -c "\[PASS\]" $(RESULTS) > /tmp/pass_count.txt || true
-	@grep -c "\[FAIL\]" $(RESULTS) > /tmp/fail_count.txt || true
-	@echo "Pass count: $$(cat /tmp/pass_count.txt || echo '0')"
-	@echo "Fail count: $$(cat /tmp/fail_count.txt || echo '0')"
-	@echo "\nFull results: $(RESULTS)"
+	@if [ -f "$(RESULTS)" ]; then \
+		echo "[PASS Count]: $$(grep -c '\[PASS\]' $(RESULTS) || echo '0')"; \
+		echo "[FAIL Count]: $$(grep -c '\[FAIL\]' $(RESULTS) || echo '0')"; \
+		echo "\nTest Results File: $(RESULTS)"; \
+		echo "\nTop 30 lines of test output:"; \
+		head -30 $(RESULTS); \
+	else \
+		echo "No test results found. Run 'make test' first."; \
+	fi
 
 # ============================================================================
 # Clean
 # ============================================================================
 
 clean:
-	@echo "[CLEAN] Removing build artifacts..."
-	@rm -rf $(BUILD_DIR) $(LOG_DIR) *.vcd *.evcd
+	@echo "[CLEAN] Removing ModelSim artifacts..."
+	@rm -rf $(BUILD_DIR)
+	@rm -rf $(LOG_DIR)
+	@rm -f *.vcd *.evcd *.wdb
+	@rm -f transcript modelsim.ini
+	@rm -f .modelsiminit
 	@echo "[CLEAN] Completed"
 
 # ============================================================================
@@ -132,27 +198,34 @@ clean:
 # ============================================================================
 
 help:
-	@echo "AURIGA Common Library Test Suite"
-	@echo "=================================="
+	@echo "AURIGA Common Library Test Suite - ModelSim Edition"
+	@echo "====================================================="
 	@echo ""
 	@echo "Available targets:"
-	@echo "  all          - Build and run all tests (default)"
-	@echo "  test         - Run all testbenches"
-	@echo "  test_sync    - Run synchronization module tests"
-	@echo "  test_memory  - Run memory module tests"
-	@echo "  test_control - Run control module tests"
-	@echo "  test_soc     - Run SOC infrastructure tests"
-	@echo "  test_utility - Run utility module tests"
-	@echo "  report       - Display test summary"
-	@echo "  clean        - Remove build artifacts"
-	@echo "  help         - Show this help message"
+	@echo "  all           - Clean, build, compile and run all tests (default)"
+	@echo "  build         - Create ModelSim library structure"
+	@echo "  compile_src   - Compile all source modules"
+	@echo "  test          - Run all testbenches"
+	@echo "  test_sync     - Run synchronization module tests"
+	@echo "  test_memory   - Run memory module tests"
+	@echo "  test_control  - Run control module tests"
+	@echo "  test_soc      - Run SOC infrastructure tests"
+	@echo "  test_utility  - Run utility module tests"
+	@echo "  report        - Display test summary"
+	@echo "  clean         - Remove all build artifacts"
+	@echo "  help          - Show this help message"
 	@echo ""
-	@echo "Variables:"
-	@echo "  SIM_TOOL     - Simulator tool (default: iverilog)"
-	@echo "  VVPFLAGS     - VVP flags (default: -vvp)"
+	@echo "Requirements:"
+	@echo "  - ModelSim/QuestaSim installed and in PATH"
+	@echo "  - SystemVerilog 2012 support enabled"
 	@echo ""
 	@echo "Examples:"
-	@echo "  make test            # Run all tests"
-	@echo "  make test_sync       # Run specific test suite"
-	@echo "  make clean           # Clean build artifacts"
-	@echo "  make SIM_TOOL=xvlog  # Use Vivado simulator"
+	@echo "  make                    # Run all tests"
+	@echo "  make test_sync          # Run specific test suite"
+	@echo "  make clean              # Clean build artifacts"
+	@echo "  make report             # View test summary"
+	@echo ""
+	@echo "Directory Structure:"
+	@echo "  modelsim_build/         - Build directory with ModelSim library"
+	@echo "  modelsim_build/work/    - ModelSim work library"
+	@echo "  logs/                   - Test result logs"
