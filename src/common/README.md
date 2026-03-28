@@ -375,12 +375,25 @@ The library includes a comprehensive testbench suite covering all 22 modules wit
 - **Utility Modules** (`tb_utility_modules.sv`) - Encoding, clocking, PRNG
 
 ### Running Tests
+
+#### With iverilog (Recommended)
 ```bash
 cd src/common/tb
 make test              # Run all testbenches
 make test_sync         # Run specific suite
 make report            # Display results
 ```
+
+#### With ModelSim
+```bash
+cd src/common/tb
+make init_build        # Create ModelSim library structure
+make compile_src       # Compile all modules
+make test              # Run all tests via vsim
+make report            # Display results
+```
+
+**Note:** See [MODELSIM_STATUS.md](MODELSIM_STATUS.md) for SystemVerilog compatibility notes and workarounds.
 
 ### Test Coverage
 | Category | Modules | Tests | Coverage |
