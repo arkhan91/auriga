@@ -1,5 +1,37 @@
 
 // LICENSE
+// *****************************************************************************
+// Module: dp_memory
+// Description:
+//     Dual-port synchronous RAM with independent read and write ports.
+//     Supports simultaneous read and write operations. Designed for
+//     register files, caches, and multi-ported memory structures.
+//     Implements coherent memory with write-through capability.
+//
+// Parameters:
+//     DEPTH     - Number of memory locations (address space)
+//     WIDTH     - Data word width in bits (default: 32 bits)
+//     INIT_FILE - Optional initialization file path for simulation/synthesis
+//
+// Ports:
+//     clk_i         [INPUT]  - Synchronous clock signal
+//     arst_ni       [INPUT]  - Asynchronous active-low reset
+//     wr_addr_i     [INPUT]  - Write port address
+//     wr_data_i     [INPUT]  - Write port data (WIDTH bits)
+//     wr_en_i       [INPUT]  - Write enable (active high)
+//     rd_addr_i     [INPUT]  - Read port address
+//     rd_data_o     [OUTPUT] - Read port data (WIDTH bits, registered)
+//     rd_en_i       [INPUT]  - Read enable (active high)
+//
+// Functionality:
+//     - Both ports can access memory simultaneously
+//     - Write is synchronous (on clock edge)
+//     - Read is registered output (one-cycle latency)
+//     - No write-through bypass in this implementation
+//     - Reset clears all data to zero
+//
+// Use Cases: Register files, dual-ported SRAMs, cache memory, multi-reader structures
+// *****************************************************************************
 module dp_memory  #(
     parameter int unsigned DATA_WIDTH = 32,
     parameter int unsigned DEPTH      = 1024

@@ -1,8 +1,45 @@
 // LICENSE
-/*
-FIRST in FIRST OUT.
-dual CLK DOMAIN
-*/
+// *****************************************************************************
+// Module: fifo_async
+// Description:
+//     Asynchronous (dual-clock) First-In-First-Out (FIFO) buffer that safely
+//     transfers data between two independent clock domains. Uses Gray-coded
+//     pointers for safe clock domain crossing and pointer synchronization.
+//     Includes almost-full and almost-empty flags for flow control.
+//
+// Parameters:
+//     WIDTH          - Data word width (default: 32 bits)
+//     DEPTH          - Number of entries (default: 16, must be power of 2)
+//     ALMOST_FULL    - Threshold for almost_full flag (default: DEPTH-1)
+//     ALMOST_EMPTY   - Threshold for almost_empty flag (default: 1)
+//
+// Ports (Write Domain):
+//     wclk_i                [INPUT]  - Write clock signal
+//     warst_ni              [INPUT]  - Asynchronous active-low reset (write domain)
+//     wdata_i               [INPUT]  - Data to write (WIDTH bits)
+//     wen_i                 [INPUT]  - Write enable (active high)
+//     full_o                [OUTPUT] - FIFO is full (no more writes possible)
+//     fifo_almost_full_o    [OUTPUT] - FIFO occupancy >= ALMOST_FULL
+//     overflow_o            [OUTPUT] - Write attempted while full
+//
+// Ports (Read Domain):
+//     rclk_i                [INPUT]  - Read clock signal (independent)
+//     rarst_ni              [INPUT]  - Asynchronous active-low reset (read domain)
+//     ren_i                 [INPUT]  - Read enable (active high)
+//     rdata_o               [OUTPUT] - Data read (WIDTH bits)
+//     empty_o               [OUTPUT] - FIFO is empty (no data to read)
+//     fifo_almost_empty_o   [OUTPUT] - FIFO occupancy <= ALMOST_EMPTY
+//     underflow_o           [OUTPUT] - Read attempted while empty
+//
+// Functionality:
+//     - Data written on write clock rising edge when wen_i and not full
+//     - Data read on read clock rising edge when ren_i and not empty
+//     - Gray-coded pointers synchronized across clock domains
+//     - Full/empty and almost-full/almost-empty flags CDC-safe
+//     - Overflow/underflow flags indicate protocol violations for debugging
+//
+// Use Cases: Cross-domain data buffering, clock conversion, multi-FPGA interfaces
+// *****************************************************************************
 
 module fifo_scd  #(
     parameter int unsigned WIDTH = 32,
