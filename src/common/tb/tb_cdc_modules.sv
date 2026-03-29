@@ -172,7 +172,9 @@ module tb_cdc_modules;
         
         // Gray code for 1 is 0001, for 2 is 0011
         if (gray_wptr_sync_o != 4'b0000) begin
-            test_fail("Gray pointer sync failed - expected 0000, got %b", gray_wptr_sync_o);
+            test_fail("Gray pointer sync failed");
+            $display("Gray pointer sync failed - expected 0000, got %b", gray_wptr_sync_o);
+
         end else begin
             test_pass_msg("Gray pointer synchronized correctly");
         end
@@ -230,7 +232,9 @@ module tb_cdc_modules;
         begin if (data_dst == 8'hAB) begin
             test_pass_msg("Handshake data transferred correctly");
         end else begin
-            test_fail("Handshake data mismatch: expected AB, got %h", data_dst);
+            $display("Handshake data mismatch: expected AB, got %h", data_dst);
+            test_fail("Handshake data mismatch: expected AB, got");
+            
         end end
         
         test_separator();
@@ -257,7 +261,9 @@ module tb_cdc_modules;
             if (data_stab_dst == 8'h42) begin
                 test_pass_msg("Data stabilization verified");
             end else begin
-                test_fail("Data corruption: expected 42, got %h", data_stab_dst);
+                test_fail("Data corruption: expected 42");
+                $display("Data corruption: expected 42, got %h", data_stab_dst);
+
             end
         end else begin
             test_fail("Data valid signal not asserted in destination domain");
@@ -286,13 +292,13 @@ module tb_cdc_modules;
     
     task test_pass_msg(string msg);
         pass_count++;
-        $display("  ✓ PASS: %s", msg);
+        $display("  PASS: %s", msg);
     endtask
     
-    task test_fail(string msg, ...);
+    task test_fail(string msg);
         fail_count++;
         test_pass = 1'b0;
-        $display("  ✗ FAIL: %s", msg);
+        $display("  FAIL: %s", msg);
     endtask
     
     task test_separator();
@@ -301,13 +307,13 @@ module tb_cdc_modules;
     
     task test_print_header(string title);
         $display("\n");
-        $display("╔════════════════════════════════════════════════════════════╗");
-        $display("║  %s", title);
-        $display("╚════════════════════════════════════════════════════════════╝");
+        $display("=============================================================");
+        $display("  %s", title);
+        $display("=============================================================");
     endtask
     
     task test_print_separator();
-        $display("════════════════════════════════════════════════════════════");
+        $display("-------------------------------------------------------------");
     endtask
     
     task test_print_summary();
@@ -316,9 +322,9 @@ module tb_cdc_modules;
         $display("  Passed:      %0d", pass_count);
         $display("  Failed:      %0d", fail_count);
         if (fail_count == 0) begin
-            $display("  Status:      ✓ ALL TESTS PASSED");
+            $display("  Status:      ALL TESTS PASSED");
         end else begin
-            $display("  Status:      ✗ SOME TESTS FAILED");
+            $display("  Status:      SOME TESTS FAILED");
         end
     endtask
     

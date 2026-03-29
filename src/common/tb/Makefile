@@ -1,7 +1,7 @@
 # Makefile for AURIGA Common Library Testbenches - ModelSim Edition
 # Runs all testbenches and generates reports using ModelSim
 
-.PHONY: all clean test test_sync test_memory test_control test_soc test_utility coverage help init_build
+.PHONY: all clean test test_sync test_memory test_control test_soc test_utility test_cdc test_address_decoders gui test_cdc_gui test_sync_gui test_memory_gui test_control_gui test_address_decoders_gui test_soc_gui test_utility_gui coverage help init_build
 
 # ModelSim simulator settings
 SIMULATOR = modelsim
@@ -13,10 +13,12 @@ VMAP = vmap
 # Simulation flags
 VLOG_FLAGS = -sv +incdir+$(SRC_DIR)
 VSIM_FLAGS = -c -quiet
+VSIM_GUI_FLAGS = -quiet
 VSIM_RUN = run -all; quit -f
 
 # Testbench modules
 TOP_MODULES = tb_sync_modules tb_memory_modules tb_control_modules tb_soc_modules tb_utility_modules
+GUI_TOP ?= tb_soc_modules
 
 # Directories
 SRC_DIR = ../src
@@ -197,6 +199,37 @@ test_utility: compile_src
 	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work $(ABS_TB_DIR)/tb_utility_modules.sv 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
 	@cd $(ABS_BUILD_DIR) && $(VSIM) $(VSIM_FLAGS) -work work tb_utility_modules -do "$(VSIM_RUN)" 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
 	@echo "" >> $(RESULTS)
+
+# GUI / waveform inspection target
+# Usage: make gui             (defaults to $(GUI_TOP))
+#        make gui GUI_TOP=tb_sync_modules
+#        make test_cdc_gui to run cdc test + waves
+# This launches the selected testbench in interactive ModelSim GUI mode.
+gui: compile_src
+	@echo "[GUI] Launching ModelSim GUI for $(GUI_TOP)..."
+	@cd $(ABS_BUILD_DIR) && $(VSIM) $(VSIM_GUI_FLAGS) -work work $(GUI_TOP)
+
+# Per-suite GUI shortcuts
+test_cdc_gui: test_cdc
+	$(MAKE) gui GUI_TOP=tb_cdc_modules
+
+test_sync_gui: test_sync
+	$(MAKE) gui GUI_TOP=tb_sync_modules
+
+test_memory_gui: test_memory
+	$(MAKE) gui GUI_TOP=tb_memory_modules
+
+test_control_gui: test_control
+	$(MAKE) gui GUI_TOP=tb_control_modules
+
+test_address_decoders_gui: test_address_decoders
+	$(MAKE) gui GUI_TOP=tb_address_decoder
+
+test_soc_gui: test_soc
+	$(MAKE) gui GUI_TOP=tb_soc_modules
+
+test_utility_gui: test_utility
+	$(MAKE) gui GUI_TOP=tb_utility_modules
 
 # ============================================================================
 # Report and Coverage
