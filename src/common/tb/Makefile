@@ -27,7 +27,7 @@ WORK_DIR = $(BUILD_DIR)/work
 
 # Absolute paths for file references
 ABS_SRC_DIR = $(shell cd ../src && pwd)
-ABS_TB_DIR = $(shell pwd)/tb
+ABS_TB_DIR = $(shell pwd)
 ABS_BUILD_DIR = $(shell pwd)/modelsim_build
 ABS_LOG_DIR = $(shell pwd)/logs
 
@@ -69,7 +69,6 @@ compile_src: init_build
 		$(ABS_SRC_DIR)/cdc_pulse_sync.sv \
 		$(ABS_SRC_DIR)/cdc_handshake.sv \
 		$(ABS_SRC_DIR)/cdc_data_stable.sv \
-		$(ABS_SRC_DIR)/clk_domain_xing.sv \
 		$(ABS_SRC_DIR)/clk_mux.sv \
 		$(ABS_SRC_DIR)/clk_switch.sv \
 		$(ABS_SRC_DIR)/counter.sv \
@@ -79,8 +78,10 @@ compile_src: init_build
 		$(ABS_SRC_DIR)/fifo_scd.sv \
 		$(ABS_SRC_DIR)/gray_to_bin.sv \
 		$(ABS_SRC_DIR)/instruction_buffer.sv \
+		$(ABS_SRC_DIR)/mux.sv \
+		$(ABS_SRC_DIR)/demux.sv \
+		$(ABS_SRC_DIR)/mux_controller.sv \
 		$(ABS_SRC_DIR)/lfsr.sv \
-		$(ABS_SRC_DIR)/mux_demux.sv \
 		$(ABS_SRC_DIR)/priority_arbiter.sv \
 		$(ABS_SRC_DIR)/pulse_sync.sv \
 		$(ABS_SRC_DIR)/reset_sync.sv \

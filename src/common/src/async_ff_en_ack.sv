@@ -33,15 +33,16 @@ edge_detector  #(
     .arst_ni(warst_ni),
     .data_i(en_i),
     .data_o(feed_back_d[0]),
-    .falling_edge_o(falling_edge_o),
-    .rising_edge_o(rising_edge_o)
+    .pulse_o(),
+    .falling_edge_o(falling_edge),
+    .rising_edge_o(rising_edge)
 );
 
 
-
 always_comb begin
-    sync_data_d = {sync_data_q[LEVELS-2:1],stream_i};
-    feed_back_d =  feed_back_q[LEVELS-2:1];
+    sync_data_d = {sync_data_q[LEVELS-2:1], stream_i};
+    sync_en_d   = {sync_en_q[LEVELS-2:1], en_i};
+    feed_back_d = feed_back_q[LEVELS-2:1];
     
 end
 
@@ -54,14 +55,15 @@ always_ff @(posedge wclk_i or negedge warst_ni) begin
     end     
 end
 
-always_ff @(posedge rclk_i or negedge rclk_i) begin
+always_ff @(posedge rclk_i or negedge rarst_ni) begin
     if (!rarst_ni) begin
         sync_data_q[LEVELS-1:1] <= '0;
     end else begin
-        sync_data_q[LEVELS-1:1]  <= (rising_edge_o) ? sync_data_d[LEVELS-1:1] : sync_data_q[LEVELS-1:1];
+        sync_data_q[LEVELS-1:1] <= (rising_edge) ? sync_data_d[LEVELS-1:1] : sync_data_q[LEVELS-1:1];
     end     
 end
-assign stream_o         = sync_data_q[LEVELS-1];
-assign ack_o            = feed_back_q[LEVELS-1];
+assign stream_o = sync_data_q[LEVELS-1];
+assign en_o     = sync_en_q[LEVELS-1];
+assign ack_o    = feed_back_q[LEVELS-1];
 
 endmodule : async_ff_en_ack

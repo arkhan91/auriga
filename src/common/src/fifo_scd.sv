@@ -33,13 +33,13 @@ Gray counter converision
 ASYNC FF
 */ 
 logic [DEPTH-1:0] rptr,wptr;
-typedef enum logic { stEmpty,stFull,stStill_free} state_t;
+typedef enum logic [1:0] { stEmpty,stFull,stStill_free} state_t;
 state_t cstate,nstate;
 logic wptr_en,rptr_en;
 
 
-always_ff @(posedge wclk_i or negedge arst_ni) begin
-    if (!arst_ni) begin
+always_ff @(posedge wclk_i or negedge warst_ni) begin
+    if (!warst_ni) begin
         cstate <= stEmpty;
     end else begin
         cstate <= nstate;
@@ -49,43 +49,40 @@ end
 
 always_comb begin
     nstate = cstate;
-    wptr_en = 0;
-    rptr_en = 0;
+    wptr_en = 1'b0;
+    rptr_en = 1'b0;
     case (cstate)
         stEmpty: begin
-                if (wen_i)
-                    nstate = stStill_free;
-                    wptr_en ='1;
-               end
+            if (wen_i) begin
+                nstate = stStill_free;
+                wptr_en = 1'b1;
+            end
+        end
         stStill_free: begin
-                wptr_en = wen_i;
-                rptr_en = ren_i;
-                if (wptr == $unsigned(DEPTH-1))
-                    nstate = stFull;
-                else if (rptr == $unsigned(DEPTH-1))
-                    nstate = stEmpty;
+            wptr_en = wen_i;
+            rptr_en = ren_i;
+            if (wptr == $unsigned(DEPTH-1))
+                nstate = stFull;
+            else if (rptr == $unsigned(DEPTH-1))
+                nstate = stEmpty;
         end
         stFull: begin
             if (ren_i)
-                nstate = still_free;
+                nstate = stStill_free;
         end
     endcase
 end
 
-always_comb begin
-    
-end
-
-always_ff @(posedge clk_i or negedge arst_ni) begin
-    if (!arst_ni) begin
+always_ff @(posedge wclk_i or negedge warst_ni) begin
+    if (!warst_ni) begin
         wptr <= '0;
         rptr <= '0;
     end else begin
-        rptr <= (rptr_en && rptr==$unsigned(DEPTH-1))? '0:(rptr_en)? rptr++:rptr;
-        wptr <= (wptr_en && wptr==$unsigned(DEPTH-1))? '0:(wptr_en)? wptr++:wptr;
+        rptr <= (rptr_en && rptr == $unsigned(DEPTH-1)) ? '0 : (rptr_en ? rptr + 1 : rptr);
+        wptr <= (wptr_en && wptr == $unsigned(DEPTH-1)) ? '0 : (wptr_en ? wptr + 1 : wptr);
     end
 end
 
-assign full_o = cstate==stEmpty;
-assign empty_o = cstate==stFull;
+assign full_o = cstate == stFull;
+assign empty_o = cstate == stEmpty;
 endmodule

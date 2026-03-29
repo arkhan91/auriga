@@ -33,14 +33,14 @@ class ClockGenerator;
 endclass
 
 // Reset generator - active low
-task reset_sequence(output logic arst_n, input int reset_cycles = 5);
+task reset_sequence(output logic arst_n, input logic clk, input int reset_cycles = 5);
     arst_n = 0;
     repeat(reset_cycles) @(posedge clk);
     arst_n = 1;
 endtask
 
 // Wait for N clock cycles
-task wait_cycles(input int cycles);
+task wait_cycles(input logic clk, input int cycles);
     repeat(cycles) @(posedge clk);
 endtask
 

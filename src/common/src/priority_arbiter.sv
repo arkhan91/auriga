@@ -169,7 +169,7 @@ module priority_arbiter #(
                 end else begin
                     // Find next port with credits and active request
                     for (int i = 1; i < NUM_PORTS; i++) begin
-                        int idx = (rr_ptr_q + i) % NUM_PORTS;
+                        automatic int idx = (rr_ptr_q + i) % NUM_PORTS;
                         if (req_i[idx] && (priority_p_i[idx] > 0) && !grant_valid_o) begin
                             arbiter_grant[idx] = 1'b1;
                             grant_valid_o = 1'b1;

@@ -30,7 +30,7 @@ module tb_sync_modules;
         .rclk_i(rclk), .rarst_ni(rarst_n), .stream_o(data_out_async)
     );
     
-    sync_ff #(.WIDTH(1), .LEVELS(2)) u_sync_ff (
+    sync_ff #(.LEVELS(2)) u_sync_ff (
         .clk_i(clk_sync), .arst_ni(arst_n_sync), .stream_i(data_in_sync),
         .stream_o(data_out_sync)
     );

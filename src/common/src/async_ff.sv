@@ -49,26 +49,27 @@ module async_ff  #(
     output logic [WIDTH-1:0]    stream_o
 );
 
-logic [LEVELS-1:0] [WIDTH-1:0]sync_q,sync_d;
-
-always_comb begin
-    sync_d = {sync_q[LEVELS-2:1],stream_i};
-end
+logic [WIDTH-1:0] sync_w;
+logic [LEVELS-1:0] [WIDTH-1:0] sync_q;
 
 always_ff @(posedge wclk_i or negedge warst_ni) begin
     if (!warst_ni) begin
-        sync_q[0] <= '0;
+        sync_w <= '0;
     end else begin
-        sync_q[0] <= sync_d[0];
-    end     
+        sync_w <= stream_i;
+    end
 end
 
-always_ff @(posedge rclk_i or negedge rclk_i) begin
+always_ff @(posedge rclk_i or negedge rarst_ni) begin
     if (!rarst_ni) begin
-        sync_q[LEVELS-1:1] <= '0;
+        sync_q <= '0;
     end else begin
-        sync_q <= sync_d[LEVELS-1:1];
-    end     
+        sync_q[0] <= sync_w;
+        for (int i = 1; i < LEVELS; i++) begin
+            sync_q[i] <= sync_q[i-1];
+        end
+    end
 end
+
 assign stream_o = sync_q[LEVELS-1];
 endmodule :async_ff
