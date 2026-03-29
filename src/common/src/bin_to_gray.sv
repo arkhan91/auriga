@@ -35,7 +35,7 @@
 // **************************************************************************************
 
 module bin_to_gray #(
-    parameter int unsigned WIDTH = 4 // Width of the input/output data
+    parameter int unsigned WIDTH = 8 // Width of the input/output data
 )(
     input  logic [WIDTH-1:0] bin_data_i, // Binary input
     output logic [WIDTH-1:0] gray_data_o // Gray-coded output

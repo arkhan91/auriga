@@ -36,8 +36,13 @@ module tb_sync_modules;
     );
     
     edge_detector u_edge_detector (
-        .clk_i(clk_edge), .arst_ni(arst_n_sync), .data_i(data_in_edge),
-        .rise_o(rising_edge), .fall_o(falling_edge)
+        .clk_i(clk_edge), 
+        .arst_ni(arst_n_sync), 
+        .data_i(data_in_edge),
+        .data_o(),
+        .pulse_o(),
+        .rising_edge_o(rising_edge), 
+        .falling_edge_o(falling_edge)
     );
     
     // =========================================================================

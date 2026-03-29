@@ -14,29 +14,59 @@ module tb_utility_modules;
     
     logic clk, arst_n;
     int pass_count = 0, fail_count = 0;
+
+    logic [7:0] bin_in;
+    logic [7:0] gray_out;
+    logic [7:0] test_vals [7:0];
+    logic [7:0] expected [7:0];
+    logic [7:0] prev_gray;
+    logic [7:0] prev_val;
+    bit single_bit_change;
+    int bit_count = 0;
+    int unique_vals;
+    logic [7:0] static_val;
+    logic [7:0] xor_res;
+    logic [1:0] clk_in;
+    logic sel;
+    logic clk_out;
     
+    bin_to_gray #(.WIDTH(8)) u_b2g (
+       .bin_data_i(bin_in), .gray_data_o(gray_out)
+    ); 
+          
+    gray_to_bin #(.WIDTH(8)) u_g2b (
+        .gray_data_i(gray_in), .bin_data_o(bin_out)
+    );
+    
+    bin_to_gray #(.WIDTH(8)) u_b2g_verify (
+        .bin_data_i(bin_out), .gray_data_o(gray_verify)
+    );
+    clk_mux #(.NUM_CLOCKS(2)) u_mux (
+        .clk_in(clk_in), .sel(sel), .clk_out(clk_out)
+    );
+    lfsr #(.LFSR_WIDTH(8), .DATA_WIDTH(8)) u_lfsr (
+        .clk_i(clk), .arst_ni(arst_n), .en_i(en),
+        .data_o(data_out)
+    );
     // =========================================================================
     // Test 1: Binary to Gray Code Conversion
     // =========================================================================
     
     task test_bin_to_gray();
-        logic [7:0] bin_in;
-        logic [7:0] gray_out;
+
         
         $display("[TEST] Binary to Gray Code Converter");
         pass_count = 0; fail_count = 0;
         
-        bin_to_gray #(.WIDTH(8)) u_b2g (
-            .bin_data_i(bin_in), .gray_data_o(gray_out)
-        );
+
         
         // Test 1.1: Base cases
         $display("  Subtest 1.1: Base cases");
-        logic [7:0] test_vals [7:0] = '{
+        test_vals  = '{
             8'h00, 8'h01, 8'h02, 8'h03,
             8'h04, 8'h05, 8'h06, 8'h07
         };
-        logic [7:0] expected [7:0] = '{
+        expected  = '{
             8'h00, 8'h01, 8'h03, 8'h02,
             8'h06, 8'h07, 8'h05, 8'h04
         };
@@ -56,13 +86,13 @@ module tb_utility_modules;
         // Test 1.2: Single-bit transitions
         $display("  Subtest 1.2: Single-bit transitions");
         bin_in = 8'h00; #5;
-        logic [7:0] prev_gray = gray_out;
-        bit single_bit_change = 1;
+        prev_gray = gray_out;
+        single_bit_change = 1;
         
         for (int i = 1; i < 256; i++) begin
             bin_in = i; #5;
-            int bit_count = 0;
-            logic [7:0] xor_res = gray_out ^ prev_gray;
+            bit_count = 0;
+            xor_res = gray_out ^ prev_gray;
             for (int j = 0; j < 8; j++) begin
                 if (xor_res[j]) bit_count++;
             end
@@ -92,14 +122,7 @@ module tb_utility_modules;
         
         $display("[TEST] Gray to Binary Converter");
         pass_count = 0; fail_count = 0;
-        
-        gray_to_bin #(.WIDTH(8)) u_g2b (
-            .gray_data_i(gray_in), .bin_data_o(bin_out)
-        );
-        
-        bin_to_gray #(.WIDTH(8)) u_b2g_verify (
-            .bin_data_i(bin_out), .gray_data_o(gray_verify)
-        );
+  
         
         // Test 2.1: Conversion accuracy
         $display("  Subtest 2.1: Conversion accuracy");
@@ -124,16 +147,11 @@ module tb_utility_modules;
     // =========================================================================
     
     task test_clk_mux();
-        logic [1:0] clk_in;
-        logic [0:0] sel;
-        logic clk_out;
-        
+
         $display("[TEST] Clock Multiplexer");
         pass_count = 0; fail_count = 0;
         
-        clk_mux #(.NUM_CLOCKS(2)) u_mux (
-            .clk_in(clk_in), .sel(sel), .clk_out(clk_out)
-        );
+
         
         // Test 3.1: Clock selection
         $display("  Subtest 3.1: Clock source selection");
@@ -174,16 +192,13 @@ module tb_utility_modules;
         $display("[TEST] LFSR - Linear Feedback Shift Register");
         pass_count = 0; fail_count = 0;
         
-        lfsr #(.LFSR_WIDTH(8), .DATA_WIDTH(8)) u_lfsr (
-            .clk_i(clk), .arst_ni(arst_n), .en_i(en),
-            .data_o(data_out)
-        );
+
         
         // Test 4.1: LFSR sequence generation
         $display("  Subtest 4.1: LFSR sequence");
         en = 1;
-        logic [7:0] prev_val = 0;
-        int unique_vals = 0;
+        prev_val = 0;
+        unique_vals = 0;
         
         repeat(256) begin
             @(posedge clk);
@@ -203,7 +218,7 @@ module tb_utility_modules;
         $display("  Subtest 4.2: Enable/disable control");
         en = 0;
         @(posedge clk);
-        logic [7:0] static_val = data_out;
+        static_val = data_out;
         @(posedge clk);
         if (data_out == static_val) begin
             $display("    [PASS] Output held when disabled");

@@ -50,9 +50,36 @@ module clock_mux #(
     output logic clk_out                       // Selected clock output
 );
 
-    // Combinational logic to select the appropriate clock
-    always_comb begin
-        clk_out = clk_in[sel]; // Select the clock based on the input selection
+    // One-hot encoding of current selected clock path
+    logic [NUM_CLOCKS-1:0] sel_one_hot;
+
+    // Registered active select value; update only during a safe transition window.
+    logic [NUM_CLOCKS-1:0] active_sel;
+
+    // Derived output clock vector from active selection
+    logic [NUM_CLOCKS-1:0] gated_clocks;
+
+    // Safe one-hot from selection.
+    assign sel_one_hot = (NUM_CLOCKS == 1) ? {1{1'b1}} : (1'b1 << sel);
+
+    // Glitch-free switching policy: only switch active selection when all source clocks are low.
+    // AND should be done via reduction OR and inversion for clarity: low when no clock is active.
+    always_latch begin
+        if (~|clk_in) begin
+            active_sel = sel_one_hot;
+        end
+        // else active_sel retains previous one-hot value (latch behavior)
     end
+
+    // Gate each clock input by active selection
+    genvar i;
+    generate
+        for (i = 0; i < NUM_CLOCKS; i++) begin : GEN_GATED_CLK
+            assign gated_clocks[i] = clk_in[i] & active_sel[i];
+        end
+    endgenerate
+
+    // Combine gated clocks (only one active at a time due to one-hot) as glitch-free output
+    assign clk_out = |gated_clocks;
 
 endmodule
