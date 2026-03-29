@@ -240,4 +240,3 @@ emulator/obj_dir/
 emulator/build/
 obj_dir/
 src/common/tb/modelsim_build/
-build/

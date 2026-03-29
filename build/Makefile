@@ -23,7 +23,7 @@ YELLOW := \033[1;33m
 BLUE   := \033[0;34m
 NC     := \033[0m # No Color
 
-PROJECT_ROOT := $(CURDIR)
+PROJECT_ROOT := $(abspath $(CURDIR)/..)
 EMULATOR_DIR := $(PROJECT_ROOT)/emulator
 SIM_DIR      := $(PROJECT_ROOT)/sim
 SW_DIR       := $(PROJECT_ROOT)/sw
@@ -212,7 +212,9 @@ status:
 
 clean: emulator-clean sim-clean software-clean
 	@echo "$(YELLOW)Removing build artifacts...$(NC)"
-	@rm -rf $(BUILD_DIR)
+	@if [ "$(CURDIR)" != "$(BUILD_DIR)" ]; then \
+		rm -rf "$(BUILD_DIR)"; \
+	fi
 	@find . -name "*.o" -delete 2>/dev/null
 	@find . -name "*.a" -delete 2>/dev/null
 	@echo "$(GREEN)✓ Full clean complete$(NC)"
