@@ -236,3 +236,5 @@ waves/*.fst
 *.xpr
 *.bit
 *.mcs
+emulator/obj_dir/
+emulator/build/
