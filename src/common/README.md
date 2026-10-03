@@ -294,9 +294,14 @@ assign slave_data <= read_data;
 ---
 
 #### `clk_switch.sv` - Glitch-Free Clock Switching
-**Purpose:** Implements clock switching with glitch suppression.
+**Purpose:** Glitch-free 2:1 clock switch using interlocked falling-edge enables.
 
-**Use Case:** Safe clock domain transitions without glitches affecting logic.
+**Key Signals:** `clk_a_i`, `clk_b_i`, `sel_i`, `rst_ni`, `clk_o`
+
+`sel_i` selects `clk_a_i` when low and `clk_b_i` when high. `rst_ni` is
+active-low and sampled on each source clock's falling edge. A switch may pause
+the output while the old source is disabled and the new source is enabled;
+both source clocks must be free-running for the switch to complete.
 
 ---
 

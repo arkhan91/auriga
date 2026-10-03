@@ -46,29 +46,39 @@ module cdc_pulse_sync #(
     // =====================================================================
     // Source Domain: Pulse Detection & Stretching
     // =====================================================================
-    // Convert single-cycle pulse to level signal (stretches pulse to stable signal)
+    // Stretch the single-cycle source pulse long enough for the destination
+    // synchronizer to see it while preventing a permanently stuck level.
     
-    logic pulse_level_d, pulse_level_q;
-    
-    always_comb begin
-        pulse_level_d = pulse_i | pulse_level_q;
-    end
+    localparam int unsigned SYNC_STAGES = (SYNC_LEVELS > 0) ? SYNC_LEVELS : 1;
+
+    logic pulse_level_q;
+    logic [$clog2(SYNC_STAGES+1):0] pulse_hold_count_q;
     
     always_ff @(posedge src_clk_i or negedge src_arst_ni) begin
         if (!src_arst_ni) begin
             pulse_level_q <= 1'b0;
+            pulse_hold_count_q <= '0;
+        end else if (pulse_i) begin
+            pulse_level_q <= 1'b1;
+            pulse_hold_count_q <= SYNC_STAGES;
+        end else if (pulse_level_q) begin
+            if (pulse_hold_count_q == 0) begin
+                pulse_level_q <= 1'b0;
+            end else begin
+                pulse_hold_count_q <= pulse_hold_count_q - 1'b1;
+            end
         end else begin
-            pulse_level_q <= pulse_level_d;
+            pulse_hold_count_q <= '0;
         end
     end
 
     // =====================================================================
     // CDC Synchronization: Level Crossing
     // =====================================================================
-    // Synchronize level to destination domain using dual-stage synchronizer
+    // Synchronize the stretched level into the destination domain.
     
     logic pulse_level;
-    logic [SYNC_LEVELS-1:0] sync_chain_q;
+    logic [SYNC_STAGES-1:0] sync_chain_q;
     
     assign pulse_level = pulse_level_q;
     
@@ -76,25 +86,31 @@ module cdc_pulse_sync #(
         if (!dst_arst_ni) begin
             sync_chain_q <= '0;
         end else begin
-            sync_chain_q <= {sync_chain_q[SYNC_LEVELS-2:0], pulse_level};
+            sync_chain_q[0] <= pulse_level;
+            for (int i = 1; i < SYNC_STAGES; i++) begin
+                sync_chain_q[i] <= sync_chain_q[i-1];
+            end
         end
     end
 
     // =====================================================================
     // Destination Domain: Edge Detection & Output
     // =====================================================================
-    // Create output pulse on transition of synchronized level
+    // Pulse the output on the rising edge of the synchronized level.
     
     logic pulse_prev_q;
+    logic pulse_sync_q;
+
+    assign pulse_sync_q = sync_chain_q[SYNC_STAGES-1];
     
     always_ff @(posedge dst_clk_i or negedge dst_arst_ni) begin
         if (!dst_arst_ni) begin
             pulse_prev_q <= 1'b0;
         end else begin
-            pulse_prev_q <= sync_chain_q[SYNC_LEVELS-1];
+            pulse_prev_q <= pulse_sync_q;
         end
     end
     
-    assign pulse_o = (sync_chain_q[SYNC_LEVELS-1] & !pulse_prev_q);
+    assign pulse_o = (pulse_sync_q & !pulse_prev_q);
 
 endmodule : cdc_pulse_sync
