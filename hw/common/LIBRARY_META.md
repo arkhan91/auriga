@@ -98,7 +98,7 @@ Interconnect and address decoding (now separated):
 
 ### Newly Created Files (Session 2)
 ```
-src/common/src/
+hw/common/src/
 ├── cdc_gray_ptr.sv           [NEW] - Extracted from clk_domain_xing.sv
 ├── cdc_pulse_sync.sv         [NEW] - Extracted from clk_domain_xing.sv
 ├── cdc_handshake.sv          [NEW] - Extracted from clk_domain_xing.sv
@@ -159,7 +159,7 @@ Each module includes:
 
 ## Testing & Validation
 
-Located in `src/common/tb/`:
+Located in `hw/common/tb/`:
 
 | Testbench | Coverage |
 |-----------|----------|
@@ -171,7 +171,7 @@ Located in `src/common/tb/`:
 
 Run tests with:
 ```bash
-cd src/common/tb
+cd hw/common/tb
 make all              # Run all tests
 make test_sync       # Test sync modules
 make test_memory     # Test memory modules

@@ -2,7 +2,7 @@
 
 ## 📚 Overview
 
-The `src/common` hardware library provides **30+ production-grade SystemVerilog modules** for digital circuit design. These modules are designed to support the AURIGA RISC-V processor and broader System-on-Chip (SoC) development. 
+The `hw/common` hardware library provides **30+ production-grade SystemVerilog modules** for digital circuit design. These modules are designed to support the AURIGA RISC-V processor and broader System-on-Chip (SoC) development.
 
 **Key Attributes:**
 - ✅ **Modular Design** - Each module in its own file for easy maintenance
@@ -19,7 +19,7 @@ The `src/common` hardware library provides **30+ production-grade SystemVerilog 
 ## 📁 Library Structure
 
 ```
-src/common/
+hw/common/
 ├── LIBRARY_META.md              ← 📖 DETAILED MODULE REFERENCE (START HERE!)
 ├── README.md                    ← This file (quickstart)
 ├── src/                         ← Implementation directory
@@ -139,7 +139,7 @@ Address decoding and bus fabrics:
 
 Run comprehensive tests:
 ```bash
-cd src/common/tb
+cd hw/common/tb
 make all              # Run all tests
 make test_sync       # Sync modules (async_ff, pulse_sync, etc.)
 make test_memory     # Memory modules (FIFO, SRAM, etc.)
@@ -200,8 +200,8 @@ Updated:
 ### Using in Your Design:
 ```systemverilog
 // 1. Import from common library
-`include "src/common/src/fifo_async.sv"
-`include "src/common/src/priority_arbiter.sv"
+`include "hw/common/src/fifo_async.sv"
+`include "hw/common/src/priority_arbiter.sv"
 
 // 2. Instantiate with desired parameters
 fifo_async #(
@@ -547,7 +547,7 @@ The library includes a comprehensive testbench suite covering all 22 modules wit
 
 #### With iverilog (Recommended)
 ```bash
-cd src/common/tb
+cd hw/common/tb
 make test              # Run all testbenches
 make test_sync         # Run specific suite
 make report            # Display results
@@ -555,7 +555,7 @@ make report            # Display results
 
 #### With ModelSim
 ```bash
-cd src/common/tb
+cd hw/common/tb
 make init_build        # Create ModelSim library structure
 make compile_src       # Compile all modules
 make test              # Run all tests via vsim

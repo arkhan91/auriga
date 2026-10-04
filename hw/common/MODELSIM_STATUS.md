@@ -14,7 +14,7 @@ Updated the common library test infrastructure for ModelSim 2020.1 compatibility
 - Implemented batch-mode test execution with `-c -quiet` flags
 - Proper log file generation and collection
 
-**File:** `src/common/tb/Makefile`
+**File:** `hw/common/tb/Makefile`
 
 ### 2. Testbench Compatibility Updates
 Updated `tb_sync_modules.sv` for ModelSim 2020.1 compatibility:
@@ -67,7 +67,7 @@ priority_arbiter.sv(158) - $clog2() in parameter declaration
 ### Option 1: Use iverilog (Recommended for now)
 The original testbenches work perfectly with `iverilog`:
 ```bash
-cd src/common/tb
+cd hw/common/tb
 make -f Makefile.iverilog test
 ```
 
@@ -143,7 +143,7 @@ Create ModelSim-compatible versions by:
 
 ### Quick Start (iverilog)
 ```bash
-cd src/common/tb
+cd hw/common/tb
 make test          # Run all tests
 make test_sync     # Run specific suite
 make report        # View results
@@ -151,7 +151,7 @@ make report        # View results
 
 ### ModelSim (when all testbenches updated)
 ```bash
-cd src/common/tb
+cd hw/common/tb
 make init_build    # Setup ModelSim library
 make test          # Run all tests with vsim
 make report        # View results
@@ -161,9 +161,9 @@ make report        # View results
 
 ## 📋 Files Modified
 
-- `src/common/tb/Makefile` - Complete rewrite for ModelSim
-- `src/common/tb/tb_sync_modules.sv` - Updated for ModelSim compatibility
-- This file: `src/common/MODELSIM_STATUS.md` - Status tracking
+- `hw/common/tb/Makefile` - Complete rewrite for ModelSim
+- `hw/common/tb/tb_sync_modules.sv` - Updated for ModelSim compatibility
+- This file: `hw/common/MODELSIM_STATUS.md` - Status tracking
 
 ---
 

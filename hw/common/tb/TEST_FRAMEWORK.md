@@ -2,12 +2,12 @@
 
 ## Overview
 
-Comprehensive testbench suite for all 22 modules in the `src/common` library. Tests are organized by module category and provide both functional verification and edge case coverage.
+Comprehensive testbench suite for all 22 modules in the `hw/common` library. Tests are organized by module category and provide both functional verification and edge case coverage.
 
 ## Directory Structure
 
 ```
-src/common/tb/
+hw/common/tb/
 ├── Makefile                    # Test harness and build automation
 ├── TEST_FRAMEWORK.md           # This file
 ├── tb_utils.svh                # Common test utilities and helpers

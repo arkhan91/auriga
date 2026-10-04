@@ -22,7 +22,7 @@ This document summarizes the comprehensive refactoring of the AURIGA common hard
 
 **New Files Created:**
 ```
-src/common/src/
+hw/common/src/
 ├── cdc_gray_ptr.sv          [NEW] 98 lines - Gray-coded pointer sync
 ├── cdc_pulse_sync.sv        [NEW] 97 lines - Single-pulse crossing  
 ├── cdc_handshake.sv         [NEW] 104 lines - 4-phase handshake
@@ -46,7 +46,7 @@ src/common/src/
 
 **New Files Created:**
 ```
-src/common/src/
+hw/common/src/
 └── multi_address_decoder.sv [NEW] 95 lines - Runtime-configurable decoder
 ```
 
@@ -66,7 +66,7 @@ src/common/src/
 
 **New Files Created:**
 ```
-src/common/src/
+hw/common/src/
 └── apb_interconnect_lite.sv [NEW] 97 lines - APB3-compatible wrapper
 ```
 
@@ -116,7 +116,7 @@ Backward Compatibility:    ✓ Maintained (old files still included for compatib
 ## 📁 File Organization (After Refactoring)
 
 ```
-src/common/
+hw/common/
 ├── README.md                    ← Updated quickstart guide
 ├── LIBRARY_META.md              ← NEW: Comprehensive module reference
 ├── src/
@@ -290,7 +290,7 @@ Backward Compatibility:  ✓ 100%
 
 ## 🛠️ Build System Updates
 
-### Makefile Changes (`src/common/tb/Makefile`)
+### Makefile Changes (`hw/common/tb/Makefile`)
 
 **New Compilation Steps:**
 - Added 6 new module files to compilation list
@@ -344,7 +344,7 @@ all: clean init_build test report
 ### For Future Developers
 
 **Adding New Modules:**
-1. Create separate `.sv` file in `src/common/src/`
+1. Create separate `.sv` file in `hw/common/src/`
 2. Add comprehensive 50+ line header
 3. Include inline section comments
 4. Create test bench if module is testable

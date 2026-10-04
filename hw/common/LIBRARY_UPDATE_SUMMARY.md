@@ -1,7 +1,7 @@
-# AURIGA src/common Library - Update Summary (March 2026)
+# AURIGA hw/common Library - Update Summary (March 2026)
 
 ## Overview
-Successfully updated the `src/common` hardware library with comprehensive documentation and 6 new SOC design utility modules. The library has grown from 16 core modules to 22 total modules with production-grade documentation.
+Successfully updated the `hw/common` hardware library with comprehensive documentation and 6 new SOC design utility modules. The library has grown from 16 core modules to 22 total modules with production-grade documentation.
 
 ---
 
@@ -315,7 +315,7 @@ bus_interconnect #(.NUM_MASTERS(2), .NUM_SLAVES(4)) u_ic (
 
 ## Integration Steps
 
-1. **Copy new modules** from `src/common/src/` to your project
+1. **Copy new modules** from `hw/common/src/` to your project
 2. **Update Makefiles** to include new `.sv` files
 3. **Review README.md** for design patterns and guidelines
 4. **Instantiate modules** with appropriate parameters
@@ -387,7 +387,7 @@ Comprehensive testbench suite with 55+ test cases covering all 22 modules:
 
 ### Running Tests
 ```bash
-cd src/common/tb
+cd hw/common/tb
 make test              # All testbenches
 make test_sync         # Sync module tests
 make test_memory       # Memory tests
@@ -435,7 +435,7 @@ make report            # Display summary
 
 ### Testbench Coverage
 ```
-src/common/tb/
+hw/common/tb/
 ├── tb_sync_modules.sv        # Synchronization testing
 ├── tb_memory_modules.sv      # Memory system testing  
 ├── tb_control_modules.sv     # Control logic testing
