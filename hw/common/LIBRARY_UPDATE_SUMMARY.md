@@ -1,5 +1,9 @@
 # AURIGA hw/common Library - Update Summary (March 2026)
 
+> Historical change summary. Any APB/AHB interconnect described below has
+> been replaced by the TileLink-UL SoC fabric documented in
+> [`docs/TILELINK_SOC_GUIDE.md`](../../docs/TILELINK_SOC_GUIDE.md).
+
 ## Overview
 Successfully updated the `hw/common` hardware library with comprehensive documentation and 6 new SOC design utility modules. The library has grown from 16 core modules to 22 total modules with production-grade documentation.
 

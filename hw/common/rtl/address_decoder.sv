@@ -7,7 +7,8 @@
 //     on configurable address ranges. Supports multiple slave devices with
 //     overlapping range detection, mirroring, and aliasing.
 //
-//     Typical use in APB/AHB/AXI interconnects for address-based slave routing.
+//     General address range helper; the TileLink-UL fabric has its own
+//     run-time-configurable base/mask decoder.
 //     Features include:
 //     - Multiple address range definitions per decoder
 //     - Cascadable for larger address spaces
@@ -41,13 +42,12 @@
 //     4. Provide offset calculation for slave internal addressing
 //
 // Use Cases:
-//     - APB bridge for peripheral integration
-//     - AHB/AXI interconnect slave decoder
+//     - Memory-mapped device selection
 //     - Memory controller address translation
 //     - Register file address mapping
 //
 // Design Patterns:
-//     - Instantiate for each master-slave pair in interconnect
+//     - Instantiate in a static address-decoding path
 //     - Configure address ranges during SoC design/synthesis
 //     - Cascade multiple decoders for large address spaces
 //

@@ -197,6 +197,20 @@ make mem_ld           # Runs: python3 hex_to_mem.py ...
 
 ## Component-Specific Builds
 
+### TileLink-UL SoC and peripheral tests
+
+Run the self-checking TileLink memory, cache, fabric, and peripheral
+regressions with:
+
+```bash
+make -C hw/memory/verilator_tb test
+make -C hw/peripherals/verilator_tb test
+```
+
+See [TILELINK_SOC_GUIDE.md](TILELINK_SOC_GUIDE.md) for the supported protocol
+subset, address-window configuration, device register maps, SoC parameters,
+and RTL source order.
+
 ### Emulator Only
 
 ```bash

@@ -1,5 +1,9 @@
 # AURIGA Common Hardware Library - Module Reference
 
+> Historical snapshot: the bus-interconnect entries in this document have
+> since been removed. The current SoC fabric is TileLink-UL; see
+> [`docs/TILELINK_SOC_GUIDE.md`](../../docs/TILELINK_SOC_GUIDE.md).
+
 ## Library Overview
 
 The common library contains 30+ reusable, production-grade SystemVerilog modules organized by functional category. Each module is maintained in its own file with comprehensive documentation.

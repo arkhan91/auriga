@@ -1,5 +1,9 @@
 # AURIGA Common Library Refactoring Summary
 
+> Historical refactoring record. The interconnects listed below are no longer
+> part of the active RTL; current system integration uses TileLink-UL. See
+> [`docs/TILELINK_SOC_GUIDE.md`](../../docs/TILELINK_SOC_GUIDE.md).
+
 ## 📋 Overview
 
 This document summarizes the comprehensive refactoring of the AURIGA common hardware library completed in March 2026. The main objective was to separate multi-module files into individual, focused files for improved maintainability and documentation.

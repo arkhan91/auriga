@@ -1,5 +1,10 @@
 # Auriga RISC-V Core - Project Structure Inventory & Analysis
 
+> Historical snapshot; several paths and interface descriptions below have
+> since changed. The active TileLink-UL architecture and current directory
+> layout are documented in [`docs/STRUCTURE.md`](docs/STRUCTURE.md) and
+> [`docs/TILELINK_SOC_GUIDE.md`](docs/TILELINK_SOC_GUIDE.md).
+
 **Project Location**: `/mnt/968ACA688ACA4489/Development/hardware/auriga/`  
 **Type**: 32-bit RISC-V Processor (RV32IMC) with HDL, Software, & Emulation  
 **Generated**: March 27, 2026

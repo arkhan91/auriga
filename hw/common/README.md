@@ -28,13 +28,11 @@ The ModelSim-compatible testbenches and their Makefile are in `tb/`.
 | Module | Description |
 | --- | --- |
 | `address_decoder` | Decodes addresses against the built-in slave map and produces chip-select, match status, and local offset. |
-| `apb_interconnect_lite` | APB-oriented interconnect wrapper that routes peripheral transactions through the common bus fabric. |
 | `async_ff` | Transfers a held multi-bit value from a write clock domain into a read clock domain using a request/acknowledge handshake. |
 | `async_ff_en` | Samples an enabled data stream across two clock domains. |
 | `async_ff_en_ack` | Enabled data-stream crossing with an acknowledgement output. |
 | `async_fifo` | Dual-clock FIFO with independent read and write interfaces and synchronized pointers. |
 | `bin_to_gray` | Converts a binary value to its Gray-code representation. |
-| `bus_interconnect` | Selects and routes requests between bus masters and addressed slave interfaces. |
 | `bus_sync` | Transfers a data word between clock domains using a request-toggle and return-acknowledge handshake. |
 | `cdc_data_stable` | Captures source data after a synchronized valid indication and a destination-domain stabilization interval. |
 | `cdc_gray_ptr` | Converts a binary write pointer to Gray code and synchronizes pointer values across clock domains. |
@@ -82,12 +80,16 @@ source into every test:
 | `tb_buffer_extra` | Pipelined mux/demux, mux arbitration, and buffer read/write |
 | `tb_cdc_extra` | Enabled CDC streams, acknowledgment, and bus handshake |
 | `tb_memory_extra` | Async FIFO, single-clock FIFO, SRAM, and dual-port memory |
-| `tb_apb_extra` | APB-style request routing and ready response |
 | `tb_arbiter_extra` | Up/down/load/overflow counter behavior and fixed-priority grant selection |
 | `tb_soc_extra` | Static and run-time configurable address decoding |
 | `tb_utility_extra` | LFSR reset state and sequence advancement |
 | `tb_crc_parity_pipeline` | CRC-8/ATM reference vector, parity fault detection, and elastic pipeline latency/backpressure/order |
 
-All benches use self-checking assertions and write `wave.vcd` when tracing is
+The TileLink-UL interconnect and SoC tests are under
+`hw/interconnects/tilelink/` and have dedicated memory/peripheral Verilator
+Makefiles. See [`TILELINK_SOC_GUIDE.md`](../../docs/TILELINK_SOC_GUIDE.md) for
+configuration and integration.
+
+All common-library benches use self-checking assertions and write `wave.vcd` when tracing is
 enabled. Run a focused test with `make test MODULE=<module>` or
 `make test_<module>`. Use `make clean` to remove generated build files.

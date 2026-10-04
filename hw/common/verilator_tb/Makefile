@@ -7,10 +7,10 @@ RTL_DIR := $(COMMON_DIR)/rtl
 BUILD_DIR := build
 TESTS := tb_datapath tb_sequential tb_async_ff \
 	tb_cdc_modules tb_sync_modules tb_utility_extra \
-	tb_control_extra tb_buffer_extra tb_cdc_extra tb_memory_extra tb_apb_extra \
+	tb_control_extra tb_buffer_extra tb_cdc_extra tb_memory_extra \
 	tb_arbiter_extra tb_soc_extra tb_crc_parity_pipeline
-MODULE_TESTS := address_decoder apb_interconnect_lite async_ff async_ff_en \
-	async_ff_en_ack async_fifo bin_to_gray bus_interconnect bus_sync \
+MODULE_TESTS := address_decoder async_ff async_ff_en \
+	async_ff_en_ack async_fifo bin_to_gray bus_sync \
 	cdc_data_stable cdc_gray_ptr cdc_handshake cdc_pulse_sync clk_switch \
 	clock_mux counter counter_up counter_val crc demux demux_pipe dp_memory \
 	edge_detector fifo_scd gray_to_bin instruction_buffer lfsr \
@@ -26,13 +26,11 @@ build: $(foreach test,$(TESTS),$(BUILD_DIR)/$(test)/V$(test))
 
 RUN_TESTS_all := $(TESTS)
 RUN_TESTS_address_decoder := tb_soc_extra
-RUN_TESTS_apb_interconnect_lite := tb_apb_extra
 RUN_TESTS_async_ff := tb_async_ff
 RUN_TESTS_async_ff_en := tb_cdc_extra
 RUN_TESTS_async_ff_en_ack := tb_cdc_extra
 RUN_TESTS_async_fifo := tb_memory_extra
 RUN_TESTS_bin_to_gray := tb_datapath
-RUN_TESTS_bus_interconnect := tb_apb_extra
 RUN_TESTS_bus_sync := tb_cdc_extra
 RUN_TESTS_cdc_data_stable := tb_cdc_modules
 RUN_TESTS_cdc_gray_ptr := tb_cdc_modules
@@ -101,9 +99,6 @@ RTL_tb_cdc_extra := $(RTL_DIR)/async_ff_en.sv $(RTL_DIR)/async_ff_en_ack.sv \
 	$(RTL_DIR)/bus_sync.sv $(RTL_DIR)/edge_detector.sv $(RTL_DIR)/sync_ff.sv
 RTL_tb_memory_extra := $(RTL_DIR)/fifo_async.sv $(RTL_DIR)/sram.sv \
 	$(RTL_DIR)/dp_memory.sv $(RTL_DIR)/fifo_scd.sv
-RTL_tb_apb_extra := $(RTL_DIR)/apb_interconnect_lite.sv \
-	$(RTL_DIR)/bus_interconnect.sv $(RTL_DIR)/address_decoder.sv \
-	$(RTL_DIR)/priority_arbiter.sv
 RTL_tb_utility_extra := $(RTL_DIR)/lfsr.sv
 RTL_tb_arbiter_extra := $(RTL_DIR)/counter.sv $(RTL_DIR)/priority_arbiter.sv
 RTL_tb_soc_extra := $(RTL_DIR)/address_decoder.sv $(RTL_DIR)/multi_address_decoder.sv
@@ -115,7 +110,6 @@ TB_tb_control_extra := tb_control_extra.sv
 TB_tb_buffer_extra := tb_buffer_extra.sv
 TB_tb_cdc_extra := tb_cdc_extra.sv
 TB_tb_memory_extra := tb_memory_extra.sv
-TB_tb_apb_extra := tb_apb_extra.sv
 TB_tb_utility_extra := tb_utility_extra.sv
 TB_tb_arbiter_extra := tb_arbiter_extra.sv
 TB_tb_soc_extra := tb_soc_extra.sv

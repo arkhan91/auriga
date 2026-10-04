@@ -104,22 +104,10 @@ auriga/
 │   │   └── doc/                   # Core documentation
 │   │       └── README.md
 │   │
-│   ├── memory/                    # Memory subsystem
-│   │   ├── rtl/
-│   │   │   ├── imem.sv            # Instruction memory
-│   │   │   └── dmem.sv            # Data memory
-│   │   └── doc/
-│   │
-│   ├── interconnects/             # Bus & interconnect
-│   │   ├── apb/
-│   │   │   └── rtl/
-│   │   └── doc/
-│   │
-│   └── system/                    # System integration
-│       ├── rtl/
-│       │   └── auriga_top.sv
-│       └── constraints/
-│           └── timing.sdc
+│   ├── interconnects/tilelink/    # TileLink-UL package, fabric, and core bridge
+│   ├── memory/                    # TileLink RAM, ROM, TCM, cache, and tests
+│   ├── peripherals/               # TileLink GPIO, timer, UART, and SPI
+│   └── system/rtl/                # Configurable auriga_tlul_soc top
 │
 ├── test/                          # High-level tests
 │   ├── functional/                # Functional tests
@@ -137,6 +125,7 @@ auriga/
 ├── docs/                          # Additional documentation
 │   ├── STRUCTURE.md               # This file - project organization
 │   ├── BUILD.md                   # Build instructions
+│   ├── TILELINK_SOC_GUIDE.md      # Configurable TileLink SoC integration
 │   ├── CONTRIBUTING.md            # Contribution guidelines
 │   └── API.md                     # API reference
 │

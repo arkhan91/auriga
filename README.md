@@ -19,6 +19,7 @@ establish complete ISA compliance.
 - ✅ **Branch Handling** - Taken branches redirect fetch and flush younger pipeline work (static not-taken policy)
 - ✅ **Advanced Forwarding** - 3-level data forwarding (EX→EX, MEM→EX, WB→EX)
 - ✅ **Hazard Detection** - RAW dependencies, load-use detection
+- **Configurable SoC fabric** - TileLink-UL with RAM, ROM, TCM, optional cache, DMA host slots, and TileLink peripherals
 
 ### Performance
 - **CPI/IPC:** Reported by the core performance testbench for its specific simulated workload; not a silicon performance guarantee
@@ -103,6 +104,7 @@ open doc/DESIGN_GUIDE_RV32IMC.md  # Full architecture
 | [DESIGN_GUIDE_RV32IMC.md](doc/DESIGN_GUIDE_RV32IMC.md) | Complete architecture (2,300 lines) |
 | [IMPLEMENTATION_SUMMARY.md](doc/IMPLEMENTATION_SUMMARY.md) | Feature summary & status |
 | [docs/BUILD.md](docs/BUILD.md) | Detailed build instructions |
+| [docs/TILELINK_SOC_GUIDE.md](docs/TILELINK_SOC_GUIDE.md) | Configurable TileLink-UL SoC integration |
 | [docs/STRUCTURE.md](docs/STRUCTURE.md) | Project organization |
 | [sw/simple/LINKER_SCRIPT_GUIDE.md](sw/simple/LINKER_SCRIPT_GUIDE.md) | Linker script explanation |
 
@@ -141,9 +143,11 @@ auriga/
 ├── docs/                 # Meta documentation (build, structure, etc.)
 │
 ├── hw/                   # Hardware RTL
-│   └── core/             # CPU core (20 modules)
-│       ├── rtl/          # SystemVerilog source
-│       └── tb/           # Testbenches
+│   ├── core/             # CPU core
+│   ├── interconnects/tilelink/ # TileLink-UL fabric and core bridge
+│   ├── memory/           # TileLink RAM, ROM, TCM, cache and tests
+│   ├── peripherals/      # TileLink GPIO, timer, UART and SPI
+│   └── system/           # Configurable SoC top
 │
 ├── sw/                   # Software (C programs)
 │   ├── simple/           # Hello World & examples
@@ -215,6 +219,17 @@ The standalone `hw/core/tb/core_tb.sv` checks arithmetic, byte/word memory
 operations, and taken-branch flushing. `core_perf_tb.sv` checks its RV32IM
 arithmetic and memory workload and reports measured cycles, IPC, and CPI.
 These focused tests are not a complete ISA-compliance suite.
+
+### TileLink SoC tests
+
+```bash
+make -C hw/memory/verilator_tb test
+make -C hw/peripherals/verilator_tb test
+```
+
+The supported protocol profile, configurable address map, register maps, and
+SoC composition are documented in
+[docs/TILELINK_SOC_GUIDE.md](docs/TILELINK_SOC_GUIDE.md).
 
 ### Software Tests
 ```bash

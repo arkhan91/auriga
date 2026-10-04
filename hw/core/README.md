@@ -30,7 +30,11 @@ memory returns an instruction with `inst_valid_i`. The data interface exposes
 `data_mem_wstrb_o[3:0]` selects the byte lanes written by SB, SH, and SW.
 Data addresses are byte addresses, and read data is supplied as an aligned
 32-bit word for the core to select and extend according to the load address.
-The testbenches in `tb/` provide local instruction/data memories.
+`hw/interconnects/tilelink/rtl/tlul_core_bridge.sv` adapts these two ports to
+the TileLink-UL SoC fabric. The testbenches in `tb/` provide local
+instruction/data memories. See
+[`docs/TILELINK_SOC_GUIDE.md`](../../docs/TILELINK_SOC_GUIDE.md) for the
+configurable SoC integration.
 
 ## Module Organization
 

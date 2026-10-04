@@ -1,9 +1,8 @@
 // LICENSE
 // *****************************************************************************
 // Testbench: tb_soc_modules
-// Description: Comprehensive tests for SOC infrastructure modules
-//     - address_decoder: Address range decoding
-//     - bus_interconnect: Multi-master/multi-slave bus
+// Description: Address decoder regression; TileLink fabric tests are maintained
+//     under hw/interconnects/tilelink/tb/.
 // *****************************************************************************
 
 `timescale 1ns/1ps
@@ -96,107 +95,6 @@ module tb_soc_modules;
     endtask
     
     // =========================================================================
-    // Test 2: Bus Interconnect
-    // =========================================================================
-    
-    task test_bus_interconnect();
-        // Master signals
-        logic [1:0] [31:0] m_addr;
-        logic [1:0] [7:0]  m_wdata;
-        logic [1:0]        m_we;
-        logic [1:0]        m_valid;
-        logic [1:0]        m_ready;
-        logic [1:0] [7:0]  m_rdata;
-        
-        // Slave signals
-        logic [3:0] [31:0] s_addr;
-        logic [3:0] [7:0]  s_wdata;
-        logic [3:0]        s_we;
-        logic [3:0]        s_valid;
-        logic [3:0]        s_cs;
-        logic [3:0]        s_ready;
-        logic [3:0] [7:0]  s_rdata;
-        
-        $display("[TEST] Bus Interconnect");
-        pass_count = 0; fail_count = 0;
-        
-        bus_interconnect #(
-            .NUM_MASTERS(2), .NUM_SLAVES(4),
-            .ADDR_WIDTH(32), .DATA_WIDTH(8)
-        ) u_ic (
-            .clk_i(clk), .arst_ni(arst_n),
-            .master_addr_i(m_addr), .master_wdata_i(m_wdata),
-            .master_we_i(m_we), .master_valid_i(m_valid),
-            .master_ready_o(m_ready),
-            .master_rdata_o(m_rdata), .master_rvalid_o(),
-            .slave_addr_o(s_addr), .slave_wdata_o(s_wdata),
-            .slave_we_o(s_we), .slave_valid_o(s_valid),
-            .slave_cs_o(s_cs),
-            .slave_ready_i(s_ready), .slave_rdata_i(s_rdata),
-            .slave_rvalid_i(4'b1111)
-        );
-        
-        // Initialize
-        m_addr = '0; m_wdata = '0; m_we = '0; m_valid = '0;
-        s_ready = 4'b1111; s_rdata = '0;
-        
-        // Test 2.1: Single master write
-        $display("  Subtest 2.1: Single master write");
-        m_addr[0] = 32'h0000_1000;
-        m_wdata[0] = 8'hAA;
-        m_we[0] = 1;
-        m_valid[0] = 1;
-        #20;
-        m_valid[0] = 0;
-        
-        if (s_valid[0] && s_we[0] && s_wdata[0] == 8'hAA) begin
-            $display("    [PASS] Write routed to slave 0");
-            pass_count++;
-        end else begin
-            $display("    [FAIL] Write routing failed");
-            fail_count++;
-        end
-        
-        // Test 2.2: Master arbitration
-        $display("  Subtest 2.2: Master arbitration");
-        m_valid[0] = 1;
-        m_valid[1] = 1;
-        m_addr[0] = 32'h0000_0000;
-        m_addr[1] = 32'h0001_0000;
-        m_wdata[0] = 8'h11;
-        m_wdata[1] = 8'h22;
-        #20;
-        
-        // One master should be granted
-        if ((s_valid[0] || s_valid[1]) && !(s_valid[0] && s_valid[1])) begin
-            $display("    [PASS] Arbitration working (mutual exclusion)");
-            pass_count++;
-        end else begin
-            $display("    [FAIL] Arbitration failed");
-            fail_count++;
-        end
-        
-        // Test 2.3: Read data multiplexing
-        $display("  Subtest 2.3: Read data multiplexing");
-        m_valid = '0; #20;
-        m_addr[0] = 32'h0001_2345;
-        m_we[0] = 0;
-        m_valid[0] = 1;
-        s_rdata[1] = 8'h55;
-        #20;
-        
-        if (m_rdata[0] == 8'h55) begin
-            $display("    [PASS] Read data multiplexed correctly");
-            pass_count++;
-        end else begin
-            $display("    [FAIL] Read data mismatch");
-            fail_count++;
-        end
-        
-        $display("  Bus Interconnect Results: PASS=%0d, FAIL=%0d\n", pass_count, fail_count);
-    endtask
-    
-    // =========================================================================
     // Clock and Reset Generation
     // =========================================================================
     
@@ -223,7 +121,6 @@ module tb_soc_modules;
         $display("=====================================\n");
         
         test_address_decoder();
-        test_bus_interconnect();
         
         $display("=====================================");
         $display("All SOC tests completed");

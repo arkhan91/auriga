@@ -1,0 +1,143 @@
+# Configurable TileLink-UL SoC Guide
+
+Auriga's new SoC fabric uses a small, uncached, single-beat TileLink-UL
+profile. The fabric can connect the CPU instruction and data ports, optional
+DMA masters, memories, and memory-mapped peripherals without APB or AHB
+bridges. Devices are selected by configurable base/mask address windows.
+
+## Implemented blocks
+
+| Block | RTL | Behavior |
+| --- | --- | --- |
+| TileLink-UL types | `hw/interconnects/tilelink/rtl/tlul_pkg.sv` | 32-bit A and D channels, 4-bit source, byte mask, denied response |
+| Address-routing fabric | `hw/interconnects/tilelink/rtl/tlul_interconnect.sv` | Round-robin host selection, one global outstanding request, address decode |
+| Core bridge | `hw/interconnects/tilelink/rtl/tlul_core_bridge.sv` | Adapts the core's instruction/data request interfaces to two TileLink hosts |
+| SoC top | `hw/system/rtl/auriga_tlul_soc.sv` | Core, optional data cache, configurable DMA host slots and device ports |
+| RAM | `hw/memory/ram/rtl/tlul_ram.sv` | Byte-writeable RAM; optional hex initialization |
+| ROM | `hw/memory/ram/rtl/tlul_rom.sv` | Read-only memory; writes return `denied` |
+| TCM | `hw/memory/tcm/rtl/tlul_tcm.sv` | Low-latency, byte-writeable tightly-coupled RAM |
+| Cache | `hw/memory/cache/rtl/tlul_cache.sv` | Direct-mapped, read-allocate, write-through data cache |
+| GPIO/timer/UART/SPI | `hw/peripherals/*/rtl/` | TileLink-UL register interfaces |
+
+## Supported protocol profile and limits
+
+The current RTL implements only single-beat 32-bit TileLink-UL Get,
+PutFullData, and PutPartialData accesses. The size field supports byte,
+halfword, and word transfers; the byte mask identifies the affected lanes.
+The D channel returns AccessAck for writes and AccessAckData for reads. A
+device must hold D valid and its response stable until the host asserts D
+ready.
+
+The interconnect permits one transaction outstanding across the entire
+fabric. It arbitrates simultaneous hosts round-robin and holds the winning
+route until the D response is accepted. Unmapped or multiply-mapped addresses
+receive a denied response. This compact implementation is suitable for
+functional SoC integration and low-rate peripherals, not a high-throughput
+fabric. It does not implement bursts, TL-C coherence, atomics, multiple
+outstanding requests, or separate privilege/security metadata.
+
+## Address map configuration
+
+Each device has a `device_base_i` and `device_mask_i` entry at the SoC top.
+An address matches when:
+
+```systemverilog
+(address & device_mask_i[device]) == (device_base_i[device] & device_mask_i[device])
+```
+
+Use contiguous high-order mask bits for conventional power-of-two windows.
+The memory itself is parameterized with its `BASE_ADDR` and `DEPTH` and
+returns denied for accesses outside that range. Keep windows disjoint; overlap
+is treated as a decode error rather than giving one device priority.
+
+Example 4 KiB windows:
+
+| Device | Base | Mask |
+| --- | --- | --- |
+| Boot ROM | `32'h0000_0000` | `32'hFFFF_F000` |
+| Main RAM | `32'h1000_0000` | `32'hFFFF_F000` |
+| TCM | `32'h2000_0000` | `32'hFFFF_F000` |
+| Peripheral register block | `32'h4000_0000` | `32'hFFFF_F000` |
+
+For a smaller physical memory, the fabric window can still be larger than
+the implemented array; out-of-range requests are explicitly denied by the
+memory. Set the fabric window to the actual size when that behavior is not
+desired.
+
+## Composing the SoC
+
+`auriga_tlul_soc` reserves host 0 for instruction fetch and host 1 for data
+access. `ENABLE_DCACHE` optionally places the TileLink-backed write-through
+cache on the data port. Remaining host slots are external masters, such as
+DMA engines. Set `NUM_DMA_MASTERS` to zero when none are present; the top
+retains a one-entry, unused dummy port for legal SystemVerilog array sizing.
+The fabric supports 1-16 actual masters and 1-16 devices. Each device port can
+be connected to a RAM, ROM, TCM, or register-mapped peripheral. The device
+array order must match the base/mask array order.
+
+The interface is intentionally modular: a SoC configuration can omit unused
+devices, add additional device implementations, or connect additional DMA
+masters by setting `NUM_DEVICES` and `NUM_DMA_MASTERS`. Each DMA must obey the
+same A/D ready-valid handshake and use a unique source value while a request
+is outstanding. Because the present fabric serializes all requests, adding
+masters increases contention rather than parallel throughput.
+
+The optional cache is not coherent with DMA or other bus masters. Keep it
+disabled for shared data, or arrange software ownership/flush and invalidate
+behavior outside this cache before a DMA engine accesses cached memory. The
+current core does not convert denied bus responses into architectural traps;
+`instruction_access_error_o` and `data_access_error_o` on the SoC top expose
+denied core accesses to system-level error handling.
+
+The core's existing data interface returns an aligned 32-bit word and uses
+byte strobes for writes. `tlul_core_bridge` aligns bus addresses and converts
+these signals to full-word TileLink Get or masked Put transactions. The cache
+is optional and write-through; stores reach backing memory before the core is
+released. Read misses fetch a complete cache line using consecutive word
+requests.
+
+### Adding a memory-mapped peripheral
+
+Implement one TileLink A request and one D response at a time:
+
+1. Assert `a_ready` only when the device can accept a request.
+2. Capture the A fields on `a_valid && a_ready`.
+3. Execute the access and create AccessAck or AccessAckData, preserving `size`
+   and `source`.
+4. Hold `d_valid` and D fields until `d_ready`.
+5. Set `denied` for unsupported opcodes, sizes, offsets, or access types.
+
+Current register blocks use 32-bit aligned accesses. Their offsets are local
+to the peripheral's decoded address window:
+
+| Peripheral | Offset | Register |
+| --- | --- | --- |
+| GPIO | `0x00` | 32-bit output register |
+| Timer | `0x00` | Count |
+| Timer | `0x04` | Compare |
+| Timer | `0x08` | Enable |
+| UART | `0x00/04/08/0C/10` | TX, RX, status, control, baud divider |
+| SPI | `0x00/04/08/0C/10/14` | Command, TX, RX, status, control, baud divider |
+
+## Verification
+
+Run the self-checking Verilator suites from the repository root:
+
+```sh
+make -C hw/memory/verilator_tb test
+make -C hw/peripherals/verilator_tb test
+```
+
+The memory/fabric tests cover RAM read/write and byte masks, ROM write denial,
+TCM readback, cache fill/hit/write-through, address routing, source
+preservation, unmapped-address denial, and core instruction/data bridge
+transactions. Peripheral tests exercise register read/write paths and timer,
+UART, and SPI behavior. Waveforms are generated in the corresponding `build/`
+folders.
+
+## RTL source order
+
+Compile `tlul_pkg.sv` before the modules that use `tlul_pkg` types. Compile
+`tlul_interconnect.sv` and all selected device RTL, followed by
+`tlul_core_bridge.sv` and `auriga_tlul_soc.sv`. The core package and its
+dependencies must precede the SoC top.
