@@ -66,6 +66,7 @@ module hazard_detection_unit (
 
         // Detect hazards with the Memory stage
         if (mem_read_mem && rd_mem != 5'd0 && ((rd_mem == rs1_dec) || (rd_mem == rs2_dec))) begin
+            hazard_mem = 1'b1;
         end
 
         // For stable simulation, stall on data hazards and M-extension execution.

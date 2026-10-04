@@ -71,23 +71,28 @@ module core_mem(
     output logic [31:0]    data_mem_addr_o, // Data memory address
     input  logic [31:0]    data_mem_rdata_i,// Data memory read data
     output logic [31:0]    data_mem_wdata_o,// Data memory write data
+    output logic [3:0]     data_mem_wstrb_o,// Byte lane write enables
     output logic           data_mem_valid_o,// Data memory valid
     output logic           data_mem_ren_o,  // Data memory read enable
     output logic           data_mem_wen_o   // Data memory write enable
 );
 
     // Internal signals
-    logic [31:0] mem_rdata;  // Data from memory after sign/zero extension
+    logic [31:0] mem_rdata;
+    logic [31:0] mem_rdata_q;
+    logic [31:0] load_data;
 
     // Pass-through control and ALU results
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni) begin
             core_ctrl_o  <= '0;
             alu_result_o <= '0;
+            mem_rdata_q  <= '0;
         end else begin
             if (!stall_i) begin
                 core_ctrl_o  <= core_ctrl_i;
                 alu_result_o <= alu_result_i;
+                mem_rdata_q  <= mem_rdata;
             end
         end
     end
@@ -99,89 +104,95 @@ module core_mem(
         data_mem_valid_o  = 1'b0;
         data_mem_ren_o    = 1'b0;
         data_mem_wen_o    = 1'b0;
+        data_mem_wstrb_o  = 4'b0000;
         data_mem_addr_o   = alu_result_i;
         data_mem_wdata_o  = operands_b_i;
 
-        case (core_ctrl_i.mem_ctrl.mem_op)
-            LB_SB, LBU: begin
-                data_mem_req_o    = 1'b1;    // Load request
-                data_mem_valid_o  = 1'b1;
-                data_mem_ren_o    = 1'b1;    // Read enable
+        if (core_ctrl_i.valid && core_ctrl_i.mem_ctrl.mem_sel) begin
+            data_mem_req_o = 1'b1;
+            data_mem_valid_o = 1'b1;
+            data_mem_wen_o = core_ctrl_i.mem_ctrl.store_sel;
+            data_mem_ren_o = core_ctrl_i.mem_ctrl.load_sel;
+            if (core_ctrl_i.mem_ctrl.store_sel) begin
+                case (core_ctrl_i.mem_ctrl.mem_op)
+                    LB_SB: begin
+                        data_mem_wstrb_o = 4'b0001 << alu_result_i[1:0];
+                        data_mem_wdata_o = operands_b_i << (8 * alu_result_i[1:0]);
+                    end
+                    LH_SH: begin
+                        data_mem_wstrb_o = 4'b0011 << {alu_result_i[1], 1'b0};
+                        data_mem_wdata_o = operands_b_i << (16 * alu_result_i[1]);
+                    end
+                    LW_SW: data_mem_wstrb_o = 4'b1111;
+                    default: begin
+                        data_mem_wen_o = 1'b0;
+                        data_mem_req_o = 1'b0;
+                        data_mem_valid_o = 1'b0;
+                    end
+                endcase
             end
-            LH_SH, LHU: begin
-                data_mem_req_o    = 1'b1;    // Load request
-                data_mem_valid_o  = 1'b1;
-                data_mem_ren_o    = 1'b1;    // Read enable
-            end
-            LW_SW: begin
-                if (core_ctrl_i.mem_ctrl.store_sel) begin
-                    data_mem_req_o    = 1'b1;    // Store request
-                    data_mem_valid_o  = 1'b1;
-                    data_mem_wen_o    = 1'b1;    // Write enable
-                end else begin
-                    data_mem_req_o    = 1'b1;    // Load request
-                    data_mem_valid_o  = 1'b1;
-                    data_mem_ren_o    = 1'b1;    // Read enable
-                end
-            end
-            default: begin
-                // Default: No memory operation
-            end
-        endcase
+        end
     end
 
-    // Load Data Processing (Sign/Zero Extension)
+    // Select the addressed byte or halfword from the aligned bus word.
     always_comb begin
+        load_data = data_mem_rdata_i >> (8 * alu_result_i[1:0]);
         case (core_ctrl_i.mem_ctrl.mem_op)
-            LB_SB:   mem_rdata = {{24{data_mem_rdata_i[7]}}, data_mem_rdata_i[7:0]};   // Sign-extend byte
-            LBU:     mem_rdata = {24'b0, data_mem_rdata_i[7:0]};                       // Zero-extend byte
-            LH_SH:   mem_rdata = {{16{data_mem_rdata_i[15]}}, data_mem_rdata_i[15:0]}; // Sign-extend half-word
-            LHU:     mem_rdata = {16'b0, data_mem_rdata_i[15:0]};                      // Zero-extend half-word
-            LW_SW:   mem_rdata = data_mem_rdata_i;                                     // Load word
-            default: mem_rdata = 32'b0;                                               // Default: No operation
+            LB_SB: mem_rdata = {{24{load_data[7]}}, load_data[7:0]};
+            LBU:   mem_rdata = {24'b0, load_data[7:0]};
+            LH_SH: begin
+                load_data = data_mem_rdata_i >> (16 * alu_result_i[1]);
+                mem_rdata = {{16{load_data[15]}}, load_data[15:0]};
+            end
+            LHU: begin
+                load_data = data_mem_rdata_i >> (16 * alu_result_i[1]);
+                mem_rdata = {16'b0, load_data[15:0]};
+            end
+            LW_SW: mem_rdata = data_mem_rdata_i;
+            default: mem_rdata = 32'b0;
         endcase
     end
 
     // Assign Read Data to Output
-    assign mem_rdata_o = mem_rdata;
+    assign mem_rdata_o = mem_rdata_q;
 
     // Assertions for Formal Verification
     // Assertion 1: Ensure memory read data is correctly sign-extended for LB
     property mem_read_lb_sign_extend;
-        @(posedge clk_i) disable iff (!arst_ni || core_ctrl_i.mem_ctrl.mem_op != LB_SB)
-        (core_ctrl_i.mem_ctrl.mem_op == LB_SB) |-> (mem_rdata_o == {{24{data_mem_rdata_i[7]}}, data_mem_rdata_i[7:0]});
+        @(posedge clk_i) disable iff (!arst_ni || !core_ctrl_i.mem_ctrl.load_sel || core_ctrl_i.mem_ctrl.mem_op != LB_SB)
+        (core_ctrl_i.mem_ctrl.mem_sel && core_ctrl_i.mem_ctrl.load_sel) |-> (mem_rdata == {{24{load_data[7]}}, load_data[7:0]});
     endproperty
     assert property (mem_read_lb_sign_extend)
         else $error("Memory read data not correctly sign-extended for LB.");
 
     // Assertion 2: Ensure memory read data is correctly zero-extended for LBU
     property mem_read_lbu_zero_extend;
-        @(posedge clk_i) disable iff (!arst_ni || core_ctrl_i.mem_ctrl.mem_op != LBU)
-        (core_ctrl_i.mem_ctrl.mem_op == LBU) |-> (mem_rdata_o == {24'b0, data_mem_rdata_i[7:0]});
+        @(posedge clk_i) disable iff (!arst_ni || !core_ctrl_i.mem_ctrl.load_sel || core_ctrl_i.mem_ctrl.mem_op != LBU)
+        (core_ctrl_i.mem_ctrl.mem_sel && core_ctrl_i.mem_ctrl.load_sel) |-> (mem_rdata == {24'b0, load_data[7:0]});
     endproperty
     assert property (mem_read_lbu_zero_extend)
         else $error("Memory read data not correctly zero-extended for LBU.");
 
     // Assertion 3: Ensure memory read data is correctly sign-extended for LH
     property mem_read_lh_sign_extend;
-        @(posedge clk_i) disable iff (!arst_ni || core_ctrl_i.mem_ctrl.mem_op != LH_SH)
-        (core_ctrl_i.mem_ctrl.mem_op == LH_SH) |-> (mem_rdata_o == {{16{data_mem_rdata_i[15]}}, data_mem_rdata_i[15:0]});
+        @(posedge clk_i) disable iff (!arst_ni || !core_ctrl_i.mem_ctrl.load_sel || core_ctrl_i.mem_ctrl.mem_op != LH_SH)
+        (core_ctrl_i.mem_ctrl.mem_sel && core_ctrl_i.mem_ctrl.load_sel) |-> (mem_rdata == {{16{load_data[15]}}, load_data[15:0]});
     endproperty
     assert property (mem_read_lh_sign_extend)
         else $error("Memory read data not correctly sign-extended for LH.");
 
     // Assertion 4: Ensure memory read data is correctly zero-extended for LHU
     property mem_read_lhu_zero_extend;
-        @(posedge clk_i) disable iff (!arst_ni || core_ctrl_i.mem_ctrl.mem_op != LHU)
-        (core_ctrl_i.mem_ctrl.mem_op == LHU) |-> (mem_rdata_o == {16'b0, data_mem_rdata_i[15:0]});
+        @(posedge clk_i) disable iff (!arst_ni || !core_ctrl_i.mem_ctrl.load_sel || core_ctrl_i.mem_ctrl.mem_op != LHU)
+        (core_ctrl_i.mem_ctrl.mem_sel && core_ctrl_i.mem_ctrl.load_sel) |-> (mem_rdata == {16'b0, load_data[15:0]});
     endproperty
     assert property (mem_read_lhu_zero_extend)
         else $error("Memory read data not correctly zero-extended for LHU.");
 
     // Assertion 5: Ensure memory read data is correctly loaded for LW
     property mem_read_lw;
-        @(posedge clk_i) disable iff (!arst_ni || core_ctrl_i.mem_ctrl.mem_op != LW_SW)
-        (core_ctrl_i.mem_ctrl.mem_op == LW_SW) |-> (mem_rdata_o == data_mem_rdata_i);
+        @(posedge clk_i) disable iff (!arst_ni || !core_ctrl_i.mem_ctrl.load_sel || core_ctrl_i.mem_ctrl.mem_op != LW_SW)
+        (core_ctrl_i.mem_ctrl.mem_sel && core_ctrl_i.mem_ctrl.load_sel) |-> (mem_rdata == data_mem_rdata_i);
     endproperty
     assert property (mem_read_lw)
         else $error("Memory read data not correctly loaded for LW.");

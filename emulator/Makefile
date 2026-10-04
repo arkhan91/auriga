@@ -50,7 +50,7 @@ TRACE_OPTS += --no-trace-params --trace-structs
 #VOPTS		= --trace -Wno-lint -Wno-UNPACKED -Wno-UNOPTFLAT  -Wno-SHORTREAL --clk harness.clk_i 
 
 # multithreaded
-VOPTS		= --threads $(THREADS) $(TRACE_OPTS) -Wno-lint -Wno-UNPACKED -Wno-UNOPTFLAT -Wno-UNOPTTHREADS  -Wno-SHORTREAL --clk harness.clk_i 
+VOPTS		= --threads $(THREADS) $(TRACE_OPTS) -Wno-lint -Wno-UNPACKED -Wno-UNOPTFLAT -Wno-UNOPTTHREADS  -Wno-SHORTREAL
 
 VINCS		= 
 

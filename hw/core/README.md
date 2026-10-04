@@ -21,6 +21,16 @@ The Auriga RV32IMC core implementation in SystemVerilog with 20 RTL modules.
 - ✅ **Advanced Forwarding** - 3-level data forwarding
 - ✅ **Hazard Detection** - RAW dependencies, load-use
 
+### External Memory Interfaces
+
+`core` uses separate instruction and data request/grant interfaces. The instruction
+memory returns an instruction with `inst_valid_i`. The data interface exposes
+`data_mem_req_o`, `data_mem_valid_o`, `data_mem_ren_o`, and `data_mem_wen_o`;
+`data_mem_wstrb_o[3:0]` selects the byte lanes written by SB, SH, and SW.
+Data addresses are byte addresses, and read data is supplied as an aligned
+32-bit word for the core to select and extend according to the load address.
+The testbenches in `tb/` provide local instruction/data memories.
+
 ## Module Organization
 
 ### RTL Sources (`rtl/`)
@@ -109,7 +119,7 @@ Coverage: Comprehensive
 ```
 tb/
 ├── core_tb.sv               # Core functionality tests
-├── perf_tb.sv               # Performance / CPI tests
+├── core_perf_tb.sv          # Performance / CPI tests
 ├── rv32imc_tb.sv            # RV32IMC compliance tests
 └── [helper modules]
 ```
@@ -124,13 +134,8 @@ tb/
 ### Running Testbenches
 
 ```bash
-# Compile testbench
-verilator --cc --exe core_tb.sv -o core_tb
-
-# Run testbench
-./core_tb
-
-# Expected output: test results and coverage
+# Build the standalone core testbench with Verilator, passing the core RTL
+# sources and tb/core_tb.sv, with --binary --timing --top-module core_tb.
 ```
 
 ## Documentation (`doc/`)

@@ -41,6 +41,8 @@ module core_decoder_rv32m (
     input  logic                  clk_i,              // Clock signal
     input  logic                  arst_ni,            // Asynchronous reset (active low)
     input  logic                  stall_i,            // Stalling signal
+    input  logic                  flush_i,
+    input  logic                  instruction_valid_i,
     input  logic [31:0]           instruction_i,      // 32-bit instruction input
     input  logic [31:0]           program_cnt_i,      // Program counter input
     input  logic [4:0]            rd_addr_i,          // Write-back destination register address
@@ -57,6 +59,7 @@ module core_decoder_rv32m (
 
     // Internal Signals  
     logic [31:0] rs1_data, rs2_data;                 // Register source data
+    logic [31:0] rs1_data_fwd, rs2_data_fwd;
     opcode_t     opcode;                             // Opcode of the instruction
     alu_op_t     alu_op;                             // ALU operation type
     mul_op_t     mul_op;                             // Multiply/divide operation type
@@ -185,28 +188,30 @@ module core_decoder_rv32m (
         .rdes_data_i (rd_data_i)
     );
 
-    // ========================
-    // ALU Operand Selection
-    // ========================
-    assign operands_o.op_a = (operand_ctrl.op_mux_sel_0 == REG_OPERAND) ? rs1_data : 
-                             (operand_ctrl.op_mux_sel_0 == IMEDATE) ? imm_full : 32'b0;
-    assign operands_o.op_b = (operand_ctrl.op_mux_sel_1 == REG_OPERAND) ? rs2_data : 
-                             (operand_ctrl.op_mux_sel_1 == IMEDATE) ? imm_full : 32'b0;
-
     always_comb begin
-        if (is_mul_div) begin
-            operands_o.op_a = rs1_data;
-            operands_o.op_b = rs2_data;
+        rs1_data_fwd = rs1_data;
+        rs2_data_fwd = rs2_data;
+        if (core_ctrl_i.reg_write_en && rd_addr_i != 5'b0) begin
+            if (rd_addr_i == regfile_addr.rs1_addr && regfile_addr.rs1_addr != 5'b0)
+                rs1_data_fwd = rd_data_i;
+            if (rd_addr_i == regfile_addr.rs2_addr && regfile_addr.rs2_addr != 5'b0)
+                rs2_data_fwd = rd_data_i;
         end
     end
 
-    // ========================
-    // Control Signal Assignments
-    // ========================
-    assign core_ctrl_d.alu_ctrl     = alu_ctrl;
-    assign core_ctrl_d.addr         = regfile_addr;
-    assign core_ctrl_d.branch_ctrl  = branch_ctrl;
-    assign core_ctrl_d.operand_ctrl = operand_ctrl;
+    always_comb begin
+        operands_o = '0;
+        operands_o.op_a = (operand_ctrl.op_mux_sel_0 == REG_OPERAND) ? rs1_data_fwd :
+                          (operand_ctrl.op_mux_sel_0 == IMEDATE) ? imm_full : 32'b0;
+        operands_o.op_b = (operand_ctrl.op_mux_sel_1 == REG_OPERAND) ? rs2_data_fwd :
+                          (operand_ctrl.op_mux_sel_1 == IMEDATE) ? imm_full : 32'b0;
+        operands_o.store_data = rs2_data_fwd;
+        operands_o.sign_extended = imm_full;
+        if (is_mul_div) begin
+            operands_o.op_a = rs1_data_fwd;
+            operands_o.op_b = rs2_data_fwd;
+        end
+    end
 
     // ========================
     // Decode Register Addresses
@@ -222,6 +227,7 @@ module core_decoder_rv32m (
     // ========================
     always_comb begin
         // Default assignments
+        core_ctrl_d        = '0;
         alu_ctrl           = '0;
         operand_ctrl       = '0;
         mem_ctrl           = '0;
@@ -232,6 +238,7 @@ module core_decoder_rv32m (
 
         mul_div_valid_o    = 1'b0;
         mul_div_req_o      = 1'b0;
+        mul_div_op_o       = MUL;
 
         unique case (opcode)
             // ========================
@@ -245,6 +252,7 @@ module core_decoder_rv32m (
                 mem_ctrl.mem_sel          = 1'b1;
                 mem_ctrl.load_sel         = 1'b1;
                 mem_ctrl.mem_op           = mem_op;
+                core_ctrl_d.reg_write_en = 1'b1;
                 core_ctrl_d.illegal_inst  = 1'b0;
             end
 
@@ -271,6 +279,7 @@ module core_decoder_rv32m (
                 alu_ctrl.alu_sel          = 1'b1;
                 alu_ctrl.alu_op           = alu_op;
                 alu_ctrl.invert           = instruction_i[30];
+                core_ctrl_d.reg_write_en = 1'b1;
                 core_ctrl_d.illegal_inst  = 1'b0;
             end
 
@@ -285,6 +294,7 @@ module core_decoder_rv32m (
                     alu_ctrl.alu_sel = 1'b0;
                     core_ctrl_d.mul_ctrl.mul_en = 1'b1;
                     core_ctrl_d.mul_ctrl.mul_op = mul_op;
+                    core_ctrl_d.reg_write_en = 1'b1;
                     core_ctrl_d.illegal_inst = 1'b0;
                 end else begin
                     operand_ctrl.op_mux_sel_0 = REG_OPERAND;
@@ -292,6 +302,7 @@ module core_decoder_rv32m (
                     alu_ctrl.alu_sel          = 1'b1;
                     alu_ctrl.alu_op           = alu_op;
                     alu_ctrl.invert           = instruction_i[30];
+                    core_ctrl_d.reg_write_en = 1'b1;
                     core_ctrl_d.illegal_inst  = 1'b0;
                 end
             end
@@ -315,6 +326,7 @@ module core_decoder_rv32m (
                 operand_ctrl.op_mux_sel_1 = IMEDATE;
                 alu_ctrl.alu_sel          = 1'b1;
                 alu_ctrl.alu_op           = ADD_SUB;
+                core_ctrl_d.reg_write_en  = 1'b1;
                 core_ctrl_d.illegal_inst  = 1'b0;
             end
 
@@ -323,6 +335,7 @@ module core_decoder_rv32m (
                 operand_ctrl.op_mux_sel_1 = IMEDATE;
                 alu_ctrl.alu_sel          = 1'b1;
                 alu_ctrl.alu_op           = ADD_SUB;
+                core_ctrl_d.reg_write_en  = 1'b1;
                 core_ctrl_d.illegal_inst  = 1'b0;
             end
 
@@ -333,6 +346,7 @@ module core_decoder_rv32m (
                 operand_ctrl.op_mux_sel_0 = IMEDATE;
                 alu_ctrl.alu_sel          = 1'b1;
                 alu_ctrl.alu_op           = ADD_SUB;
+                core_ctrl_d.reg_write_en  = 1'b1;
                 core_ctrl_d.illegal_inst  = 1'b0;
             end
 
@@ -348,16 +362,16 @@ module core_decoder_rv32m (
                         // ECALL/EBREAK/MRET/SRET
                         if (instruction_i[31:20] == 12'h000) begin
                             // ECALL
-                            core_ctrl_d.csr_ctrl.csr_op = CSRRS; // no CSR, exception handling in execute
+                            core_ctrl_d.sys_op = SYS_ECALL;
                         end else if (instruction_i[31:20] == 12'h001) begin
                             // EBREAK
-                            core_ctrl_d.csr_ctrl.csr_op = CSRRC; // no CSR, exception handling in execute
+                            core_ctrl_d.sys_op = SYS_EBREAK;
                         end else if (instruction_i[31:20] == 12'h302) begin
                             // MRET
-                            // handled in execute
+                            core_ctrl_d.sys_op = SYS_MRET;
                         end else if (instruction_i[31:20] == 12'h102) begin
                             // SRET
-                            // handled in execute
+                            core_ctrl_d.sys_op = SYS_SRET;
                         end else begin
                             core_ctrl_d.illegal_inst = 1'b1;
                         end
@@ -366,26 +380,32 @@ module core_decoder_rv32m (
                     3'b001: begin // CSRRW
                         core_ctrl_d.csr_ctrl.csr_op = CSRRW;
                         core_ctrl_d.csr_ctrl.csr_addr = instruction_i[31:20];
+                        core_ctrl_d.reg_write_en = 1'b1;
                     end
                     3'b010: begin // CSRRS
                         core_ctrl_d.csr_ctrl.csr_op = CSRRS;
                         core_ctrl_d.csr_ctrl.csr_addr = instruction_i[31:20];
+                        core_ctrl_d.reg_write_en = 1'b1;
                     end
                     3'b011: begin // CSRRC
                         core_ctrl_d.csr_ctrl.csr_op = CSRRC;
                         core_ctrl_d.csr_ctrl.csr_addr = instruction_i[31:20];
+                        core_ctrl_d.reg_write_en = 1'b1;
                     end
                     3'b101: begin // CSRRWI
                         core_ctrl_d.csr_ctrl.csr_op = CSRRWI;
                         core_ctrl_d.csr_ctrl.csr_addr = instruction_i[31:20];
+                        core_ctrl_d.reg_write_en = 1'b1;
                     end
                     3'b110: begin // CSRRSI
                         core_ctrl_d.csr_ctrl.csr_op = CSRRSI;
                         core_ctrl_d.csr_ctrl.csr_addr = instruction_i[31:20];
+                        core_ctrl_d.reg_write_en = 1'b1;
                     end
                     3'b111: begin // CSRRCI
                         core_ctrl_d.csr_ctrl.csr_op = CSRRCI;
                         core_ctrl_d.csr_ctrl.csr_addr = instruction_i[31:20];
+                        core_ctrl_d.reg_write_en = 1'b1;
                     end
                     default: begin
                         core_ctrl_d.illegal_inst = 1'b1;
@@ -408,9 +428,14 @@ module core_decoder_rv32m (
         endcase
 
         core_ctrl_d.alu_ctrl = alu_ctrl;
+        core_ctrl_d.addr = regfile_addr;
         core_ctrl_d.mem_ctrl = mem_ctrl;
         core_ctrl_d.branch_ctrl = branch_ctrl;
         core_ctrl_d.operand_ctrl = operand_ctrl;
+        core_ctrl_d.operand_ctrl.rd_addr = regfile_addr.rd_addr;
+        core_ctrl_d.valid = instruction_valid_i;
+        if (!instruction_valid_i)
+            core_ctrl_d = '0;
     end
 
     // ========================
@@ -418,6 +443,9 @@ module core_decoder_rv32m (
     // ========================
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni) begin
+            core_ctrl_q   <= '0;
+            program_cnt_q <= '0;
+        end else if (flush_i) begin
             core_ctrl_q   <= '0;
             program_cnt_q <= '0;
         end else begin

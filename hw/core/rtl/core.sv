@@ -53,21 +53,26 @@ module core #(
     output logic [31:0]  data_mem_addr_o,
     input  logic [31:0]  data_mem_rdata_i,
     output logic [31:0]  data_mem_wdata_o,
+    output logic [3:0]   data_mem_wstrb_o,
     output logic         data_mem_valid_o,
     output logic         data_mem_ren_o,
     output logic         data_mem_wen_o
 );
 
     // Pipeline Registers and Control Signals
-    logic [31:0] pc_fetch, pc_dec, pc_exe, pc_mem, pc_wb;
+    logic [31:0] pc_fetch, pc_dec;
+    logic [31:0] instruction_pc;
     logic [31:0] instruction;
     logic        instruction_valid;
 
     // Stall signals
     logic        stall_comb;
-    logic        stall_r;
+    logic        hazard_stall;
+    logic        memory_stall;
+    logic        branch_redirect;
 
     operands_t operands_dec,
+               operands_dec_q,
                operands_fwd,
                operands_mem,
                operands_wb;
@@ -79,9 +84,10 @@ module core #(
     logic mul_busy;
 
     // Pipeline Registers
-    logic [4:0]  rd_exe, rd_mem, rd_wb;
-    logic [31:0] alu_result_exe, alu_result_mem, alu_result_wb;
+    alu_result_t alu_result_exe;
+    logic [31:0] alu_result_mem, alu_result_wb;
     logic [31:0] forward_data_a, forward_data_b;
+    logic [31:0] store_data_exe;
     logic [31:0] rd_mem_data;
 
     // Writeback inference
@@ -90,9 +96,16 @@ module core #(
     logic reg_write_wb;
 
     // simple control signals for forwarding/hazard detection
-    assign reg_write_exe = (core_ctrl_exe.operand_ctrl.rd_addr != 5'd0);
-    assign reg_write_mem = (core_ctrl_mem.operand_ctrl.rd_addr != 5'd0);
-    assign reg_write_wb  = (core_ctrl_wb.operand_ctrl.rd_addr != 5'd0);
+    assign reg_write_exe = core_ctrl_exe.reg_write_en &&
+                           (core_ctrl_exe.operand_ctrl.rd_addr != 5'd0);
+    assign reg_write_mem = core_ctrl_mem.reg_write_en &&
+                           (core_ctrl_mem.operand_ctrl.rd_addr != 5'd0);
+    assign reg_write_wb  = core_ctrl_wb.reg_write_en &&
+                           (core_ctrl_wb.operand_ctrl.rd_addr != 5'd0);
+    assign memory_stall = data_mem_req_o && !data_mem_grnt_i;
+    assign branch_redirect = core_ctrl_exe.branch_ctrl.branch_sel &&
+                             alu_result_exe.branch_taken;
+    assign stall_comb = hazard_stall || memory_stall;
 
     // CSR signals
     logic        csr_en;
@@ -115,41 +128,24 @@ module core #(
                 core_ctrl_mem,
                 core_ctrl_wb;
 
-    // Register File
-    logic [31:0] rs1_data, rs2_data;
-
-    core_regfile #(
-        .DEBUG_REGFILE(DEBUG_REGFILE)
-    ) u_core_regfile (
-        .clk_i       (clk_i),
-        .arst_ni     (arst_ni),
-        .stall_i     (stall),
-        .rsrc0_addr_i(core_ctrl_dec.addr.rs1_addr),
-        .rsrc0_data_o(rs1_data),
-        .rsrc1_addr_i(core_ctrl_dec.addr.rs2_addr),
-        .rsrc1_data_o(rs2_data),
-        .rdes_we_i   (core_ctrl_wb.reg_write_en),
-        .rdes_addr_i (core_ctrl_wb.operand_ctrl.rd_addr),
-        .rdes_data_i (alu_result_wb)
-    );
-
     // Fetch Unit
     core_fetch u_core_fetch (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .stall_i(stall_r),
+        .stall_i(stall_comb),
         .inst_req_o(inst_req_o),
         .inst_grnt_i(inst_grnt_i),
         .inst_addr_o(inst_addr_o),
         .inst_data_i(inst_data_i),
         .inst_valid_i(inst_valid_i),
-        .flush_i(1'b0),                     // Branch flush (placeholder)
-        .exception_i(1'b0),                 // Exception handling (placeholder)
-        .branch_i(1'b0),                    // Branch signal (placeholder)
-        .pc_next_i(pc_fetch),
-        .branch_pc_i('d0),
+        .flush_i(branch_redirect),
+        .exception_i(exception),
+        .branch_i(branch_redirect),
+        .pc_next_i(trap_vector),
+        .branch_pc_i(alu_result_exe.branch_target),
         .instruction_o(instruction),
         .instruction_valid_o(instruction_valid),
+        .instruction_pc_o(instruction_pc),
         .program_cnt_o(pc_fetch)
     );
 
@@ -157,14 +153,16 @@ module core #(
     core_decoder_rv32m u_core_decoder (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .stall_i(stall_r),
+        .stall_i(stall_comb),
+        .flush_i(branch_redirect),
+        .instruction_valid_i(instruction_valid),
         .instruction_i(instruction),
-        .program_cnt_i(pc_fetch),
+        .program_cnt_i(instruction_pc),
         .operands_o(operands_dec),
         .program_cnt_o(pc_dec),
-        .rd_addr_i(rd_wb),
+        .rd_addr_i(core_ctrl_wb.operand_ctrl.rd_addr),
         .rd_data_i(alu_result_wb),
-        .core_ctrl_i(core_ctrl_mem),
+        .core_ctrl_i(core_ctrl_wb),
         .core_ctrl_o(core_ctrl_dec),
         .mul_div_req_o(),
         .mul_div_op_o(),
@@ -175,16 +173,16 @@ module core #(
     forwarding_unit u_forwarding (
         .rs1_decode(core_ctrl_dec.addr.rs1_addr),
         .rs2_decode(core_ctrl_dec.addr.rs2_addr),
-        .rd_execute(core_ctrl_exe.addr.rd_addr),
-        .rd_memory(core_ctrl_mem.addr.rd_addr),
-        .rd_writeback(core_ctrl_wb.addr.rd_addr),
+        .rd_execute(core_ctrl_exe.operand_ctrl.rd_addr),
+        .rd_memory(core_ctrl_mem.operand_ctrl.rd_addr),
+        .rd_writeback(core_ctrl_wb.operand_ctrl.rd_addr),
         .reg_write_exe(reg_write_exe),
         .reg_write_mem(reg_write_mem),
         .reg_write_wb(reg_write_wb),
-        .result_execute(alu_result_exe),
+        .result_execute(alu_result_exe.alu_out),
         .result_memory(alu_result_mem),
         .result_writeback(alu_result_wb),
-        .mem_read_mem(core_ctrl_mem.mem_ctrl.mem_sel),
+        .mem_read_mem(core_ctrl_mem.mem_ctrl.load_sel),
         .mul_div_pending(mul_busy),
         .forward_a(forward_a),
         .forward_b(forward_b),
@@ -196,33 +194,47 @@ module core #(
     hazard_detection_unit u_hazard_detection (
         .rs1_dec(core_ctrl_dec.addr.rs1_addr),
         .rs2_dec(core_ctrl_dec.addr.rs2_addr),
-        .rd_exe(core_ctrl_exe.addr.rd_addr),
-        .rd_mem(core_ctrl_mem.addr.rd_addr),
-        .mem_read_exe(core_ctrl_exe.mem_ctrl.mem_sel),
-        .mem_read_mem(core_ctrl_mem.mem_ctrl.mem_sel),
+        .rd_exe(core_ctrl_exe.operand_ctrl.rd_addr),
+        .rd_mem(core_ctrl_mem.operand_ctrl.rd_addr),
+        .mem_read_exe(core_ctrl_exe.mem_ctrl.load_sel),
+        .mem_read_mem(core_ctrl_mem.mem_ctrl.load_sel),
         .mul_div_busy(mul_busy),
-        .stall(stall_comb)
+        .stall(hazard_stall)
     );
 
-    // Register stall signal to prevent combinational loops in the top-level pipeline
+    always_comb begin
+        operands_fwd = operands_dec_q;
+        if (forward_a != 2'b00 &&
+            core_ctrl_dec.operand_ctrl.op_mux_sel_0 == REG_OPERAND)
+            operands_fwd.op_a = forward_data_a;
+        if (forward_b != 2'b00 &&
+            core_ctrl_dec.operand_ctrl.op_mux_sel_1 == REG_OPERAND)
+            operands_fwd.op_b = forward_data_b;
+        if (forward_b != 2'b00 && core_ctrl_dec.addr.rs2_addr != 5'b0)
+            operands_fwd.store_data = forward_data_b;
+    end
+
     always_ff @(posedge clk_i or negedge arst_ni) begin
-        if (!arst_ni) begin
-            stall_r <= 1'b0;
-        end else begin
-            stall_r <= stall_comb;
-        end
+        if (!arst_ni)
+            operands_dec_q <= '0;
+        else if (branch_redirect)
+            operands_dec_q <= '0;
+        else if (!stall_comb)
+            operands_dec_q <= operands_dec;
     end
 
     // Execute Unit with Forwarding
     core_execution u_core_execution (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .stall_i(stall_r),
+        .stall_i(stall_comb),
+        .flush_i(branch_redirect),
         .operands_i(operands_fwd),
         .core_ctrl_i(core_ctrl_dec),
         .program_cnt_i(pc_dec),
         .core_ctrl_o(core_ctrl_exe),
         .alu_result_o(alu_result_exe),
+        .store_data_o(store_data_exe),
         .csr_en_o(csr_en),
         .csr_op_o(csr_op),
         .csr_addr_o(csr_addr),
@@ -242,10 +254,10 @@ module core #(
     core_mem u_core_mem (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .stall_i(stall_r),
+        .stall_i(stall_comb),
         .core_ctrl_i(core_ctrl_exe),
-        .alu_result_i(alu_result_exe),
-        .operands_b_i(operands_fwd.op_b),
+        .alu_result_i(alu_result_exe.alu_out),
+        .operands_b_i(store_data_exe),
         .core_ctrl_o(core_ctrl_mem),
         .alu_result_o(alu_result_mem),
         .mem_rdata_o(rd_mem_data),
@@ -254,6 +266,7 @@ module core #(
         .data_mem_addr_o(data_mem_addr_o),
         .data_mem_rdata_i(data_mem_rdata_i),
         .data_mem_wdata_o(data_mem_wdata_o),
+        .data_mem_wstrb_o(data_mem_wstrb_o),
         .data_mem_valid_o(data_mem_valid_o),
         .data_mem_ren_o(data_mem_ren_o),
         .data_mem_wen_o(data_mem_wen_o)
@@ -263,7 +276,7 @@ module core #(
     core_writeback u_core_writeback (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .stall_i(stall_r),
+        .stall_i(stall_comb),
         .mem_read_data_i(rd_mem_data),
         .alu_result_i(alu_result_mem),
         .core_ctrl_i(core_ctrl_mem),

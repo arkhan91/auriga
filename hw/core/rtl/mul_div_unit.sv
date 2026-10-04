@@ -146,6 +146,6 @@ module mul_div_unit (
     assign result_valid_o = valid_q;
     
     // Unit busy when processing (can be extended for multi-cycle operations)
-    assign busy_o = valid_i | valid_q;
+    assign busy_o = valid_q;
 
 endmodule : mul_div_unit

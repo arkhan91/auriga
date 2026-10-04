@@ -16,6 +16,7 @@ module auriga_harness (
     output logic [31:0] data_mem_addr_o, // Data memory address
     input  logic [31:0] data_mem_rdata_i, // Data memory read data
     output logic [31:0] data_mem_wdata_o, // Data memory write data
+    output logic [3:0] data_mem_wstrb_o, // Data memory byte enables
     output logic data_mem_valid_o,    // Data memory valid signal
     output logic data_mem_ren_o,      // Data memory read enable
     output logic data_mem_wen_o       // Data memory write enable
@@ -62,6 +63,7 @@ core u_core (
   .data_mem_addr_o(data_mem_addr_o),
   .data_mem_rdata_i(mock_data_mem_rdata),
   .data_mem_wdata_o(data_mem_wdata_o),
+  .data_mem_wstrb_o(data_mem_wstrb_o),
   .data_mem_valid_o(data_mem_valid_o),
   .data_mem_ren_o(data_mem_ren_o),
   .data_mem_wen_o(data_mem_wen_o)
@@ -97,7 +99,12 @@ always_ff @(posedge clk_i or negedge arst_ni) begin
         mock_data_mem_grnt <= 1'b1;
         if (data_mem_req_o) begin
             if (data_mem_wen_o) begin
-                data_memory[data_mem_addr_o[7:2]] <= data_mem_wdata_o;
+                for (int lane = 0; lane < 4; lane++) begin
+                    if (data_mem_wstrb_o[lane]) begin
+                        data_memory[data_mem_addr_o[7:2]][lane * 8 +: 8]
+                            <= data_mem_wdata_o[lane * 8 +: 8];
+                    end
+                end
             end
             if (data_mem_ren_o) begin
                 mock_data_mem_rdata <= data_memory[data_mem_addr_o[7:2]];

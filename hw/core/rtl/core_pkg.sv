@@ -322,6 +322,14 @@ package core_pkg;
         logic                      mul_en;   // Enable M extension operation
     } mul_ctrl_t;
 
+    typedef enum logic [2:0] {
+        SYS_NONE,
+        SYS_ECALL,
+        SYS_EBREAK,
+        SYS_MRET,
+        SYS_SRET
+    } sys_op_t;
+
     // -------------------------------------------------------
     // Operand Control Structure
     // -------------------------------------------------------
@@ -343,8 +351,10 @@ package core_pkg;
         operand_ctrl_t operand_ctrl; // Operand control signals
         csr_ctrl_t     csr_ctrl;     // CSR control
         mul_ctrl_t     mul_ctrl;     // MUL control
+        sys_op_t       sys_op;       // System instruction operation
         logic          reg_write_en; // Writeback enable
         logic          illegal_inst; // Illegal instruction signal
+        logic          valid;        // Valid pipeline instruction
     } core_ctrl_t;
 
     // -------------------------------------------------------
@@ -365,6 +375,7 @@ package core_pkg;
     typedef struct packed {
         logic [DATA_WIDTH-1:0] op_a;            // Operand A
         logic [DATA_WIDTH-1:0] op_b;            // Operand B
+        logic [DATA_WIDTH-1:0] store_data;      // Unmodified rs2 value for stores
         logic [DATA_WIDTH-1:0] sign_extended;   // Immediate/sign-extended value
     } operands_t;
 

@@ -52,16 +52,19 @@ module core_writeback #(
     // Internal registers for holding ALU result and memory read data
     logic [DATA_WIDTH-1:0] alu_result_q;
     logic [DATA_WIDTH-1:0] mem_read_data_q;
+    core_ctrl_t core_ctrl_q;
 
     // Sequential Logic: Latch ALU result and memory read data
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni) begin
             alu_result_q    <= '0; // Reset ALU result register
             mem_read_data_q <= '0; // Reset memory read data register
+            core_ctrl_q     <= '0;
         end else begin
             if (!stall_i) begin
                 alu_result_q    <= alu_result_i;    // Latch ALU result
                 mem_read_data_q <= mem_read_data_i; // Latch memory read data
+                core_ctrl_q     <= core_ctrl_i;
             end
         end
     end
@@ -76,10 +79,9 @@ module core_writeback #(
     endfunction
 
     // Select the final writeback result based on memory selection signal
-    assign wb_result_o = select_writeback_result(alu_result_q, mem_read_data_q, core_ctrl_i.mem_ctrl.mem_sel);
+    assign wb_result_o = select_writeback_result(alu_result_q, mem_read_data_q, core_ctrl_q.mem_ctrl.mem_sel);
 
-    // Forward control signals directly
-    assign core_ctrl_o = core_ctrl_i;
+    assign core_ctrl_o = core_ctrl_q;
 
 
 
@@ -97,7 +99,7 @@ module core_writeback #(
     // Assertion 1: Ensure writeback result is valid when memory select is active
     property writeback_result_valid;
         @(posedge clk_i) disable iff (!arst_ni)
-        core_ctrl_i.mem_ctrl.mem_sel |-> (wb_result_o === mem_read_data_q);
+        core_ctrl_q.mem_ctrl.mem_sel |-> (wb_result_o === mem_read_data_q);
     endproperty
     assert property (writeback_result_valid)
         else $error("Writeback result is not valid when memory select is active.");
@@ -105,7 +107,7 @@ module core_writeback #(
     // Assertion 2: Ensure writeback result is valid when memory select is inactive
     property writeback_result_valid_alu;
         @(posedge clk_i) disable iff (!arst_ni)
-        !core_ctrl_i.mem_ctrl.mem_sel |-> (wb_result_o === alu_result_q);
+        !core_ctrl_q.mem_ctrl.mem_sel |-> (wb_result_o === alu_result_q);
     endproperty
     assert property (writeback_result_valid_alu)
         else $error("Writeback result is not valid when memory select is inactive.");

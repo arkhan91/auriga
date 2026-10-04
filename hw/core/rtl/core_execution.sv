@@ -41,11 +41,13 @@ module core_execution #(
     input  logic                     clk_i,             // Clock signal
     input  logic                     arst_ni,           // Asynchronous reset (active low)
     input  logic                     stall_i,           // stalling
+    input  logic                     flush_i,
     input  operands_t                operands_i,        // Operands for ALU operations
     input  logic [DATA_WIDTH-1:0]    program_cnt_i,     // Current program counter
     input  core_ctrl_t               core_ctrl_i,       // Input control signals
     output core_ctrl_t               core_ctrl_o,       // Output control signals
     output alu_result_t              alu_result_o,      // ALU result output
+    output logic [31:0]               store_data_o,
 
     // CSR interface
     output logic                     csr_en_o,
@@ -81,11 +83,11 @@ module core_execution #(
 
     // Decode system instructions
     always_comb begin
-        is_csr_instr = (core_ctrl_i.csr_ctrl.csr_op != 3'b000); // Any CSR operation
-        is_ecall     = (core_ctrl_i.csr_ctrl.csr_addr == 12'h000 && core_ctrl_i.csr_ctrl.csr_op == 3'b000);
-        is_ebreak    = (core_ctrl_i.csr_ctrl.csr_addr == 12'h001 && core_ctrl_i.csr_ctrl.csr_op == 3'b000);
-        is_mret      = (core_ctrl_i.csr_ctrl.csr_addr == 12'h302 && core_ctrl_i.csr_ctrl.csr_op == 3'b000);
-        is_sret      = (core_ctrl_i.csr_ctrl.csr_addr == 12'h102 && core_ctrl_i.csr_ctrl.csr_op == 3'b000);
+        is_csr_instr = core_ctrl_i.valid && (core_ctrl_i.csr_ctrl.csr_op != CSR_NOP);
+        is_ecall     = core_ctrl_i.valid && core_ctrl_i.sys_op == SYS_ECALL;
+        is_ebreak    = core_ctrl_i.valid && core_ctrl_i.sys_op == SYS_EBREAK;
+        is_mret      = core_ctrl_i.valid && core_ctrl_i.sys_op == SYS_MRET;
+        is_sret      = core_ctrl_i.valid && core_ctrl_i.sys_op == SYS_SRET;
         is_mul_instr = core_ctrl_i.mul_ctrl.mul_en;
     end
 
@@ -146,6 +148,11 @@ module core_execution #(
             // Reset outputs to zero
             alu_result_o <= '0;
             core_ctrl_o  <= '0;
+            store_data_o <= '0;
+        end else if (flush_i) begin
+            alu_result_o <= '0;
+            core_ctrl_o  <= '0;
+            store_data_o <= '0;
         end else begin
             // Latch the ALU result and control signals
             if (!stall_i) begin
@@ -161,7 +168,10 @@ module core_execution #(
                     alu_result_o <= alu_result_d;
                 end
                 core_ctrl_o  <= core_ctrl_i;
+                store_data_o <= operands_i.store_data;
             end
+            if (mul_result_valid)
+                alu_result_o.alu_out <= mul_result;
         end
     end
 

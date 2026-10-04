@@ -74,8 +74,8 @@ module alu(
     // ALU Operation Selection
     // ----------------------------------------
     always_comb begin
-        unique case (alu_ctrl_i.alu_op)
-            ADD_SUB   : alu_out = adder_result;                                                          // Addition/Subtraction
+        case (alu_ctrl_i.alu_op)
+            ADD_SUB   : alu_out = adder_result[DATA_WIDTH-1:0];                                          // Addition/Subtraction
             SLL       : alu_out = operands_i.op_a << operands_i.op_b[SHIFT_AMOUNT_WIDTH-1:0];            // Logical shift left
             SLT       : alu_out = ($signed(operands_i.op_a) < $signed(operands_i.op_b)) ? 32'd1 : 32'd0; // Set less than (signed)
             SLTU      : alu_out = (operands_i.op_a < operands_i.op_b) ? 32'd1 : 32'd0;                   // Set less than (unsigned)
@@ -83,9 +83,6 @@ module alu(
             SRL_SRA   : alu_out = srl_result;                                                            // Shift right logical/arithmetic
             OR        : alu_out = operands_i.op_a | operands_i.op_b;                                     // Bitwise OR
             AND       : alu_out = operands_i.op_a & operands_i.op_b;                                     // Bitwise AND
-            MUL       : alu_out = mul_result;                                                            // Multiplication
-            DIV       : alu_out = div_result;                                                            // Division
-            REM       : alu_out = rem_result;                                                            // Remainder
             default   : alu_out = '0;                                                                    // Default to zero
         endcase
     end
@@ -109,7 +106,9 @@ module alu(
     end
 
     // Arithmetic Adder/Subtractor
-    assign adder_result = operands_i.op_a + (alu_ctrl_i.invert ? -operands_i.op_b : operands_i.op_b);
+    assign adder_result = {1'b0, operands_i.op_a} +
+                          (alu_ctrl_i.invert ? {1'b0, -operands_i.op_b} :
+                                               {1'b0, operands_i.op_b});
 
     logic [DATA_WIDTH-1:0] op_a_debug;
     logic [DATA_WIDTH-1:0] op_b_debug;
@@ -122,8 +121,7 @@ module alu(
     assign alu_result_o.compare = (operands_i.op_a == operands_i.op_b);    // Equality comparison
     assign alu_result_o.zero    = (alu_out == '0);                         // Zero flag
     assign alu_result_o.branch_taken  = branch_taken;                      // Branch taken flag
-    assign alu_result_o.branch_target = program_cnt_i + 
-                                     (operands_i.sign_extended << 1);      // Branch target address
+    assign alu_result_o.branch_target = program_cnt_i + operands_i.sign_extended;
 
     // Optional: ALU op correctness is checked by testbenches and formal flows.
     // No dedicated clock input, so we avoid PLI assertions that require a clk net.

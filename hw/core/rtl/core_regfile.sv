@@ -67,12 +67,11 @@ module core_regfile #(
     assign rs1_addr = rsrc1_addr_i;
     assign rd_addr  = rdes_addr_i;
 
-    // Read logic: Registers are read on the positive clock edge
-    always_ff @(posedge clk_i) begin
-        if (!stall_i) begin
-            rsrc0_data_o <= regfile[rs0_addr]; // Read data from source register 0
-            rsrc1_data_o <= regfile[rs1_addr]; // Read data from source register 1
-        end
+    // Asynchronous reads keep the decode operands aligned with the current
+    // instruction; writes remain synchronous.
+    always_comb begin
+        rsrc0_data_o = (rs0_addr == '0) ? '0 : regfile[rs0_addr];
+        rsrc1_data_o = (rs1_addr == '0) ? '0 : regfile[rs1_addr];
     end
 
     // Write logic: Registers are written on the positive clock edge
