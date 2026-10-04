@@ -140,11 +140,11 @@ auriga/
 │   ├── CONTRIBUTING.md            # Contribution guidelines
 │   └── API.md                     # API reference
 │
-├── build/                         # Global build artifacts
-│   ├── emulator/                  # Emulator outputs
-│   ├── sim/                       # Simulation outputs
-│   ├── synth/                     # Synthesis outputs
-│   └── .gitkeep
+└── build/                         # Global build artifacts
+    ├── emulator/                  # Emulator outputs
+    ├── sim/                       # Simulation outputs
+    ├── synth/                     # Synthesis outputs
+    └── .gitkeep
 ```
 
 ## Quick Navigation
