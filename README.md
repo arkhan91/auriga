@@ -179,7 +179,8 @@ make analyze_ld          # Show ELF structure
 ### View Waveforms
 ```bash
 cd emulator
-gtkwave trace.fst        # Open waveform in GTKWave
+gtkwave trace.fst        # FST when LZ4 development headers are installed
+gtkwave trace.vcd        # VCD fallback otherwise
 ```
 
 ### Run Benchmarks

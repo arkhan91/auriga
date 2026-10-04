@@ -66,8 +66,9 @@ compressed-instruction execution through the current top level is not verified.
 
 ### Notes
 
-- Trace file output: `trace.fst` (default in Makefile with FST mode)
-- To disable FST and use VCD, set `TRACE_TYPE = VCD` in Makefile
+- Trace output: FST when LZ4 headers are installed; otherwise the Makefile warns and uses VCD
+- To choose VCD explicitly: `make clean && make all TRACE_TYPE=VCD`
+- To enable FST on Debian/Ubuntu/WSL: install `liblz4-dev`, then run `make clean && make all TRACE_TYPE=FST`
 - `make compile_rtl` compiles the RTL and emulator harness; it does not run a core ISA-compliance suite.
 
 ### Quick validation

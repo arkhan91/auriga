@@ -6,7 +6,7 @@ Verilator-based C++ emulator for the Auriga RISC-V core with waveform tracing.
 
 This directory contains a high-performance C++ emulator built with Verilator that:
 - ✅ Simulates the complete Auriga RV32IMC core
-- ✅ Supports FST (waveform trace) output
+- ✅ Supports FST and VCD waveform output
 - ✅ Achieves 100K+ instructions per second
 - ✅ Provides detailed signal visibility
 - ✅ Integrates with GTKWave for waveform viewing
@@ -25,7 +25,8 @@ make all        # Full compile + build
 make run
 
 # View waveforms
-gtkwave trace.fst
+gtkwave trace.fst   # FST when LZ4 headers are installed
+gtkwave trace.vcd   # VCD fallback otherwise
 ```
 
 ## Structure
@@ -49,7 +50,8 @@ emulator/
 └── build/                # Build artifacts
     ├── obj_dir/         # Verilator output
     ├── Vauriga          # Executable
-    ├── trace.fst        # FST trace file
+    ├── trace.fst        # FST trace file, when LZ4 headers are available
+    ├── trace.vcd        # VCD trace fallback
     └── .gitkeep
 ```
 
@@ -74,7 +76,7 @@ make clean       # Remove obj_dir and Vauriga
 ```bash
 make run         # Execute simulator
                  # Shows PC trace
-                 # Generates trace.fst
+                 # Generates trace.fst or trace.vcd
 
 make test        # Same as: make all then make run
 ```
@@ -101,7 +103,7 @@ OPTLVL = -O3             # Compiler optimization
 OPTASS =                 # Assertions
 
 # Tracing
-TRACE_TYPE = FST         # FST (fast) or VCD (slower)
+# Default FST when lz4.h exists, otherwise VCD; override with make TRACE_TYPE=...
 ```
 
 ### Common Customizations
@@ -113,8 +115,13 @@ THREADS = 8              # Use 8 threads
 
 **Use VCD instead of FST (for older tools):**
 ```makefile
-TRACE_TYPE = VCD         # Creates trace.vcd
+make clean && make all TRACE_TYPE=VCD
 ```
+
+FST tracing needs the LZ4 development headers. On Debian/Ubuntu/WSL, install
+them with `sudo apt install liblz4-dev`. Without `lz4.h`, the default build
+prints a warning and uses VCD; an explicit `TRACE_TYPE=FST` request fails with
+an install hint.
 
 **Add assertions (for debugging):**
 ```makefile
@@ -150,17 +157,17 @@ python3 ../../hex_to_mem.py my_program.bin my_program.mem
 
 ## Waveform Analysis
 
-### View FST Trace (Recommended)
+### View the Generated Trace
 
 ```bash
 # After running simulation
 make run
 
-# View waveforms
-gtkwave trace.fst
+# Open the generated format
+gtkwave trace.fst  # or trace.vcd when the Makefile selected VCD
 
 # Or with saved layout
-gtkwave trace.fst -a waves/auriga.gtkw
+gtkwave trace.fst -a waves/auriga.gtkw  # or trace.vcd for VCD
 ```
 
 ### FST vs VCD

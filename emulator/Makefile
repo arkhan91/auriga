@@ -30,7 +30,19 @@ VDEFS		=	+define+SIMULATION
 # set TRACE_TYPE to FST for generating FST traces or to anything else for VCD.
 # FST can be processed much faster by Gtkwave and has many advantages (e.g. symbolic state names in FSM),
 # but can be interpreted my Gtkwave only.
-TRACE_TYPE = FST
+TRACE_TYPE ?= FST
+
+ifeq ($(TRACE_TYPE),FST)
+LZ4_HEADERS := $(shell printf '#include <lz4.h>\n' | $(CXX) -x c++ -E - >/dev/null 2>&1 && echo yes)
+ifneq ($(LZ4_HEADERS),yes)
+ifneq ($(origin TRACE_TYPE),file)
+$(error TRACE_TYPE=FST requires the LZ4 development headers (e.g. install liblz4-dev))
+else
+$(warning FST tracing needs lz4.h; defaulting TRACE_TYPE to VCD. Install liblz4-dev to use FST.)
+TRACE_TYPE := VCD
+endif
+endif
+endif
 
 ifeq ($(TRACE_TYPE),FST)
 	TRACE_OPTS = --trace-fst --trace-structs

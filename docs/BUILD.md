@@ -251,9 +251,14 @@ make clean && make all
 ### Use VCD Instead of FST
 
 ```bash
-# In emulator/Makefile, change:
-TRACE_TYPE = VCD      # Default: FST
+cd emulator
+make clean && make all TRACE_TYPE=VCD
 ```
+
+By default, FST is selected only when `lz4.h` is available; otherwise the
+Makefile warns and falls back to VCD. On Debian/Ubuntu/WSL, install
+`liblz4-dev` to enable FST. An explicit FST request without the headers reports
+the missing prerequisite.
 
 ### Enable Assertions
 
@@ -289,7 +294,8 @@ CFLAGS += -DDEBUG     # Preprocessor definition
 ```
 emulator/
 ├── Vauriga          # Executable simulator
-├── trace.fst        # Waveform trace (FST format)
+├── trace.fst        # FST when LZ4 development headers are available
+├── trace.vcd        # VCD fallback when headers are unavailable
 ├── obj_dir/         # Verilator generated files (intermediate)
 └── build/           # Optional build artifacts
 ```
@@ -344,7 +350,7 @@ cd emulator && make clean && make all
 make run
 
 # 7. View waveforms
-gtkwave trace.fst
+gtkwave trace.fst    # or trace.vcd when the default build fell back to VCD
 ```
 
 ### Quick Rebuild (No Clean)
@@ -428,8 +434,8 @@ make all -j1          # Single job
 # Check Makefile setting
 grep TRACE_TYPE emulator/Makefile
 
-# Verify trace was generated
-ls -lh emulator/trace.fst
+# Verify which trace was generated
+ls -lh emulator/trace.fst emulator/trace.vcd
 
 # Check simulation actually ran
 emulator/Vauriga 2>&1 | head -20

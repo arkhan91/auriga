@@ -56,7 +56,8 @@ cd hardware/auriga/sw/simple
 cd hardware/auriga/emulator
 make clean && make   # Clean, compile, build, run
 make run             # Run only (skip compile if unchanged)
-gtkwave trace.fst    # View waveforms
+gtkwave trace.fst    # FST when LZ4 development headers are available
+gtkwave trace.vcd    # Automatic fallback otherwise
 ```
 
 ## Software Examples
@@ -129,9 +130,9 @@ when `data_mem_req_o`, `data_mem_valid_o`, and `data_mem_grnt_i` are all high;
 cd hardware/auriga/emulator
 
 # Trace generated automatically after `make`
-gtkwave trace.fst        # FST format (default, faster)
+gtkwave trace.fst        # FST format (requires LZ4 development headers)
 # OR
-gtkwave trace.vcd        # VCD format (if TRACE_TYPE=VCD set)
+gtkwave trace.vcd        # VCD format (automatic fallback or TRACE_TYPE=VCD)
 
 # In GTKWave:
 # - View signals: pc, inst_addr_o, inst_data_i, registers
