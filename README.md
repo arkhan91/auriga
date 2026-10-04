@@ -4,32 +4,32 @@
 ![License](https://img.shields.io/badge/License-MIT-blue)
 ![HDL](https://img.shields.io/badge/HDL-SystemVerilog-red)
 
-A complete, verified implementation of the RISC-V RV32IMC instruction set architecture (32-bit integer + multiply/divide + compressed instructions) in SystemVerilog with full software toolchain support.
+An in-progress SystemVerilog RISC-V processor project targeting RV32IMC, with
+software-toolchain and simulation support. The focused core regressions do not
+establish complete ISA compliance.
 
 ## 🎯 Features
 
 ### Architecture
 - ✅ **RV32I** - 32-bit integer base ISA (~100 instructions)
 - ✅ **M-Extension** - Hardware multiply and divide (8 operations)
-- ✅ **C-Extension** - Compressed 16-bit instruction format (50+ compressed instructions)
+- **C-Extension** - Compressed-instruction support is not verified through the current core top-level
 - ✅ **5-Stage Pipeline** - Fetch → Decode → Execute → Memory → Writeback
 - ✅ **32 x 32-bit Register File** - $x0-$x31, + PC tracking
-- ✅ **Branch Prediction** - Direction prediction for reduced CPI
+- ✅ **Branch Handling** - Taken branches redirect fetch and flush younger pipeline work (static not-taken policy)
 - ✅ **Advanced Forwarding** - 3-level data forwarding (EX→EX, MEM→EX, WB→EX)
 - ✅ **Hazard Detection** - RAW dependencies, load-use detection
 
 ### Performance
-- **Clock Cycles per Instruction (CPI):** ~1.2-1.5 (highly optimized)
-- **Code Size Reduction:** ~30% with compressed instructions
-- **Area:** ~15,000 gates (estimated)
-- **Throughput:** One instruction per cycle (when no stalls)
+- **CPI/IPC:** Reported by the core performance testbench for its specific simulated workload; not a silicon performance guarantee
+- **Area and throughput:** Not established by the current core regression tests
 
 ### Hardware Verification
-- ✅ **20 RTL Modules** (~5,000+ lines of SystemVerilog)
-- ✅ **Comprehensive Testbenches** - Functional, performance, and edge-case tests
-- ✅ **Dual Simulation** - Verilator C++ emulator + ModelSim RTL sim
+- **RTL inventory:** See `hw/core/rtl/`; module count is not a verification claim
+- ✅ **Focused Core Testbenches** - Arithmetic, byte/word memory, branch-flush, and benchmark workload checks
+- **Simulation:** Verilator emulator/harness and standalone Verilator core tests
 - ✅ **Timing Analysis** - FST trace format for detailed inspection
-- ✅ **Coverage Tracking** - Statement and branch coverage
+- **Coverage Tracking** - Coverage instrumentation is available in supported simulator flows; the focused core tests are not full ISA coverage
 
 ### Software Toolchain
 - ✅ **RISC-V GCC Cross-Compiler** - Full C/C++ support
@@ -195,12 +195,15 @@ cd sw/benchmarks
 
 ### Hardware Tests
 ```bash
-# Run RTL testbenches
-cd hw/core/tb
-make -f core_tb.sv.mk    # Core functionality
-make -f perf_tb.sv.mk    # Performance tests
-make -f rv32imc_tb.sv.mk # ISA compliance
+# Compile the emulator RTL and harness
+cd emulator
+make compile_rtl
 ```
+
+The standalone `hw/core/tb/core_tb.sv` checks arithmetic, byte/word memory
+operations, and taken-branch flushing. `core_perf_tb.sv` checks its RV32IM
+arithmetic and memory workload and reports measured cycles, IPC, and CPI.
+These focused tests are not a complete ISA-compliance suite.
 
 ### Software Tests
 ```bash
@@ -208,11 +211,10 @@ cd sw/tests
 make all                 # Build and run all tests
 ```
 
-### View Code Coverage
+### Compile the Emulator RTL
 ```bash
 cd emulator
-make all COVERAGE=1      # Build with coverage
-gtkwave trace.fst        # View coverage data
+make compile_rtl         # Compile RTL and emulator harness
 ```
 
 ---
@@ -236,7 +238,7 @@ Stage 5: WRITEBACK- Register file update
 
 ### Performance Optimizations
 - **Forwarding Network** - Reduce register dependencies
-- **Branch Prediction** - Speculate on branch direction
+- **Branch Handling** - Static not-taken fetch with redirect and pipeline flush for taken branches
 - **Load-Use Detection** - Automatic stall insertion
 - **Barrel Shifter** - Single cycle shift operations
 - **Hardware Multiply/Divide** - 2-cycle MUL, variable DIV
@@ -247,12 +249,12 @@ Stage 5: WRITEBACK- Register file update
 
 | Metric | Result | Status |
 |--------|--------|--------|
-| **Instructions Supported** | 100+ distinct | ✅ Pass |
-| **Synthesis Area** | ~15K gates | ✅ Target met |
-| **Max Frequency** | >200 MHz | ✅ Pass |
-| **CPI** | 1.2-1.5 | ✅ Excellent |
-| **Code Compression** | ~30% | ✅ Pass |
-| **Test Coverage** | 20+ testbenches | ✅ Comprehensive |
+| **Instructions Supported** | See qualified core scope | Not fully verified |
+| **Synthesis Area** | Not measured | — |
+| **Max Frequency** | Not measured | — |
+| **CPI** | Workload-dependent; see `core_perf_tb.sv` | Measured in simulation |
+| **Code Compression** | Not verified through current core top-level | Not measured |
+| **Test Coverage** | Focused core regressions | Not full ISA coverage |
 
 ---
 
@@ -347,14 +349,12 @@ This project is excellent for learning about:
 
 ## 🏆 Key Metrics Summary
 
-- **Lines of HDL:** 5,000+
-- **Lines of Documentation:** 4,000+
-- **RTL Modules:** 20
-- **Test Vectors:** 20+
-- **Supported Instructions:** 100+
-- **Compression Ratio:** ~30%
-- **CPI:** ~1.2-1.5
-- **Production Ready:** ✅ Yes
+- **RTL inventory:** See `hw/core/rtl/`
+- **Core regressions:** Focused arithmetic, memory, and branch-flush checks
+- **Supported Instructions:** Targeted by the project; complete coverage is not established
+- **Compression Ratio:** Not measured
+- **CPI:** Workload-dependent; measured by the RTL performance testbench
+- **Production Ready:** Not claimed
 
 ---
 
@@ -366,6 +366,6 @@ This project is excellent for learning about:
 
 ---
 
-**Last Updated:** March 2026  
-**Status:** ✅ Production Ready  
+**Last Updated:** October 2026
+**Status:** Focused core regressions available; broader verification remains
 **Version:** 1.0.0

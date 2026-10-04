@@ -1,5 +1,10 @@
 # Auriga RISC-V Core
 
+This overview describes the project target; it is not a claim of complete
+RV32IMCS compliance. Current core-level evidence is the focused
+`core_tb.sv` and `core_perf_tb.sv` regression coverage described in
+[`hw/core/README.md`](../hw/core/README.md).
+
 Auriga is a 5-stage pipelined RISC-V processor core implementing the **RV32IMCS** ISA:
 - **RV32I**: Base Integer ISA
 - **RV32M**: Integer Multiply/Divide extension
@@ -13,23 +18,28 @@ Auriga is a 5-stage pipelined RISC-V processor core implementing the **RV32IMCS*
 - **CSR support**: Full Control and Status Register implementation
 - **Trap handling**: Exception and interrupt support
 - **Data forwarding**: 3-level hazard resolution
-- **Branch prediction**: Simple predictor unit
-- **Memory hierarchy**: Configurable caches
+- **Branch handling**: Static not-taken policy; taken branches redirect fetch and flush younger pipeline work
+- **Memory interface**: Separate external instruction/data ports; data stores use byte-lane write strobes
+- **Memory**: External instruction/data memory interfaces; no cache is integrated
 
 ## Architecture Overview
 
 ### Pipeline Stages
-1. **Fetch**: Instruction retrieval with branch prediction
+1. **Fetch**: Instruction retrieval with static not-taken branch handling
 2. **Decode**: Instruction decoding and register file access
 3. **Execute**: ALU operations, CSR access, branch resolution
 4. **Memory**: Load/store operations with data alignment
 5. **Writeback**: Result writeback to register file
 
-### Supported Instructions
-- All RV32I base instructions
-- RV32M multiply/divide operations (MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU)
-- System instructions (ECALL, EBREAK, MRET, SRET)
-- CSR operations (CSRRW, CSRRS, CSRRC, CSRRWI, CSRRSI, CSRRCI)
+The data-memory interface uses byte addresses. Read responses provide an
+aligned 32-bit word; the core selects and extends bytes/halfwords. Store
+requests use `data_mem_wstrb_o[3:0]`. The core does not instantiate a cache or
+physical memory; the emulator and testbenches provide memory models.
+
+### ISA Scope
+The decoder contains RV32I, M-extension, and system/CSR decode logic. The
+focused core regressions do not establish complete instruction-set compliance;
+compressed-instruction execution through the current top level is not verified.
 
 ### CSRs Implemented
 **Machine-mode CSRs:**
@@ -58,7 +68,7 @@ Auriga is a 5-stage pipelined RISC-V processor core implementing the **RV32IMCS*
 
 - Trace file output: `trace.fst` (default in Makefile with FST mode)
 - To disable FST and use VCD, set `TRACE_TYPE = VCD` in Makefile
-- Benchmark includes CSR access, privilege mode testing, and M-extension operations
+- `make compile_rtl` compiles the RTL and emulator harness; it does not run a core ISA-compliance suite.
 
 ### Quick validation
 

@@ -27,7 +27,7 @@ Instruction Memory (0x0000_0000)
 | What | Where | Purpose |
 |------|-------|---------|
 | RTL Code | `hw/core/rtl/` | SystemVerilog processors modules |
-| Testbenches | `hw/core/tb/` | core_tb.sv (ModelSim), rv32imc_tb.sv (tests) |
+| Testbenches | `hw/core/tb/` | `core_tb.sv` (core/memory/branch checks), `core_perf_tb.sv` (workload metrics) |
 | Benchmarks | `sw/simple/` | C programs: core_benchmark.c, drystone_nostd.c, etc. |
 | Verilator Sim | `emulator/` | Primary simulator; Makefile runs compile/build/run |
 | ModelSim Sim | `build/` | Alternative simulator setup |
@@ -36,13 +36,10 @@ Instruction Memory (0x0000_0000)
 ## Memory Layout
 
 ```
-Instruction Memory (IMEM)       Data Memory (DMEM)
-0x00000000 ← Reset entry        0x00000000 ← Stack top
-0x00000001 (_start)             0x00000001 (preloaded)
-0x00000002 (main)               ...
-...                             0x00000FFF (4095)
-0x00000FFF (4095)               
-[4096 × 32-bit words]           [4096 × 32-bit words]
+Instruction Memory (external)   Data Memory (external)
+0x00000000 ← Reset entry        Byte-addressed load/store ports
+Instructions selected by PC     Capacity depends on attached memory
+                                Reads return aligned 32-bit words
 ```
 
 ## Quick Build & Run
@@ -104,12 +101,18 @@ riscv64-unknown-elf-gcc \
   core_benchmark.c -o out.elf
 ```
 
-## Memory Access Addressing
+## Core Memory Interface
 
-- **Instruction fetch**: `inst_addr[31:0]` → word `inst_memory[inst_addr[7:2]]`
-- **Data load**: `data_mem_addr[31:0]` → word `data_mem[data_mem_addr[7:2]]`
-- **Word alignment**: Only [7:2] bits used for 4096-word arrays
-- **Byte within word**: [1:0] bits select bytes within 32-bit word
+The core has separate instruction and data request/grant ports. Both addresses
+are byte addresses. The instruction memory returns the instruction associated
+with an accepted fetch using `inst_valid_i`. The data memory returns an aligned
+32-bit word; the core uses the address's low bits to select and extend the
+requested byte or halfword.
+
+For writes, `data_mem_wstrb_o[3:0]` selects byte lanes and `data_mem_wdata_o`
+contains the lane-positioned data. A memory model should commit a request only
+when `data_mem_req_o`, `data_mem_valid_o`, and `data_mem_grnt_i` are all high;
+`data_mem_ren_o` and `data_mem_wen_o` distinguish reads and writes.
 
 ## ISA Summary
 
@@ -149,6 +152,10 @@ gtkwave trace.vcd        # VCD format (if TRACE_TYPE=VCD set)
 | `data_mem_addr_o` | 32 | Data memory address |
 | `data_mem_rdata_i` | 32 | Data read from memory |
 | `data_mem_wdata_o` | 32 | Data to write |
+| `data_mem_wstrb_o` | 4 | Byte-lane enables for stores |
+| `data_mem_req_o` | 1 | Data access request |
+| `data_mem_grnt_i` | 1 | Data access grant |
+| `data_mem_valid_o` | 1 | Data access valid |
 | `data_mem_ren_o` | 1 | Read enable |
 | `data_mem_wen_o` | 1 | Write enable |
 
@@ -177,18 +184,19 @@ gtkwave trace.vcd        # VCD format (if TRACE_TYPE=VCD set)
 │   FETCH     │    DECODE    │   EXECUTE    │    MEMORY    │  WRITEBACK   │
 ├─────────────┼──────────────┼──────────────┼──────────────┼──────────────┤
 │ PC control  │ Instr decode │ ALU ops      │ Load/store   │ Reg write    │
-│ RVC decomp  │ Reg read     │ Branching    │ Memory I/F   │ Result mux   │
-│ Prediction  │ Imm calc     │ Forwarding   │ Cache        │ Bus I/F      │
+│ Instr valid │ Reg read     │ Branching    │ Memory I/F   │ Result mux   │
+│ Static      │ Imm calc     │ Forwarding   │ Load/store   │ Bus I/F      │
+│ not-taken   │              │              │ alignment    │              │
 └─────────────┴──────────────┴──────────────┴──────────────┴──────────────┘
 ```
 
 ## Performance Features
 
-- **Data forwarding**: 3-level priority (EX > MEM > WB) → reduces stalls ~20%
+- **Data forwarding**: EX/MEM/WB priority forwarding; throughput benefit depends on workload
 - **Hazard detection**: RAW, load-use, structural hazards
 - **M-extension**: 2-cycle pipelined multiply/divide with forwarding
-- **Branch prediction**: Simple predictor unit
-- **CPI**: Approximately 1.0-1.2 (with forwarding)
+- **Branch handling**: Static not-taken fetch; taken branches redirect and flush younger instructions
+- **CPI**: Workload-dependent; use `hw/core/tb/core_perf_tb.sv` for a reproducible RTL measurement
 
 ## Files You'll Modify Most
 
@@ -199,7 +207,7 @@ gtkwave trace.vcd        # VCD format (if TRACE_TYPE=VCD set)
 
 ---
 
-**Last Updated**: March 2026
-**Project Status**: Production-Ready ✅
-**ISA Support**: RV32IMCS Complete ✅
+**Last Updated**: October 2026
+**Core regression status**: Focused arithmetic, memory, and branch tests available
+**ISA compliance**: Not established by these core tests
 **Documentation**: Comprehensive (2000+ lines) ✅

@@ -1,8 +1,16 @@
 # Auriga RV32IMCS RISC-V Core - Project Exploration Report
 
+> This is an exploratory snapshot, not a verification report. The core memory
+> interface and testbench references below have been updated to current RTL;
+> see `hw/core/README.md` for current test commands and verified scope.
+
 ## Executive Summary
 
-The Auriga project is a **production-ready 5-stage RISC-V processor** implementing the **RV32IMCS instruction set** (Integer, Multiply/Divide, Compressed, Supervisor). Programs are compiled from C/Assembly using the RISC-V GNU toolchain, converted to .mem format, and loaded into instruction memory via a Verilator-based hardware simulator.
+The Auriga project targets a 5-stage RISC-V processor. The current core-level
+regressions exercise selected arithmetic, memory, and branch behavior; they do
+not establish production readiness or complete RV32IMCS compliance. Software
+images can be prepared with the RISC-V GNU toolchain and loaded by simulation
+memory models.
 
 ---
 
@@ -14,7 +22,7 @@ hardware/auriga/
 │   ├── core/
 │   │   ├── rtl/                  # SystemVerilog modules
 │   │   │   ├── core.sv           # Top-level processor
-│   │   │   ├── core_fetch_rvc.sv # Fetch stage with RVC support
+│   │   │   ├── core_fetch.sv    # Fetch stage and branch redirects
 │   │   │   ├── rvc_decoder.sv    # RVC decompressor
 │   │   │   ├── core_decoder_rv32m.sv # Decoder with M-extension
 │   │   │   ├── core_execution.sv # Execution stage
@@ -23,10 +31,12 @@ hardware/auriga/
 │   │   │   ├── core_mem.sv       # Memory stage
 │   │   │   ├── core_writeback.sv # Writeback stage
 │   │   │   ├── core_regfile.sv   # 32×32-bit register file
-│   │   │   ├── forwarding_hazard_enhanced.sv # Data hazard handling
+│   │   │   ├── forwarding_unit.sv # Data forwarding
+│   │   │   ├── hazard_detection_unit.sv # Hazard handling
 │   │   │   └── core_pkg.sv       # Type definitions
 │   │   └── tb/                   # Testbenches
-│   │       ├── core_tb.sv        # ModelSim testbench
+│   │       ├── core_tb.sv        # Core functional/memory/branch testbench
+│   │       ├── core_perf_tb.sv   # Core arithmetic/memory metrics testbench
 │   │       └── rv32imc_tb.sv     # RVC/M-extension tests
 │   └── doc/                      # RTL documentation
 │
@@ -310,15 +320,26 @@ if (inst_req_o) begin
 end
 ```
 
-**Data Access (Loads):**
+**Data Access (Loads and Stores):**
 ```systemverilog
-// Execute/Memory stage requests data
+// Core exposes a byte address and request controls
 data_mem_addr_o = computed_address;
+data_mem_req_o = 1'b1;
+data_mem_valid_o = 1'b1;
 data_mem_ren_o = 1'b1;  // Read enable
 
-// Harness responds
-if (data_mem_ren_o) begin
+// Return the aligned 32-bit word; the core selects/extends a byte or halfword.
+if (data_mem_req_o && data_mem_valid_o && data_mem_grnt_i && data_mem_ren_o) begin
     mock_data_mem_rdata = data_memory[data_mem_addr_o[7:2]];
+end
+
+// Stores use per-byte write strobes.
+if (data_mem_req_o && data_mem_valid_o && data_mem_grnt_i && data_mem_wen_o) begin
+    for (int lane = 0; lane < 4; lane++) begin
+        if (data_mem_wstrb_o[lane])
+            data_memory[data_mem_addr_o[7:2]][lane * 8 +: 8]
+                = data_mem_wdata_o[lane * 8 +: 8];
+    end
 end
 ```
 

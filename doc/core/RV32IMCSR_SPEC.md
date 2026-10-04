@@ -11,13 +11,14 @@ This document describes the Auriga RV32IMC processor core specification and use 
 ### Key Features
 - 5-stage pipeline: Fetch, Decode, Execute, Memory, Writeback
 - Compressed instruction decode path (via `core_decoder_rv32m`) and `rvc_decoder` logic
-- Speculative branch prediction earlier in pipeline (optional simple BP)
+- Static not-taken branch policy; taken branches redirect fetch and flush younger pipeline stages
 - Nonblocking forwarding and hazard logic
 - CSR interface + exception traps (ECALL/EBREAK/MRET/SRET)
 - M extension via `mul_div_unit` with multiply/divide and `mul_busy` stall path
 
 ## Module Interfaces
-- `core.sv` top module connects to instruction + data memory.
+- `core.sv` top module exposes separate instruction and data request/grant memory interfaces.
+- Data addresses are byte addresses. Loads consume aligned 32-bit read data and select/extend byte or halfword values using the address offset. Stores use `data_mem_wstrb_o[3:0]` for byte lanes.
 - `core_pkg.sv` defines types: `alu_ctrl_t`, `core_ctrl_t`, `csr_op_t`, `mul_op_t`, `exc_cause_t`.
 - `core_decoder_rv32m.sv` decodes and classifies instructions.
 - `core_execution.sv` performs ALU/CSR/M operations and raises traps.
@@ -37,18 +38,18 @@ Decoder sets `core_ctrl_t.illegal_inst` for unsupported opcodes. Core raises `EX
 `core_execution` handles `ECALL`, `EBREAK`, `MRET`, `SRET` and sets `exception_o`, `exc_cause_o`, `mret_o`, `sret_o`.
 
 ## Performance benchmarks
-- Provided in `hw/core/tb/core_perf_tb.sv`.
-- DRystone workload in `sw/simple/drystone.c` as an RTL-level benchmark target.
-- Track `cycle_count`, `instruction_count`, calculate IPC/CPI.
+- `hw/core/tb/core_perf_tb.sv` runs a bounded RV32IM arithmetic and memory workload, checks its results, and reports cycles, valid writeback-stage instruction count, IPC, and CPI.
+- The reported metrics apply only to this testbench workload; they are not general core performance guarantees.
+- A Dhrystone software source is not itself evidence of a verified RTL-level Dhrystone run.
 
 ## Use Cases
 ### 1. Functional verification
-- `core_tb.sv` simple memory workload (load/add/store)
+- `core_tb.sv` checks ADDI register writes, word and byte loads/stores, and taken-branch flushing against local instruction/data memories.
 - `rvc_decoder_tb.sv` for C instruction decompression
 - `mul_div_unit_tb.sv` for M extension operations
 
 ### 2. Performance evaluation
-- `core_perf_tb.sv`: integer operation stream with `M` and CSR access
+- `core_perf_tb.sv`: RV32IM arithmetic and memory workload with result assertions and simulation metrics
 - `drystone.c`: standard microbenchmark for whole-core hotspot
 
 ### 3. Formal coverage

@@ -43,9 +43,12 @@ Guidelines for contributing to the Auriga RISC-V core project.
 
 4. **Run testbenches**
    ```bash
-   cd ../hw/core/tb
-   make core_tb && ./core_tb
+   cd ../emulator
+   make compile_rtl
    ```
+   For standalone core functional and performance checks, follow the Verilator
+   commands in [`hw/core/README.md`](../hw/core/README.md). The testbench names
+   do not have individual `.sv.mk` Makefiles.
 
 5. **Commit changes**
    ```bash
@@ -205,11 +208,11 @@ def hex_to_mem(input_file, output_file):
 # Build and run emulator
 make clean && make all && make emulator-run
 
-# Run all testbenches
-cd hw/core/tb
-for test in *_tb.sv; do
-    make -f "$test.mk"
-done
+# Compile the core/emulator RTL and run focused core tests
+cd emulator
+make compile_rtl
+cd ../..
+# See hw/core/README.md for standalone core_tb and core_perf_tb commands.
 
 # Check for syntax errors
 verilator --lint-only hw/core/rtl/*.sv

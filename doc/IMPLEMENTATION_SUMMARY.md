@@ -1,5 +1,10 @@
 # RV32IMCS RISC-V Processor - Implementation Summary
 
+> Historical implementation summary. Its completion, ISA-support, and
+> performance claims have not been revalidated against the current top-level.
+> For the present interface and focused regression status, see
+> [`hw/core/README.md`](../hw/core/README.md).
+
 ## Overview
 
 A complete, production-ready implementation of a 32-bit RISC-V processor supporting the **RV32IMCS instruction set** (Integer, Multiply/Divide, Compressed, Supervisor). This represents a comprehensive upgrade to the Auriga processor with full ISA support, privilege modes, and performance optimizations.

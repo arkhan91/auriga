@@ -1,5 +1,11 @@
 # RV32IMC Implementation - Quick Start Guide
 
+> This document contains historical implementation/setup notes. For current
+> core RTL interfaces and runnable focused regressions, use
+> [`hw/core/README.md`](../hw/core/README.md) and
+> [`doc/core/RV32IMCSR_SPEC.md`](./core/RV32IMCSR_SPEC.md). The described
+> features are not a claim of full ISA compliance.
+
 ## Quick Navigation
 
 📖 **Read First:** [IMPLEMENTATION_SUMMARY.md](./IMPLEMENTATION_SUMMARY.md)  

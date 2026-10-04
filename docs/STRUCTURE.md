@@ -97,7 +97,7 @@ auriga/
 │   │   │
 │   │   ├── tb/                    # Testbenches
 │   │   │   ├── core_tb.sv
-│   │   │   ├── perf_tb.sv
+│   │   │   ├── core_perf_tb.sv
 │   │   │   └── rv32imc_tb.sv
 │   │   │
 │   │   └── doc/                   # Core documentation

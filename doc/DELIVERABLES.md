@@ -1,5 +1,10 @@
 # RV32IMC RISC-V Processor Implementation - Complete Deliverables
 
+> Historical deliverables snapshot. The production-readiness and full-ISA
+> claims in this report are not established by the current core regressions.
+> See [`hw/core/README.md`](../hw/core/README.md) for the current verified
+> scope and test commands.
+
 ## Project Completion Summary
 
 **Status:** ✅ COMPLETE  

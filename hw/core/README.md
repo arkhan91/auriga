@@ -1,6 +1,7 @@
 # Core CPU - Auriga RV32IMC
 
-The Auriga RV32IMC core implementation in SystemVerilog with 20 RTL modules.
+The Auriga SystemVerilog processor core targets RV32IMC. The focused core tests
+documented here are regression checks, not proof of full ISA compliance.
 
 ## Architecture Overview
 
@@ -16,8 +17,8 @@ The Auriga RV32IMC core implementation in SystemVerilog with 20 RTL modules.
 
 - ✅ **RV32I** - Base integer ISA (59 instructions)
 - ✅ **M-Extension** - Multiply/Divide (8 operations)
-- ✅ **C-Extension** - Compressed instructions (50+ opcodes)
-- ✅ **Branch Prediction** - Direction prediction
+- **C-Extension** - Compressed-instruction support is not verified through the current `core` top-level
+- ✅ **Branch Handling** - Static not-taken policy with redirect and flush for taken branches
 - ✅ **Advanced Forwarding** - 3-level data forwarding
 - ✅ **Hazard Detection** - RAW dependencies, load-use
 
@@ -88,7 +89,7 @@ rtl/
 | `rvc_decoder.sv` | Compressed instruction decoder | 16→32 bit expansion |
 | `core_regfile.sv` | 32×32 register file | Dual-port read, single-port write |
 | `csr_unit.sv` | Control/Status Registers | CSR access (read/write/modify) |
-| `BranchPredictionUnit.sv` | Branch prediction | 2-way set-associative |
+| `BranchPredictionUnit.sv` | Legacy predictor module; the core currently uses static not-taken fetch |
 
 ### Optimization Modules
 
@@ -97,22 +98,13 @@ rtl/
 | `forwarding_unit.sv` | 3-level data forwarding (EX→EX, MEM→EX, WB→EX) |
 | `hazard_detection_unit.sv` | RAW dependency & load-use detection |
 
-## RTL Source Files Statistics
+## RTL and Verification Status
 
-```
-Total Lines: 5,000+
-Modules: 20
-Testbenches: 3
-Test Vectors: 20+
-Coverage: Comprehensive
-```
-
-### Code Quality
-- ✅ SystemVerilog 2017 standard
-- ✅ Parameterized design
-- ✅ Comprehensive comments
-- ✅ Lint-clean (no warnings)
-- ✅ Synthesizable (no unsupported constructs)
+The RTL directory contains legacy/support modules in addition to the modules
+used by `core`. Presence of a module or instruction decoder does not establish
+that the feature is integrated or fully verified. The core testbenches below
+are focused regressions, not comprehensive ISA compliance, exception, or
+coverage suites.
 
 ## Testbenches (`tb/`)
 
@@ -126,17 +118,34 @@ tb/
 
 ### Testbench Features
 
-- **Functional verification**: Instruction execution
-- **Performance analysis**: CPI measurement, optimization validation
-- **Edge cases**: Hazards, stalls, exceptions
-- **Waveform trace**: Signal inspection
+- **Functional verification**: Arithmetic, word/byte memory transfers, and branch flushing
+- **Performance analysis**: Workload-specific cycle, IPC, and CPI reporting
+- **Waveform trace**: `core_tb.sv` writes `wave.vcd`
 
 ### Running Testbenches
 
 ```bash
-# Build the standalone core testbench with Verilator, passing the core RTL
-# sources and tb/core_tb.sv, with --binary --timing --top-module core_tb.
+RTL_SOURCES="hw/core/rtl/core_pkg.sv \
+hw/core/rtl/core_regfile.sv hw/core/rtl/alu.sv \
+hw/core/rtl/core_decoder_rv32m.sv hw/core/rtl/core_execution.sv \
+hw/core/rtl/core_fetch.sv hw/core/rtl/BranchPredictionUnit.sv \
+hw/core/rtl/core_mem.sv hw/core/rtl/core_writeback.sv \
+hw/core/rtl/forwarding_unit.sv hw/core/rtl/hazard_detection_unit.sv \
+hw/core/rtl/mul_div_unit.sv hw/core/rtl/csr_unit.sv hw/core/rtl/core.sv"
+
+verilator --binary --timing -Wno-fatal --top-module core_tb \
+  -Mdir obj_dir/core_tb $RTL_SOURCES hw/core/tb/core_tb.sv
+./obj_dir/core_tb/Vcore_tb
+
+verilator --binary --timing -Wno-fatal --top-module core_perf_tb \
+  -Mdir obj_dir/core_perf_tb $RTL_SOURCES hw/core/tb/core_perf_tb.sv
+./obj_dir/core_perf_tb/Vcore_perf_tb
 ```
+
+Run the commands from the repository root. The functional test checks
+arithmetic, word/byte memory accesses, and taken-branch flushing. The
+performance test checks its bounded arithmetic/memory workload and reports
+workload-specific IPC/CPI.
 
 ## Documentation (`doc/`)
 
@@ -175,7 +184,8 @@ Instr1 F-→D-→E-→M-→W-→
 Instr2    F-→D-→E-→M-→W-→
 Instr3       F-→D-→E-→M-→W-→
 ```
-Result: **1 instruction/cycle (CPI = 1)**
+Ideal pipeline diagrams do not guarantee measured throughput; see the bounded
+workload results from `core_perf_tb.sv`.
 
 **With Hazard (RAW dependency):**
 ```
@@ -183,7 +193,7 @@ Cycle: 1   2   3   4   5   6   7   8
 Instr1 F-→D-→E-→M-→W-→
 Instr2    F-→D-→E-→M-→stall→W-→
 ```
-Result: **1-2 cycles/instruction (CPI ≈ 1.2)**
+Performance is workload-dependent; use `tb/core_perf_tb.sv` for a simulation-specific IPC/CPI measurement.
 
 ### Forwarding Network
 
@@ -289,7 +299,7 @@ Create testcase in `tb/` and verify
 ### Improving CPI
 1. **Add forwarding paths** - Reduce stalls
 2. **Optimize multiplier** - Reduce latency
-3. **Better branch prediction** - Reduce flushes
+3. **Dynamic branch prediction** - Reduce taken-branch flushes
 4. **Instruction prefetch** - Reduce fetch delay
 
 ### Reducing Area
@@ -301,7 +311,7 @@ Create testcase in `tb/` and verify
 ## Known Limitations
 
 - No out-of-order execution
-- Simple branch prediction (no history)
+- Static not-taken branch policy with taken-branch redirection
 - Fixed 5-stage pipeline (not superscalar)
 - No cache support (flat memory)
 - Single-threaded operation

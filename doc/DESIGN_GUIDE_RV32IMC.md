@@ -1,18 +1,25 @@
-# RV32IMCS RISC-V Processor Implementation
-## Comprehensive Design and Implementation Guide
+# Auriga RISC-V Core
+## Architecture and Implementation Notes
+
+> This guide includes historical and target-architecture material. Instruction
+> lists and pipeline estimates below are not compliance evidence. The active
+> top-level interface and focused regression coverage are described in
+> `hw/core/README.md` and `doc/core/RV32IMCSR_SPEC.md`.
 
 ---
 
 ## 1. Overview
 
-This document describes the complete implementation of a **32-bit RISC-V processor** supporting the **RV32IMCS instruction set**:
+This document describes the **32-bit Auriga core project**, targeting:
 - **I**: Base integer instruction set
 - **M**: Integer multiply/divide extension
 - **C**: Compressed instructions (planned)
 - **S**: Supervisor mode extension
 - **C**: Compressed instruction extension
 
-The design is implemented in **SystemVerilog** with a **5-stage pipeline** architecture optimized for performance and area efficiency.
+The active top-level is implemented in SystemVerilog with a five-stage
+pipeline. Performance and complete ISA compliance have not been established by
+the focused regression tests.
 
 ---
 
@@ -25,8 +32,8 @@ The design is implemented in **SystemVerilog** with a **5-stage pipeline** archi
 │   FETCH     │   DECODE    │   EXECUTE    │   MEMORY    │  WRITEBACK   │
 ├─────────────┼─────────────┼──────────────┼─────────────┼──────────────┤
 │ • Instr Mem │ • Reg Read  │ • ALU Ops    │ • Load/Store│ • Reg Write  │
-│ • PC Update │ • Imm Decode│ • Branching  │ • Cache     │ • MUX Select │
-│ • Prediction│ • RVC Decomp│ • Fwd Select │ • Memory IF │ • Bus IF     │
+│ • PC Update │ • Imm Decode│ • Branching  │ • Load/Store│ • MUX Select │
+│ • Valid     │ • Reg Read  │ • Fwd Select │ • Memory IF │ • Bus IF     │
 └─────────────┴─────────────┴──────────────┴─────────────┴──────────────┘
 ```
 
@@ -35,17 +42,16 @@ The design is implemented in **SystemVerilog** with a **5-stage pipeline** archi
 | Module | Purpose |
 |--------|---------|
 | `core.sv` | Top-level core instantiation and pipeline control |
-| `core_fetch_rvc.sv` | **FETCH stage** - RVC instruction decompression and PC management |
-| `rvc_decoder.sv` | RVC instruction decompressor (16-bit → 32-bit expansion) |
+| `core_fetch.sv` | **FETCH stage** - PC management, fetch-valid tracking, and branch redirects |
 | `core_decoder_rv32m.sv` | **DECODE stage** - Instruction decoding with M-extension support |
 | `core_regfile.sv` | Register file (32 × 32-bit) |
 | `core_execution.sv` | **EXECUTE stage** - ALU operations and forwarding |
 | `alu.sv` | Arithmetic Logic Unit with shift, comparison, branch evaluation |
 | `mul_div_unit.sv` | **M-Extension unit** - Optimized multiply/divide pipeline |
-| `core_mem.sv` | **MEMORY stage** - Load/store interface and cache |
+| `core_mem.sv` | **MEMORY stage** - External load/store interface and data alignment |
 | `core_writeback.sv` | **WRITEBACK stage** - Result multiplexing |
-| `forwarding_unit_enhanced.sv` | Data forwarding (EX → EX, MEM → EX) |
-| `hazard_detection_enhanced.sv` | Hazard/stall detection logic |
+| `forwarding_unit.sv` | Data forwarding network |
+| `hazard_detection_unit.sv` | Hazard/stall detection logic |
 
 ---
 
@@ -178,7 +184,12 @@ C.JALR rs1                   # Jump and link register
 
 ## 4. Implementation Details
 
-### 4.1 FETCH Stage (`core_fetch_rvc.sv`)
+### 4.1 FETCH Stage (`core_fetch.sv`)
+
+The active fetch module tracks instruction validity and associates the fetched
+instruction with its PC. It uses a static not-taken policy; taken branches
+redirect the PC and flush younger work. Compressed instruction decompression is
+not verified through the current top-level.
 
 **Responsibilities:**
 - Fetch 32-bit instruction words from instruction memory
@@ -339,7 +350,7 @@ Both EX and MEM trying to access memory → Stall
 - Flush IF & ID on misprediction
 - Target address computed by ALU
 
-**Optimization:** Optional branch predictor (`BranchPredictionUnit.sv`)
+**Current behavior:** Static not-taken fetch. A taken branch redirects the PC and flushes younger decode/execute work; this is not dynamic branch prediction.
 
 ---
 
@@ -347,30 +358,30 @@ Both EX and MEM trying to access memory → Stall
 
 ### 6.1 CPI (Cycles Per Instruction)
 
+The table below is a qualitative pipeline model, not a measured performance
+claim. Actual cycles depend on instruction and memory response timing. Use
+`hw/core/tb/core_perf_tb.sv` for the current workload-specific simulation
+measurement.
+
 | Instruction Class | CPI | Notes |
 |-------------------|-----|-------|
-| Arithmetic/Logic  | 1   | No hazards |
-| Loads (dependent) | 2   | Load-use stall |
-| Stores            | 1   | (WB stage) |
-| Branches (taken)  | 2   | Flush penalty |
-| Multiply          | 1*  | 2-cycle latency, forwarded |
-| Divide            | 1*  | Multi-cycle, stalls 2+ |
-| Compressed instr. | 1   | Decompressed in fetch |
-
-*With forwarding; may cause stalls if immediate use
+| Arithmetic/Logic  | Varies | Depends on dependencies and pipeline flow |
+| Loads (dependent) | Varies | Depends on pipeline and memory response timing |
+| Stores            | Varies | Depends on memory grant timing |
+| Branches (taken)  | Varies | Redirect and flush penalty |
+| Multiply/Divide   | Varies | Depends on operation and unit completion |
 
 ### 6.2 Throughput
 
-**Best Case:** 1 instruction/cycle (no hazards)
-**Typical:** 0.7-0.9 instructions/cycle (RV32I code)
-**RVC Code:** +10-15% throughput (code size reduction)
+Throughput is workload-dependent. No general throughput or area figure is
+claimed by the focused core testbenches.
 
 ### 6.3 Area Efficiency
 
 Main contributors:
 - Register file (2-port read, 1-port write): ~30%
 - ALU & M-extension unit: ~25%
-- Memory interface & cache: ~20%
+- External memory interface: implementation-dependent
 - Pipeline registers & control: ~25%
 
 ---
@@ -393,37 +404,36 @@ input  logic         data_mem_grnt_i,     // Grant
 output logic [31:0]  data_mem_addr_o,     // Address
 input  logic [31:0]  data_mem_rdata_i,    // Read data
 output logic [31:0]  data_mem_wdata_o,    // Write data
+output logic [3:0]   data_mem_wstrb_o,    // Write byte lanes
+output logic         data_mem_valid_o,    // Request valid
 output logic         data_mem_ren_o,      // Read enable
 output logic         data_mem_wen_o       // Write enable
 ```
+
+Addresses are byte addresses. The memory returns the aligned 32-bit word for
+loads; the core selects and sign/zero-extends a byte or halfword using the
+address offset. For stores, the core positions write data into the addressed
+lanes and asserts the corresponding `data_mem_wstrb_o` bits. Accept a transfer
+when request, valid, and grant are asserted. The external memory is not
+instantiated inside `core`.
 
 ---
 
 ## 8. Testing Strategy
 
-### 8.1 Unit Tests
-- **ALU:** All operations, edge cases (overflow, zero, negative)
-- **RVC Decoder:** All instruction types, edge cases
-- **M-Extension:** Multiply/divide corner cases (zero, negative, overflow)
-- **Forwarding:** All forwarding paths and priority cases
+### 8.1 Current Core-Level Tests
+- `hw/core/tb/core_tb.sv` uses local instruction/data arrays to check arithmetic, word and byte memory transfers, and taken-branch flushing.
+- `hw/core/tb/core_perf_tb.sv` checks an arithmetic and memory workload, then reports cycles, valid writeback-stage instructions, IPC, and CPI.
+- `emulator/Makefile` provides `make compile_rtl` for compiling the core and emulator harness with Verilator.
 
-### 8.2 Integration Tests
-- **Pipeline hazards:** Load-use, structural, control
-- **Branch prediction:** Taken/not-taken streams
-- **Memory operations:** Loads, stores, misaligned (should fault)
-- **Exception handling:** (if implemented)
-
-### 8.3 Full System Tests
-- **RISC-V ISA compliance:** Run official test suites
-- **Code samples:** Real RV32IMC binaries (GCC compiled with -march=rv32imc)
-- **Performance:** Benchmark common kernels
+These checks are focused regression tests, not complete unit, exception, misalignment, or RISC-V ISA-compliance coverage. Add and run a dedicated test before claiming support for an untested behavior.
 
 ---
 
 ## 9. Design Improvements & Optimizations
 
 ### 9.1 Completed Enhancements
-✅ **Compressed Instruction Support:** Full RVC decompression pipeline
+**Compressed Instruction Support:** Not verified through the current top-level
 ✅ **M-Extension:** Optimized multiply/divide with forwarding
 ✅ **Enhanced Forwarding:** 3-level priority for data paths
 ✅ **Improved Hazard Detection:** Structural + data hazard integration
@@ -450,8 +460,7 @@ output logic         data_mem_wen_o       // Write enable
 hw/core/
 ├── rtl/                    # Register-transfer level
 │   ├── core.sv            # Top-level module
-│   ├── core_fetch_rvc.sv   # FETCH stage
-│   ├── rvc_decoder.sv      # RVC decompression
+│   ├── core_fetch.sv       # FETCH stage
 │   ├── core_decoder_rv32m.sv
 │   ├── core_execution.sv   # EXECUTE stage
 │   ├── alu.sv              # ALU definition
@@ -459,7 +468,8 @@ hw/core/
 │   ├── core_mem.sv         # MEMORY stage
 │   ├── core_writeback.sv   # WRITEBACK stage
 │   ├── core_regfile.sv     # Register file
-│   ├── forwarding_hazard_enhanced.sv
+│   ├── forwarding_unit.sv
+│   ├── hazard_detection_unit.sv
 │   ├── core_if.sv          # Interfaces
 │   └── core_pkg.sv         # Types & parameters
 └── tb/                     # Testbenches
@@ -509,16 +519,14 @@ To disable M extension, remove mul_div_unit instantiation
 
 ## 13. Conclusion
 
-The RV32IMC processor implementation provides:
-- **Complete ISA Support:** I, M, and C extensions fully integrated
-- **High Performance:** Optimized 5-stage pipeline with advanced forwarding
-- **Code Efficiency:** 30% smaller code with RVC support
-- **Clean Design:** Modular, well-documented, testable architecture
+The Auriga core project provides a five-stage RTL pipeline, external memory
+interfaces, and focused arithmetic, memory, and branch-flush regressions.
+Broader ISA, performance, and implementation claims require additional
+verification and measurement.
 
-This design serves as a solid foundation for further enhancements including caching, branch prediction, and privileged modes.
+Further work may include verified compressed-instruction integration, dynamic
+branch prediction, caching, and expanded privileged-mode validation.
 
----
-
-**Last Updated:** March 2026
-**Status:** Production-Ready
-**ISA Compliance:** RV32IMC (with formal test coverage)
+**Last Updated:** October 2026
+**Status:** Focused core regressions available; broader verification remains
+**ISA Compliance:** Not established by the current core tests
