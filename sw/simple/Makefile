@@ -9,7 +9,7 @@
 #   make run_ld         - Compile and run linker script version
 #   make clean          - Remove generated files
 
-CROSS_COMPILE = riscv64-unknown-elf-
+CROSS_COMPILE ?= riscv64-unknown-elf-
 CC = $(CROSS_COMPILE)gcc
 OBJCOPY = $(CROSS_COMPILE)objcopy
 OBJDUMP = $(CROSS_COMPILE)objdump
@@ -28,9 +28,9 @@ LDFLAGS_LD = -Tlink.ld -nodefaultlibs
 # ============================================
 # Default target
 # ============================================
-.PHONY: all clean run_simple run_ld help
+.PHONY: all clean run_simple run_ld run_smoke help check_toolchain
 
-all: hello_simple hello_ld
+all: check_toolchain hello_simple hello_ld
 	@echo "✓ Build complete"
 	@echo "  - hello_world.elf (simple approach)"
 	@echo "  - hello_world_ld.elf (linker script approach)"
@@ -43,17 +43,24 @@ help:
 	@echo "  make hello_ld      - Compile with linker script"
 	@echo "  make run_simple    - Build and run simple on emulator"
 	@echo "  make run_ld        - Build and run linker script on emulator"
+	@echo "  make run_smoke     - Check an RV32I C program in the emulator"
 	@echo "  make mem_simple    - Generate .mem file (simple)"
 	@echo "  make mem_ld        - Generate .mem file (linker script)"
 	@echo "  make analyze_simple - Show ELF details (simple)"
 	@echo "  make analyze_ld    - Show ELF details (linker script)"
 	@echo "  make clean         - Remove all generated files"
 
+check_toolchain:
+	@command -v $(CC) >/dev/null || { echo "Missing $(CC); install gcc-riscv64-unknown-elf and binutils-riscv64-unknown-elf"; exit 1; }
+	@command -v $(OBJCOPY) >/dev/null || { echo "Missing $(OBJCOPY); install binutils-riscv64-unknown-elf"; exit 1; }
+	@command -v $(OBJDUMP) >/dev/null || { echo "Missing $(OBJDUMP); install binutils-riscv64-unknown-elf"; exit 1; }
+	@echo "Using RISC-V toolchain: $$($(CC) --version | head -1)"
+
 # ============================================
 # Simple Approach (no linker script)
 # ============================================
 
-hello_world.elf: hello_world.c
+hello_world.elf: hello_world.c | check_toolchain
 	@echo "[SIMPLE] Compiling hello_world.c..."
 	$(CC) $(CFLAGS_SIMPLE) -o $@ $<
 
@@ -66,9 +73,9 @@ hello_world.bin: hello_world.elf
 
 hello_world.mem: hello_world.bin
 	@echo "[SIMPLE] Generating .mem file..."
-	python3 ../../hex_to_mem.py $< $@
+	python3 hex_to_mem.py $< $@
 
-mem_simple: hello_world.mem
+mem_simple: check_toolchain hello_world.mem
 	@echo "✓ Memory file: $<"
 
 analyze_simple: hello_world.elf
@@ -85,7 +92,7 @@ analyze_simple: hello_world.elf
 # Linker Script Approach
 # ============================================
 
-hello_world_ld.elf: hello_world_ld.c link.ld
+hello_world_ld.elf: hello_world_ld.c link.ld | check_toolchain
 	@echo "[LINKER] Compiling hello_world_ld.c with link.ld..."
 	$(CC) $(CFLAGS_LD) -o $@ hello_world_ld.c
 
@@ -98,10 +105,23 @@ hello_world_ld.bin: hello_world_ld.elf
 
 hello_world_ld.mem: hello_world_ld.bin
 	@echo "[LINKER] Generating .mem file..."
-	python3 ../../hex_to_mem.py $< $@
+	python3 hex_to_mem.py $< $@
 
-mem_ld: hello_world_ld.mem
+mem_ld: check_toolchain hello_world_ld.mem
 	@echo "✓ Memory file: $<"
+
+core_smoke.elf: core_smoke.c core_smoke.S link.ld | check_toolchain
+	@echo "[SMOKE] Building RV32I core test..."
+	$(CC) $(CFLAGS_LD) -march=rv32i -o $@ core_smoke.S core_smoke.c
+
+core_smoke.bin: core_smoke.elf
+	$(OBJCOPY) -O binary $< $@
+
+core_smoke.mem: core_smoke.bin
+	python3 hex_to_mem.py $< $@
+
+run_smoke: check_toolchain core_smoke.mem
+	$(MAKE) -C ../../emulator clean all SIM_ARGS=+riscv_smoke
 
 analyze_ld: hello_world_ld.elf
 	@echo "[LINKER] ELF Analysis:"
@@ -114,18 +134,14 @@ analyze_ld: hello_world_ld.elf
 	@$(OBJDUMP) -d $< | head -20
 
 # ============================================
-# Run on Emulator (requires updating harness)
+# Run on Emulator
 # ============================================
 
 run_simple: hello_simple mem_simple
-	@echo "[SIMPLE] Ready to run on emulator"
-	@echo "  .mem file: hello_world.mem"
-	@echo "  Update emulator harness to load this file"
+	@echo "[SIMPLE] The emulator harness currently loads the linker-script image; use run_ld."
 
-run_ld: hello_ld mem_ld
-	@echo "[LINKER] Ready to run on emulator"
-	@echo "  .mem file: hello_world_ld.mem"
-	@echo "  Update emulator harness to load this file"
+run_ld: check_toolchain hello_ld mem_ld
+	$(MAKE) -C ../../emulator clean all
 
 # ============================================
 # Cleanup
@@ -135,6 +151,7 @@ clean:
 	@echo "Cleaning..."
 	rm -f hello_world.elf hello_world.bin hello_world.mem
 	rm -f hello_world_ld.elf hello_world_ld.bin hello_world_ld.mem
+	rm -f core_smoke.elf core_smoke.bin core_smoke.mem
 	@echo "✓ Clean complete"
 
 # ============================================

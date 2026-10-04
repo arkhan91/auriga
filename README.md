@@ -54,6 +54,7 @@ establish complete ISA compliance.
 # Required tools
 command -v verilator              # Verilator simulator
 command -v riscv64-unknown-elf-gcc # RISC-V compiler
+command -v riscv64-unknown-elf-objcopy # Binary image converter
 command -v python3                 # Python for utilities
 ```
 
@@ -77,7 +78,16 @@ Time    Clock   Reset   PC      Inst    ALU Result
 ✓ Simulation complete
 ```
 
-### 4. View Documentation
+### 4. Verify compiled firmware on the core
+```bash
+cd sw/simple
+make run_smoke
+```
+
+This builds a RISC-V program with `riscv64-unknown-elf-gcc`, runs it in the
+Verilator harness, and checks for `RISCV_SMOKE_PASS`.
+
+### 5. View Documentation
 ```bash
 open doc/QUICKSTART.md      # Quick reference
 open doc/DESIGN_GUIDE_RV32IMC.md  # Full architecture

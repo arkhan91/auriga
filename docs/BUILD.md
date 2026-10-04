@@ -18,8 +18,9 @@ Complete build instructions for all components.
 ### Required Tools
 
 ```bash
-# Ubuntu/Debian
-sudo apt-get install verilator python3 build-essential
+# Ubuntu/Debian/WSL
+sudo apt-get install verilator python3 build-essential \
+  gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
 
 # macOS
 brew install verilator python3
@@ -52,7 +53,7 @@ export PATH=$PATH:/opt/riscv/bin
 Option 3: **Via package manager (if available)**
 ```bash
 # Some distributions have it
-apt-get install gcc-riscv64-unknown-elf  # Debian
+sudo apt-get install gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf  # Debian/Ubuntu
 brew install riscv-tools                  # macOS
 ```
 
@@ -247,6 +248,15 @@ THREADS = 16          # Default: 1
 # Then rebuild
 make clean && make all
 ```
+
+### Build and Run RISC-V Firmware
+
+From `sw/simple/`, `make mem_ld` cross-compiles the linker-script firmware
+with `riscv64-unknown-elf-gcc` and converts the resulting binary to the
+Verilator memory image. `make run_ld` builds that image and runs it in the
+emulator. Override `CROSS_COMPILE` to use a differently prefixed toolchain.
+`make run_smoke` builds a small RV32I C program and reports
+`RISCV_SMOKE_PASS` only when the emulated core stores its expected result word.
 
 ### Use VCD Instead of FST
 

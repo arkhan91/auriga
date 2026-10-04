@@ -1,6 +1,8 @@
 // Simple Hello World program for Auriga RV32IMC Core
 // Prints "Hello World!" character by character to demonstrate program execution
 
+int main(void);
+
 // Minimal libc replacements for nostdlib environment
 int putchar(int c) {
     // On a real system, this would write to UART/console

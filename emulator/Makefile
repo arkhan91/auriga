@@ -68,6 +68,7 @@ VINCS		=
 
 TOPLEVEL = auriga_harness
 TB_NAME  = auriga
+SIM_ARGS ?=
 
 # Build directories
 OBJ_DIR := $(BUILD_DIR)/obj_dir
@@ -146,7 +147,7 @@ $(OBJ_DIR):
 # execute simulation
 run: V$(TB_NAME)
 	@echo "Executing model.................."
-	./V$(TB_NAME)
+	./V$(TB_NAME) $(SIM_ARGS)
 	@echo "Done."
 	
 # start gtkwave to show vcd waveform dump

@@ -76,8 +76,8 @@ int main (int argc, char **argv)
   init_states (&T, auriga, tfp);
   gen_reset (&T, auriga, tfp, 3);
 
-  // Simulate for 50 cycles
-  tick(&T, auriga, tfp, 50);
+  // Leave enough cycles for firmware startup and the emulator smoke test.
+  tick(&T, auriga, tfp, 120);
   
   Verilated::assertOn(true);
   tick(&T,auriga,tfp,10);
