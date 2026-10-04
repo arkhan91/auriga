@@ -77,6 +77,8 @@ module core_tb;
         instruction_memory[5] = 32'h00104203; // LBU x4, 1(x0)
         instruction_memory[6] = 32'h00108463; // BEQ x1, x1, +8
         instruction_memory[7] = 32'h06300293; // ADDI x5, x0, 99 (must be skipped)
+        instruction_memory[8] = 32'h00001337; // LUI x6, 1
+        instruction_memory[9] = 32'h00001397; // AUIPC x7, 1
 
         $dumpfile("wave.vcd");
         $dumpvars(0, core_tb);
@@ -104,6 +106,12 @@ module core_tb;
                    u_core.u_core_decoder.u_core_regfile.regfile[4], 32'd5);
         if (u_core.u_core_decoder.u_core_regfile.regfile[5] !== 32'd0)
             $fatal(1, "Taken branch failed: x5 should remain zero");
+        if (u_core.u_core_decoder.u_core_regfile.regfile[6] !== 32'h00001000)
+            $fatal(1, "LUI failed: got %h expected 00001000",
+                   u_core.u_core_decoder.u_core_regfile.regfile[6]);
+        if (u_core.u_core_decoder.u_core_regfile.regfile[7] !== 32'h00001024)
+            $fatal(1, "AUIPC failed: got %h expected 00001024",
+                   u_core.u_core_decoder.u_core_regfile.regfile[7]);
 
         $display("PASS: core arithmetic, byte/word memory, and branch checks");
         $finish;

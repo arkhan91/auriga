@@ -117,7 +117,7 @@ always_ff @(posedge clk_i) begin
             end
         end
         if ($test$plusargs("riscv_smoke") &&
-            data_mem_addr_o == 32'h00000004 &&
+            data_mem_addr_o == 32'h00001000 &&
             data_mem_wstrb_o == 4'b1111) begin
             if (data_mem_wdata_o == 32'h0000005a) begin
                 $display("RISCV_SMOKE_PASS");

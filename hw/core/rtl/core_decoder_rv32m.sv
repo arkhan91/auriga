@@ -202,9 +202,13 @@ module core_decoder_rv32m (
     always_comb begin
         operands_o = '0;
         operands_o.op_a = (operand_ctrl.op_mux_sel_0 == REG_OPERAND) ? rs1_data_fwd :
-                          (operand_ctrl.op_mux_sel_0 == IMEDATE) ? imm_full : 32'b0;
+                          (operand_ctrl.op_mux_sel_0 == IMEDATE) ? imm_full :
+                          (operand_ctrl.op_mux_sel_0 == PC_OPERAND) ? program_cnt_i :
+                          32'b0;
         operands_o.op_b = (operand_ctrl.op_mux_sel_1 == REG_OPERAND) ? rs2_data_fwd :
-                          (operand_ctrl.op_mux_sel_1 == IMEDATE) ? imm_full : 32'b0;
+                          (operand_ctrl.op_mux_sel_1 == IMEDATE) ? imm_full :
+                          (operand_ctrl.op_mux_sel_1 == PC_OPERAND) ? program_cnt_i :
+                          32'b0;
         operands_o.store_data = rs2_data_fwd;
         operands_o.sign_extended = imm_full;
         if (is_mul_div) begin
@@ -342,8 +346,18 @@ module core_decoder_rv32m (
             // ========================
             // Upper Immediate Instructions
             // ========================
-            LUI_TYPE, AUIPC_TYPE: begin
+            LUI_TYPE: begin
                 operand_ctrl.op_mux_sel_0 = IMEDATE;
+                operand_ctrl.op_mux_sel_1 = BYPASS;
+                alu_ctrl.alu_sel          = 1'b1;
+                alu_ctrl.alu_op           = ADD_SUB;
+                core_ctrl_d.reg_write_en  = 1'b1;
+                core_ctrl_d.illegal_inst  = 1'b0;
+            end
+
+            AUIPC_TYPE: begin
+                operand_ctrl.op_mux_sel_0 = PC_OPERAND;
+                operand_ctrl.op_mux_sel_1 = IMEDATE;
                 alu_ctrl.alu_sel          = 1'b1;
                 alu_ctrl.alu_op           = ADD_SUB;
                 core_ctrl_d.reg_write_en  = 1'b1;

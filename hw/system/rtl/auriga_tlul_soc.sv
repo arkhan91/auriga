@@ -5,10 +5,15 @@ module auriga_tlul_soc #(
         (NUM_DMA_MASTERS == 0) ? 1 : NUM_DMA_MASTERS,
     parameter bit ENABLE_DCACHE = 1'b0,
     parameter int unsigned DCACHE_SIZE_BYTES = 256,
-    parameter int unsigned DCACHE_LINE_WORDS = 4
+    parameter int unsigned DCACHE_LINE_WORDS = 4,
+    parameter logic [31:0] CRU_BASE_ADDR = 32'hF000_0000,
+    parameter logic [31:0] CRU_ADDR_MASK = 32'hFFFF_F000
 ) (
     input  logic                       clk_i,
     input  logic                       arst_ni,
+    output logic                       core_reset_ni_o,
+    output logic                       peripheral_reset_ni_o,
+    output logic                       peripheral_clock_enable_o,
     output logic                       instruction_access_error_o,
     output logic                       data_access_error_o,
     input  logic [31:0]                device_base_i [NUM_DEVICES],
@@ -19,6 +24,7 @@ module auriga_tlul_soc #(
     input  tlul_pkg::tl_d2h_t          device_host_i [NUM_DEVICES]
 );
     localparam int unsigned NUM_HOSTS = NUM_DMA_MASTERS + 2;
+    localparam int unsigned NUM_FABRIC_DEVICES = NUM_DEVICES + 1;
 
     logic inst_req;
     logic inst_grant;
@@ -46,6 +52,12 @@ module auriga_tlul_soc #(
     tlul_pkg::tl_d2h_t cache_tl_rsp;
     tlul_pkg::tl_h2d_t host_i [NUM_HOSTS];
     tlul_pkg::tl_d2h_t host_o [NUM_HOSTS];
+    tlul_pkg::tl_h2d_t fabric_device_host [NUM_FABRIC_DEVICES];
+    tlul_pkg::tl_d2h_t fabric_device_rsp [NUM_FABRIC_DEVICES];
+    logic [31:0] fabric_device_base [NUM_FABRIC_DEVICES];
+    logic [31:0] fabric_device_mask [NUM_FABRIC_DEVICES];
+    tlul_pkg::tl_h2d_t cru_host;
+    tlul_pkg::tl_d2h_t cru_rsp;
     logic cache_ready;
     logic cache_error;
     logic [31:0] cache_rdata;
@@ -61,7 +73,7 @@ module auriga_tlul_soc #(
 
     core u_core (
         .clk_i(clk_i),
-        .arst_ni(arst_ni),
+        .arst_ni(core_reset_ni_o),
         .inst_req_o(inst_req),
         .inst_grnt_i(inst_grant),
         .inst_addr_o(inst_addr),
@@ -81,7 +93,7 @@ module auriga_tlul_soc #(
     tlul_core_bridge u_core_bridge (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .inst_req_i(inst_req),
+        .inst_req_i(core_reset_ni_o && inst_req),
         .inst_addr_i(inst_addr),
         .inst_grant_o(inst_grant),
         .inst_data_o(inst_data),
@@ -89,7 +101,7 @@ module auriga_tlul_soc #(
         .inst_error_o(inst_error),
         .inst_tl_o(inst_tl),
         .inst_tl_i(inst_tl_rsp),
-        .data_req_i(bridge_data_req),
+        .data_req_i(core_reset_ni_o && bridge_data_req),
         .data_addr_i(data_addr),
         .data_wdata_i(data_wdata),
         .data_wstrb_i(data_wstrb),
@@ -109,8 +121,8 @@ module auriga_tlul_soc #(
                 .LINE_WORDS(DCACHE_LINE_WORDS)
             ) u_dcache (
                 .clk_i(clk_i),
-                .arst_ni(arst_ni),
-                .core_req_i(data_req),
+                .arst_ni(core_reset_ni_o),
+                .core_req_i(core_reset_ni_o && data_req),
                 .core_we_i(data_write),
                 .core_addr_i(data_addr),
                 .core_wdata_i(data_wdata),
@@ -159,27 +171,48 @@ module auriga_tlul_soc #(
             host_i[1] = cache_tl;
         else
             host_i[1] = direct_data_tl;
-        for (int dma = 0; dma < NUM_DMA_MASTERS; dma++)
+        for (int dma = 0; dma < int'(NUM_DMA_MASTERS); dma++)
             host_i[dma + 2] = dma_host_i[dma];
 
         inst_tl_rsp = host_o[0];
         instruction_access_error_o = inst_error;
         data_access_error_o = data_error;
-        for (int dma = 0; dma < NUM_DMA_MASTERS; dma++)
+        for (int dma = 0; dma < int'(NUM_DMA_MASTERS); dma++)
             dma_host_o[dma] = host_o[dma + 2];
+
+        fabric_device_base[0] = CRU_BASE_ADDR;
+        fabric_device_mask[0] = CRU_ADDR_MASK;
+        cru_host = fabric_device_host[0];
+        fabric_device_rsp[0] = cru_rsp;
+        for (int device = 0; device < NUM_DEVICES; device++) begin
+            fabric_device_base[device + 1] = device_base_i[device];
+            fabric_device_mask[device + 1] = device_mask_i[device];
+            device_host_o[device] = fabric_device_host[device + 1];
+            fabric_device_rsp[device + 1] = device_host_i[device];
+        end
     end
+
+    auriga_cru u_cru (
+        .clk_i(clk_i),
+        .arst_ni(arst_ni),
+        .host_i(cru_host),
+        .device_o(cru_rsp),
+        .core_reset_ni_o(core_reset_ni_o),
+        .peripheral_reset_ni_o(peripheral_reset_ni_o),
+        .peripheral_clock_enable_o(peripheral_clock_enable_o)
+    );
 
     tlul_interconnect #(
         .NUM_MASTERS(NUM_HOSTS),
-        .NUM_SLAVES(NUM_DEVICES)
+        .NUM_SLAVES(NUM_FABRIC_DEVICES)
     ) u_tlul_interconnect (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .slave_base_i(device_base_i),
-        .slave_mask_i(device_mask_i),
+        .slave_base_i(fabric_device_base),
+        .slave_mask_i(fabric_device_mask),
         .host_i(host_i),
         .host_o(host_o),
-        .device_o(device_host_o),
-        .device_i(device_host_i)
+        .device_o(fabric_device_host),
+        .device_i(fabric_device_rsp)
     );
 endmodule

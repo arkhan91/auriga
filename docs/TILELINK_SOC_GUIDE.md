@@ -11,8 +11,9 @@ bridges. Devices are selected by configurable base/mask address windows.
 | --- | --- | --- |
 | TileLink-UL types | `hw/interconnects/tilelink/rtl/tlul_pkg.sv` | 32-bit A and D channels, 4-bit source, byte mask, denied response |
 | Address-routing fabric | `hw/interconnects/tilelink/rtl/tlul_interconnect.sv` | Round-robin host selection, one global outstanding request, address decode |
+| Clock/reset controller | `hw/system/rtl/auriga_cru.sv` | TileLink-programmable core reset pulse, peripheral reset, and peripheral clock-enable request |
 | Core bridge | `hw/interconnects/tilelink/rtl/tlul_core_bridge.sv` | Adapts the core's instruction/data request interfaces to two TileLink hosts |
-| SoC top | `hw/system/rtl/auriga_tlul_soc.sv` | Core, optional data cache, configurable DMA host slots and device ports |
+| SoC top | `hw/system/rtl/auriga_tlul_soc.sv` | Core, CRU, optional data cache, configurable DMA host slots and device ports |
 | RAM | `hw/memory/ram/rtl/tlul_ram.sv` | Byte-writeable RAM; optional hex initialization |
 | ROM | `hw/memory/ram/rtl/tlul_rom.sv` | Read-only memory; writes return `denied` |
 | TCM | `hw/memory/tcm/rtl/tlul_tcm.sv` | Low-latency, byte-writeable tightly-coupled RAM |
@@ -58,6 +59,7 @@ Example 4 KiB windows:
 | Main RAM | `32'h1000_0000` | `32'hFFFF_F000` |
 | TCM | `32'h2000_0000` | `32'hFFFF_F000` |
 | Peripheral register block | `32'h4000_0000` | `32'hFFFF_F000` |
+| Clock/reset controller | `CRU_BASE_ADDR` (default `32'hF000_0000`) | `CRU_ADDR_MASK` (default `32'hFFFF_F000`) |
 
 For a smaller physical memory, the fabric window can still be larger than
 the implemented array; out-of-range requests are explicitly denied by the
@@ -71,9 +73,39 @@ access. `ENABLE_DCACHE` optionally places the TileLink-backed write-through
 cache on the data port. Remaining host slots are external masters, such as
 DMA engines. Set `NUM_DMA_MASTERS` to zero when none are present; the top
 retains a one-entry, unused dummy port for legal SystemVerilog array sizing.
-The fabric supports 1-16 actual masters and 1-16 devices. Each device port can
-be connected to a RAM, ROM, TCM, or register-mapped peripheral. The device
-array order must match the base/mask array order.
+The fabric supports 1-16 actual masters and 1-16 devices, including the
+internally connected CRU. Each external device port can be connected to a RAM,
+ROM, TCM, or register-mapped peripheral. The device array order must match the
+base/mask array order. One fabric device slot is reserved internally for the
+CRU, so use at most 15 external device ports.
+
+### Clock and reset control
+
+`auriga_tlul_soc` synchronizes reset release in the CRU and drives the core
+from `core_reset_ni_o`. The CRU reset synchronizer asserts asynchronously and
+releases synchronously after two input-clock edges. Its internal registers and
+the TileLink fabric use the external asynchronous reset directly so the CRU
+remains accessible independently of a core software reset.
+
+The CRU is always mapped at `CRU_BASE_ADDR`/`CRU_ADDR_MASK`; reserve that
+address window and do not overlap it with an external device. Its 32-bit
+registers are:
+
+| Offset | Name | Access and fields |
+| --- | --- | --- |
+| `0x00` | STATUS | Read-only: bit 0 reset released, bit 1 core reset pending/active, bit 2 peripheral reset asserted, bit 3 peripheral clock enable |
+| `0x04` | RESET_CTRL | Read/write: writing bit 0 as 1 requests a one-input-clock core reset pulse after the command response is accepted; bit 1 holds peripheral reset asserted until cleared |
+| `0x08` | CLOCK_CTRL | Read/write: bit 0 enables peripheral clock operation; defaults enabled |
+
+Unsupported offsets, partial writes, unaligned accesses, and unsupported
+opcodes return a denied response. Peripheral reset and clock-enable requests
+are available as `peripheral_reset_ni_o` and
+`peripheral_clock_enable_o` top-level outputs for external IP. The enable is a
+control request, not a generated or gated clock. The design passes the input
+clock through to the core and fabric; integrate a technology-specific safe
+clock-gating/PLL primitive around peripheral clocks if actual clock switching
+or frequency scaling is required. Never gate a clock with ordinary
+combinational RTL.
 
 The interface is intentionally modular: a SoC configuration can omit unused
 devices, add additional device implementations, or connect additional DMA
@@ -126,18 +158,23 @@ Run the self-checking Verilator suites from the repository root:
 ```sh
 make -C hw/memory/verilator_tb test
 make -C hw/peripherals/verilator_tb test
+make -C hw/system/verilator_tb test
 ```
 
 The memory/fabric tests cover RAM read/write and byte masks, ROM write denial,
 TCM readback, cache fill/hit/write-through, address routing, source
 preservation, unmapped-address denial, and core instruction/data bridge
-transactions. Peripheral tests exercise register read/write paths and timer,
-UART, and SPI behavior. Waveforms are generated in the corresponding `build/`
+transactions. The system suite also boots the RISC-V smoke firmware through
+the complete `auriga_tlul_soc` core, CRU, fabric, and RAM path, and verifies
+the software result in RAM. Peripheral tests exercise register read/write
+paths and timer, UART, and SPI behavior. The CRU test checks reset sequencing,
+register access, software core reset, peripheral reset and clock enable, and
+denied accesses. Waveforms are generated in the corresponding `build/`
 folders.
 
 ## RTL source order
 
 Compile `tlul_pkg.sv` before the modules that use `tlul_pkg` types. Compile
-`tlul_interconnect.sv` and all selected device RTL, followed by
-`tlul_core_bridge.sv` and `auriga_tlul_soc.sv`. The core package and its
+`tlul_interconnect.sv`, `auriga_cru.sv`, and all selected device RTL, followed
+by `tlul_core_bridge.sv` and `auriga_tlul_soc.sv`. The core package and its
 dependencies must precede the SoC top.

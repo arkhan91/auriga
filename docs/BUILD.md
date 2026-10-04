@@ -199,12 +199,13 @@ make mem_ld           # Runs: python3 hex_to_mem.py ...
 
 ### TileLink-UL SoC and peripheral tests
 
-Run the self-checking TileLink memory, cache, fabric, and peripheral
+Run the self-checking TileLink memory, cache, fabric, CRU, and peripheral
 regressions with:
 
 ```bash
 make -C hw/memory/verilator_tb test
 make -C hw/peripherals/verilator_tb test
+make -C hw/system/verilator_tb test
 ```
 
 See [TILELINK_SOC_GUIDE.md](TILELINK_SOC_GUIDE.md) for the supported protocol

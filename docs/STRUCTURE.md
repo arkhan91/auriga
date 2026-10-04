@@ -107,7 +107,7 @@ auriga/
 │   ├── interconnects/tilelink/    # TileLink-UL package, fabric, and core bridge
 │   ├── memory/                    # TileLink RAM, ROM, TCM, cache, and tests
 │   ├── peripherals/               # TileLink GPIO, timer, UART, and SPI
-│   └── system/rtl/                # Configurable auriga_tlul_soc top
+│   └── system/                    # SoC top, TileLink CRU, and system tests
 │
 ├── test/                          # High-level tests
 │   ├── functional/                # Functional tests

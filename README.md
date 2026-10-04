@@ -19,7 +19,7 @@ establish complete ISA compliance.
 - ✅ **Branch Handling** - Taken branches redirect fetch and flush younger pipeline work (static not-taken policy)
 - ✅ **Advanced Forwarding** - 3-level data forwarding (EX→EX, MEM→EX, WB→EX)
 - ✅ **Hazard Detection** - RAW dependencies, load-use detection
-- **Configurable SoC fabric** - TileLink-UL with RAM, ROM, TCM, optional cache, DMA host slots, and TileLink peripherals
+- **Configurable SoC fabric** - TileLink-UL with RAM, ROM, TCM, optional cache, DMA host slots, TileLink peripherals, and a programmable clock/reset controller
 
 ### Performance
 - **CPI/IPC:** Reported by the core performance testbench for its specific simulated workload; not a silicon performance guarantee

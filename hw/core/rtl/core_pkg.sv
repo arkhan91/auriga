@@ -263,7 +263,8 @@ package core_pkg;
     typedef enum logic [1:0] {
         IMEDATE,              // Immediate value
         REG_OPERAND,          // Register operand
-        BYPASS                // Bypassed operand
+        BYPASS,               // Zero-valued operand
+        PC_OPERAND            // Current instruction address
     } operand_sel_t;
 
     // ---------------------------------

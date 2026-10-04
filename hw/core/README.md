@@ -122,7 +122,7 @@ tb/
 
 ### Testbench Features
 
-- **Functional verification**: Arithmetic, word/byte memory transfers, and branch flushing
+- **Functional verification**: Arithmetic, word/byte memory transfers, LUI/AUIPC address generation, and branch flushing
 - **Performance analysis**: Workload-specific cycle, IPC, and CPI reporting
 - **Waveform trace**: `core_tb.sv` writes `wave.vcd`
 
@@ -147,7 +147,8 @@ verilator --binary --timing -Wno-fatal --top-module core_perf_tb \
 ```
 
 Run the commands from the repository root. The functional test checks
-arithmetic, word/byte memory accesses, and taken-branch flushing. The
+arithmetic, word/byte memory accesses, LUI/AUIPC address generation, and
+taken-branch flushing. The
 performance test checks its bounded arithmetic/memory workload and reports
 workload-specific IPC/CPI.
 
