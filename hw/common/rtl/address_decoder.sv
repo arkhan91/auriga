@@ -84,10 +84,10 @@ module address_decoder #(
     // Slave 3: Config    @ 0x0003_0000 - 0x0003_FFFF (64 KB)
     
     localparam logic [ADDR_WIDTH-1:0] BASE_ADDR [NUM_SLAVES-1:0] = '{
-        32'h0000_0000,  // Slave 0
-        32'h0001_0000,  // Slave 1
+        32'h0003_0000,  // Slave 3
         32'h0002_0000,  // Slave 2
-        32'h0003_0000   // Slave 3
+        32'h0001_0000,  // Slave 1
+        32'h0000_0000   // Slave 0
     };
     
     localparam logic [ADDR_WIDTH-1:0] ADDR_MASK [NUM_SLAVES-1:0] = '{

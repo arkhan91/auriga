@@ -11,6 +11,11 @@
 `timescale 1ns/1ps
 
 module tb_memory_modules;
+
+    initial begin
+        $dumpfile("wave.vcd");
+        $dumpvars(0, tb_memory_modules);
+    end
     
     logic clk, arst_n;
     int pass_count = 0, fail_count = 0;

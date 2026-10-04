@@ -82,9 +82,9 @@ module priority_arbiter #(
                 arbiter_grant = '0;
                 grant_valid_o = 1'b0;
                 
-                // High-to-low priority scan
-                for (int i = NUM_PORTS-1; i >= 0; i--) begin
-                    if (req_i[i]) begin
+                // Port 0 has highest priority.
+                for (int i = 0; i < NUM_PORTS; i++) begin
+                    if (req_i[i] && !grant_valid_o) begin
                         arbiter_grant[i] = 1'b1;
                         grant_valid_o = 1'b1;
                     end

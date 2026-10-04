@@ -51,8 +51,10 @@ module cdc_pulse_sync #(
     
     localparam int unsigned SYNC_STAGES = (SYNC_LEVELS > 0) ? SYNC_LEVELS : 1;
 
+    typedef logic [$clog2(SYNC_STAGES+1):0] pulse_count_t;
     logic pulse_level_q;
-    logic [$clog2(SYNC_STAGES+1):0] pulse_hold_count_q;
+    pulse_count_t pulse_hold_count_q;
+    localparam pulse_count_t SYNC_STAGES_VALUE = pulse_count_t'(SYNC_STAGES);
     
     always_ff @(posedge src_clk_i or negedge src_arst_ni) begin
         if (!src_arst_ni) begin
@@ -60,7 +62,7 @@ module cdc_pulse_sync #(
             pulse_hold_count_q <= '0;
         end else if (pulse_i) begin
             pulse_level_q <= 1'b1;
-            pulse_hold_count_q <= SYNC_STAGES;
+            pulse_hold_count_q <= SYNC_STAGES_VALUE;
         end else if (pulse_level_q) begin
             if (pulse_hold_count_q == 0) begin
                 pulse_level_q <= 1'b0;

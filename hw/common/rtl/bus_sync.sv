@@ -51,59 +51,61 @@ module bus_sync #(
     output logic                pulse_o         // Read domain pulse signal
 );
 
-    // Internal signals
-    logic wpulse_comp_q, rpulse_comp_q;
-    logic feedback_q, falling_edge, rising_edge, compare;
-    logic [WIDTH-1:0] rstream_q, wstream_q;
-    // Edge detection in the read clock domain
-    edge_detector #(
-        .LEVELS(LEVELS)
-    ) u_edge_detector (
-        .clk_i(rclk_i),
-        .arst_ni(rarst_ni),
-        .data_i(wpulse_comp_q),
-        .data_o(rpulse_comp_q),
-        .falling_edge_o(falling_edge),
-        .rising_edge_o(rising_edge)
-    );
+    logic request_toggle_q;
+    logic request_sync;
+    logic request_seen_q;
+    logic acknowledge_toggle_q;
+    logic acknowledge_sync;
+    logic [WIDTH-1:0] write_data_q;
+    logic [WIDTH-1:0] read_data_q;
+    logic pulse_q;
 
-    // Synchronize the feedback signal to the write clock domain
     sync_ff #(
         .LEVELS(LEVELS)
-    ) u_feedback_sync (
-        .clk_i(wclk_i),
-        .arst_ni(warst_ni),
-        .stream_i(rpulse_comp_q),
-        .stream_o(feedback_q)
+    ) u_request_sync (
+        .clk_i(rclk_i),
+        .arst_ni(rarst_ni),
+        .stream_i(request_toggle_q),
+        .stream_o(request_sync)
     );
 
-    // Compare write pulse completion with synchronized feedback
-    assign compare = (feedback_q == wpulse_comp_q);
+    sync_ff #(
+        .LEVELS(LEVELS)
+    ) u_acknowledge_sync (
+        .clk_i(wclk_i),
+        .arst_ni(warst_ni),
+        .stream_i(acknowledge_toggle_q),
+        .stream_o(acknowledge_sync)
+    );
 
-
-    // Write domain logic
     always_ff @(posedge wclk_i or negedge warst_ni) begin
         if (!warst_ni) begin
-            rstream_q <= '0;
-            wpulse_comp_q <= '0;
-        end else if (!compare) begin
-            rstream_q <= stream_i;      // Latch the write domain data
-            wpulse_comp_q <= wpulse_i; // Update the write pulse completion
+            request_toggle_q <= 1'b0;
+            write_data_q <= '0;
+        end else if (wpulse_i && wack_o) begin
+            write_data_q <= stream_i;
+            request_toggle_q <= ~request_toggle_q;
         end
     end
 
-    // Read domain logic
     always_ff @(posedge rclk_i or negedge rarst_ni) begin
         if (!rarst_ni) begin
-            wstream_q <= '0;
-        end else if (rising_edge) begin
-            wstream_q <= rstream_q; // Update read domain data on rising edge
+            request_seen_q <= 1'b0;
+            acknowledge_toggle_q <= 1'b0;
+            read_data_q <= '0;
+            pulse_q <= 1'b0;
+        end else begin
+            pulse_q <= request_sync != request_seen_q;
+            if (request_sync != request_seen_q) begin
+                read_data_q <= write_data_q;
+                request_seen_q <= request_sync;
+                acknowledge_toggle_q <= request_sync;
+            end
         end
     end
 
-    // Outputs
-    assign wack_o   = compare;       // Write acknowledgment
-    assign stream_o = wstream_q;     // Synchronized data output
-    assign pulse_o  = rising_edge;   // Synchronized pulse output
+    assign wack_o = acknowledge_sync == request_toggle_q;
+    assign stream_o = read_data_q;
+    assign pulse_o = pulse_q;
 
 endmodule

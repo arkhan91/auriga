@@ -36,15 +36,21 @@ edge_detector  #(
 );
 
 always_comb begin
-    sync_data_d = {sync_data_q[LEVELS-2:1], stream_i};
-    sync_en_d   = {sync_en_q[LEVELS-2:1], en_i};
+    sync_data_d[0] = stream_i;
+    sync_en_d[0] = en_i;
+    for (int stage = 1; stage < LEVELS; stage++) begin
+        sync_data_d[stage] = sync_data_q[stage-1];
+        sync_en_d[stage] = sync_en_q[stage-1];
+    end
 end
 
 always_ff @(posedge wclk_i or negedge warst_ni) begin
     if (!warst_ni) begin
         sync_data_q[0] <= '0;
+        sync_en_q[0] <= '0;
     end else begin
         sync_data_q[0] <= sync_data_d[0];
+        sync_en_q[0] <= sync_en_d[0];
     end     
 end
 
@@ -63,5 +69,4 @@ end
 assign stream_o = sync_data_q[LEVELS-1];
 assign en_o     = sync_en_q[LEVELS-1];
 endmodule : async_ff_en
-
 

@@ -24,6 +24,11 @@
 
 module tb_address_decoder;
 
+    initial begin
+        $dumpfile("wave.vcd");
+        $dumpvars(0, tb_address_decoder);
+    end
+
     // =====================================================================
     // Test Configuration
     // =====================================================================

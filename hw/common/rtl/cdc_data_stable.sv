@@ -87,14 +87,16 @@ module cdc_data_stable #(
     // =====================================================================
     // Count consecutive cycles with valid_sync asserted, output when stable
     
+    typedef logic [$clog2(STABLE_CYCS)+1:0] stable_count_t;
     logic [DATA_WIDTH-1:0] data_stable_q;
-    logic [$clog2(STABLE_CYCS)+1:0] stab_count_q;
+    stable_count_t stab_count_q;
+    localparam stable_count_t STABLE_CYCS_VALUE = stable_count_t'(STABLE_CYCS);
     
     always_ff @(posedge dst_clk_i or negedge dst_arst_ni) begin
         if (!dst_arst_ni) begin
             stab_count_q <= '0;
             data_stable_q <= '0;
-        end else if (valid_sync_q[SYNC_LEVELS-1] && (stab_count_q < STABLE_CYCS)) begin
+        end else if (valid_sync_q[SYNC_LEVELS-1] && (stab_count_q < STABLE_CYCS_VALUE)) begin
             stab_count_q <= stab_count_q + 1'b1;
             data_stable_q <= data_captured_q;
         end else begin
@@ -103,7 +105,7 @@ module cdc_data_stable #(
     end
     
     // Pulse output when stabilization counter reaches target
-    assign data_valid_o = (stab_count_q == STABLE_CYCS);
+    assign data_valid_o = (stab_count_q == STABLE_CYCS_VALUE);
     assign data_o = data_stable_q;
 
 endmodule : cdc_data_stable

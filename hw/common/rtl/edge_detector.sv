@@ -20,7 +20,7 @@
 //
 // Functionality:
 //     - Synchronizes `data_i` to `clk_i` using the `sync_ff` module.
-//     - Detects edges (rising and falling) and pulses in the synchronized signal.
+//     - Detects one-cycle edges and pulses in the synchronized signal.
 //     - Outputs synchronized data (`data_o`), a pulse signal (`pulse_o`), and individual 
 //       edge signals (`rising_edge_o`, `falling_edge_o`).
 //
@@ -45,7 +45,6 @@ module edge_detector #(
     // Internal signals
     logic data_stream_d;              // Synchronized data signal
     logic data_stream_q;              // Delayed version of synchronized signal
-    logic pulse;                      // Pulse signal for XOR operation
 
     // Synchronize the input signal using a multi-stage flip-flop chain
     sync_ff #(
@@ -57,26 +56,23 @@ module edge_detector #(
         .stream_o(data_stream_d)
     );
 
-    // Generate a pulse when there is a transition
-    assign pulse = data_i ^ data_stream_q;
-
-    // Register synchronized data and capture transitions
+    // Delay the synchronized sample by one cycle for edge comparison.
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni) begin
-            data_stream_q <= '0; // Reset the delayed signal
-        end else if (pulse == 1'b1) begin
-            data_stream_q <= data_stream_d; // Update on signal transition
+            data_stream_q <= '0;
+        end else begin
+            data_stream_q <= data_stream_d;
         end
     end
 
     // Assign synchronized data output
-    assign data_o = data_stream_q;
+    assign data_o = data_stream_d;
 
     // Detect falling and rising edges
-    assign falling_edge_o = (~data_i) & data_stream_q; // Falling edge condition
-    assign rising_edge_o  = data_i & ~data_stream_q;   // Rising edge condition
+    assign falling_edge_o = (~data_stream_d) & data_stream_q;
+    assign rising_edge_o  = data_stream_d & ~data_stream_q;
 
     // Assign the pulse output
-    assign pulse_o = pulse;
+    assign pulse_o = data_stream_d ^ data_stream_q;
 
 endmodule

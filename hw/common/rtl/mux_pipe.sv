@@ -73,7 +73,7 @@ module mux_pipe #(
             );
         end else begin : gen_pipe
             logic [DATA_WIDTH-1:0] mux_out;
-            logic [DATA_WIDTH-1:0] pipe_q [$clog2(LATENCY):0];
+            logic [DATA_WIDTH-1:0] pipe_q [LATENCY:0];
             
             // Combinatorial mux
             mux #(
@@ -179,8 +179,8 @@ module demux_pipe #(
             );
             
             // Pipeline registers
-            logic [NUM_PORTS-1:0] [DATA_WIDTH-1:0] pipe_data_q [$clog2(LATENCY):0];
-            logic [NUM_PORTS-1:0] pipe_valid_q [$clog2(LATENCY):0];
+            logic [NUM_PORTS-1:0] [DATA_WIDTH-1:0] pipe_data_q [LATENCY:0];
+            logic [NUM_PORTS-1:0] pipe_valid_q [LATENCY:0];
             
             always_ff @(posedge clk_i or negedge arst_ni) begin
                 if (!arst_ni) begin
