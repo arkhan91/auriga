@@ -447,7 +447,7 @@ output logic         data_mem_wen_o       // Write enable
 
 ### 10.1 Code Organization
 ```
-src/core/
+hw/core/
 ├── rtl/                    # Register-transfer level
 │   ├── core.sv            # Top-level module
 │   ├── core_fetch_rvc.sv   # FETCH stage

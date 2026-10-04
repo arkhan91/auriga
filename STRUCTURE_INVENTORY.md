@@ -17,7 +17,7 @@ auriga/
 ├── doc/                   # Documentation (comprehensive) ✓
 ├── emulator/              # Verilator simulator + harness ✓
 ├── obj_dir/               # Verilator-generated C++ output
-├── src/                   # HDL source organized by subsystem ✓
+├── hw/                    # HDL source organized by subsystem ✓
 ├── sw/                    # Software & benchmarks ✓
 ├── syn/                   # Synthesis files
 └── test/                  # [EMPTY] Should contain tests
@@ -69,9 +69,9 @@ doc/
 
 ### SRC/ - HDL Source (ORGANIZED BY SUBSYSTEM) ✅ GOOD STRUCTURE
 
-#### **src/core/** - RISC-V Processor Core (Primary Focus)
+#### **hw/core/** - RISC-V Processor Core (Primary Focus)
 ```
-src/core/
+hw/core/
 ├── rtl/                    [20 RTL modules]
 │   ├── ALU & Arithmetic
 │   │   ├── alu_pkg.sv
@@ -113,33 +113,33 @@ src/core/
     └── [Documentation snippets]
 ```
 
-#### **src/common/** - [MOSTLY EMPTY]
+#### **hw/common/** - [MOSTLY EMPTY]
 ```
-src/common/
+hw/common/
 └── src/                    # Placeholder subdirectory
 ```
 **Status**: ⚠️ Stub - intended for shared utilities but not used
 
-#### **src/interconnects/** - Bus Protocols
+#### **hw/interconnects/** - Bus Protocols
 ```
-src/interconnects/
+hw/interconnects/
 ├── ahb/                    # AHB protocol stub
 └── apb/                    # APB protocol stub
 ```
 **Status**: ⚠️ Structure exists but no RTL files
 
-#### **src/memory/** - Memory Subsystem
+#### **hw/memory/** - Memory Subsystem
 ```
-src/memory/
+hw/memory/
 ├── ram/                    # RAM module
 ├── rom/                    # ROM module
 └── tcm/                    # Tightly Coupled Memory
 ```
 **Status**: ⚠️ Directories exist but no RTL
 
-#### **src/peripherals/** - I/O Peripherals
+#### **hw/peripherals/** - I/O Peripherals
 ```
-src/peripherals/
+hw/peripherals/
 ├── JTAG/
 ├── gpio/
 │   ├── doc/
@@ -162,30 +162,30 @@ src/peripherals/
 ```
 **Status**: ⚠️ Mixed - Some have `doc/`, `rtl/`, `tb/` directories but most are empty
 
-#### **src/system/** - System Level
+#### **hw/system/** - System Level
 ```
-src/system/
+hw/system/
 ├── boot/                   # [EMPTY]
 ├── irq_controller/         # [EMPTY]
 └── rtc/                    # [EMPTY]
 ```
 **Status**: ⚠️ All empty placeholders
 
-#### **src/controller/** - Bus Controller
+#### **hw/controller/** - Bus Controller
 ```
-src/controller/
+hw/controller/
 └── [EMPTY]
 ```
 
-#### **src/dma/** - DMA Controller
+#### **hw/dma/** - DMA Controller
 ```
-src/dma/
+hw/dma/
 └── [EMPTY]
 ```
 
-#### **src/auriga/** - Top Level
+#### **hw/auriga/** - Top Level
 ```
-src/auriga/
+hw/auriga/
 └── auriga.sv               # Top-level system interconnect
 ```
 
@@ -289,7 +289,7 @@ syn/
 debugger/                   # [EMPTY] - Future debug infrastructure
 test/                       # [EMPTY] - Should contain testbenches
 ```
-**Status**: ⚠️ Both placeholders; testbenches in `src/core/tb/` instead
+**Status**: ⚠️ Both placeholders; testbenches in `hw/core/tb/` instead
 
 ---
 
@@ -488,7 +488,7 @@ sw/simple/
    - Document synthesis workflow
 
 7. **Consolidate Testbench Location** (OPTIONAL)
-   - Consider moving `src/core/tb/` → `test/` for consistency
+   - Consider moving `hw/core/tb/` → `test/` for consistency
    - Or update `test/` to be a symlink
 
 ### Priority 3: MEDIUM TERM (Polish)
@@ -545,7 +545,7 @@ auriga/
 │   ├── include/
 │   └── src/
 │
-├── src/
+├── hw/
 │   ├── auriga/
 │   │   └── auriga.sv
 │   │
@@ -645,7 +645,7 @@ auriga/
 │   └── elab_map.gen
 │
 ├── debugger/  [EMPTY - placeholder]
-├── test/      [EMPTY - testbenches in src/core/tb/ instead]
+├── test/      [EMPTY - testbenches in hw/core/tb/ instead]
 ├── obj_dir/   [Verilator output]
 └── [other generated files]
 ```

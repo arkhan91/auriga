@@ -11,7 +11,7 @@ VLIB = vlib
 VMAP = vmap
 
 # Simulation flags
-VLOG_FLAGS = -sv +incdir+$(SRC_DIR)
+VLOG_FLAGS = -sv +incdir+$(RTL_DIR)
 VSIM_FLAGS = -c -quiet
 VSIM_GUI_FLAGS = -quiet
 VSIM_RUN = run -all; quit -f
@@ -21,14 +21,14 @@ TOP_MODULES = tb_sync_modules tb_memory_modules tb_control_modules tb_soc_module
 GUI_TOP ?= tb_soc_modules
 
 # Directories
-SRC_DIR = ../src
+RTL_DIR = ../rtl
 TB_DIR = .
 BUILD_DIR = ./modelsim_build
 LOG_DIR = ./logs
 WORK_DIR = $(BUILD_DIR)/work
 
 # Absolute paths for file references
-ABS_SRC_DIR = $(shell cd ../src && pwd)
+ABS_RTL_DIR = $(shell cd ../rtl && pwd)
 ABS_TB_DIR = $(shell pwd)
 ABS_BUILD_DIR = $(shell pwd)/modelsim_build
 ABS_LOG_DIR = $(shell pwd)/logs
@@ -58,37 +58,37 @@ init_build:
 # Compile RTL source files
 # ============================================================================
 compile_src: init_build
-	@echo "[COMPILE] Compiling source modules from $(ABS_SRC_DIR)..."
+	@echo "[COMPILE] Compiling source modules from $(ABS_RTL_DIR)..."
 	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work \
-		$(ABS_SRC_DIR)/address_decoder.sv \
-		$(ABS_SRC_DIR)/multi_address_decoder.sv \
-		$(ABS_SRC_DIR)/apb_interconnect_lite.sv \
-		$(ABS_SRC_DIR)/async_ff.sv \
-		$(ABS_SRC_DIR)/bin_to_gray.sv \
-		$(ABS_SRC_DIR)/bus_interconnect.sv \
-		$(ABS_SRC_DIR)/bus_sync.sv \
-		$(ABS_SRC_DIR)/cdc_gray_ptr.sv \
-		$(ABS_SRC_DIR)/cdc_pulse_sync.sv \
-		$(ABS_SRC_DIR)/cdc_handshake.sv \
-		$(ABS_SRC_DIR)/cdc_data_stable.sv \
-		$(ABS_SRC_DIR)/clk_mux.sv \
-		$(ABS_SRC_DIR)/clk_switch.sv \
-		$(ABS_SRC_DIR)/counter.sv \
-		$(ABS_SRC_DIR)/dp_memory.sv \
-		$(ABS_SRC_DIR)/edge_detector.sv \
-		$(ABS_SRC_DIR)/fifo_async.sv \
-		$(ABS_SRC_DIR)/fifo_scd.sv \
-		$(ABS_SRC_DIR)/gray_to_bin.sv \
-		$(ABS_SRC_DIR)/instruction_buffer.sv \
-		$(ABS_SRC_DIR)/mux.sv \
-		$(ABS_SRC_DIR)/demux.sv \
-		$(ABS_SRC_DIR)/mux_controller.sv \
-		$(ABS_SRC_DIR)/lfsr.sv \
-		$(ABS_SRC_DIR)/priority_arbiter.sv \
-		$(ABS_SRC_DIR)/pulse_sync.sv \
-		$(ABS_SRC_DIR)/reset_sync.sv \
-		$(ABS_SRC_DIR)/sram.sv \
-		$(ABS_SRC_DIR)/sync_ff.sv
+		$(ABS_RTL_DIR)/address_decoder.sv \
+		$(ABS_RTL_DIR)/multi_address_decoder.sv \
+		$(ABS_RTL_DIR)/apb_interconnect_lite.sv \
+		$(ABS_RTL_DIR)/async_ff.sv \
+		$(ABS_RTL_DIR)/bin_to_gray.sv \
+		$(ABS_RTL_DIR)/bus_interconnect.sv \
+		$(ABS_RTL_DIR)/bus_sync.sv \
+		$(ABS_RTL_DIR)/cdc_gray_ptr.sv \
+		$(ABS_RTL_DIR)/cdc_pulse_sync.sv \
+		$(ABS_RTL_DIR)/cdc_handshake.sv \
+		$(ABS_RTL_DIR)/cdc_data_stable.sv \
+		$(ABS_RTL_DIR)/clk_mux.sv \
+		$(ABS_RTL_DIR)/clk_switch.sv \
+		$(ABS_RTL_DIR)/counter.sv \
+		$(ABS_RTL_DIR)/dp_memory.sv \
+		$(ABS_RTL_DIR)/edge_detector.sv \
+		$(ABS_RTL_DIR)/fifo_async.sv \
+		$(ABS_RTL_DIR)/fifo_scd.sv \
+		$(ABS_RTL_DIR)/gray_to_bin.sv \
+		$(ABS_RTL_DIR)/instruction_buffer.sv \
+		$(ABS_RTL_DIR)/mux.sv \
+		$(ABS_RTL_DIR)/demux.sv \
+		$(ABS_RTL_DIR)/mux_controller.sv \
+		$(ABS_RTL_DIR)/lfsr.sv \
+		$(ABS_RTL_DIR)/priority_arbiter.sv \
+		$(ABS_RTL_DIR)/pulse_sync.sv \
+		$(ABS_RTL_DIR)/reset_sync.sv \
+		$(ABS_RTL_DIR)/sram.sv \
+		$(ABS_RTL_DIR)/sync_ff.sv
 	@echo "[COMPILE] Source modules compiled successfully"
 	@echo ""
 

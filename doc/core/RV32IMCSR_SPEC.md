@@ -37,7 +37,7 @@ Decoder sets `core_ctrl_t.illegal_inst` for unsupported opcodes. Core raises `EX
 `core_execution` handles `ECALL`, `EBREAK`, `MRET`, `SRET` and sets `exception_o`, `exc_cause_o`, `mret_o`, `sret_o`.
 
 ## Performance benchmarks
-- Provided in `src/core/tb/core_perf_tb.sv`.
+- Provided in `hw/core/tb/core_perf_tb.sv`.
 - DRystone workload in `sw/simple/drystone.c` as an RTL-level benchmark target.
 - Track `cycle_count`, `instruction_count`, calculate IPC/CPI.
 
@@ -57,4 +57,3 @@ Decoder sets `core_ctrl_t.illegal_inst` for unsupported opcodes. Core raises `EX
 ## Cleanup policy
 - Legacy decoder archive: `core_decoder_legacy.sv` (removed from default compile path)
 - Only one active decoder is referenced by core (`core_decoder_rv32m.sv`).
-

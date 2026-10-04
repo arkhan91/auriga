@@ -221,7 +221,7 @@ All files are located in:
 
 ### RTL Implementation
 ```
-src/core/rtl/
+hw/core/rtl/
 ├── rvc_decoder.sv              (NEW - 650 lines)
 ├── core_fetch_rvc.sv           (NEW - 300 lines)
 ├── mul_div_unit.sv             (NEW - 150 lines)
@@ -233,7 +233,7 @@ src/core/rtl/
 
 ### Testing
 ```
-src/core/tb/
+hw/core/tb/
 └── rv32imc_tb.sv               (NEW - 500 lines)
 ```
 
@@ -313,7 +313,7 @@ Improvement over baseline: +22% throughput
 ## How to Use
 
 ### 1. Copy Files
-Copy all RTL files from `src/core/rtl/` to your design directory
+Copy all RTL files from `hw/core/rtl/` to your design directory
 
 ### 2. Update Core Instantiation
 ```sv
@@ -329,7 +329,7 @@ mul_div_unit u_mul_div (...);    // NEW
 
 ### 3. Run Tests
 ```bash
-iverilog src/core/rtl/*.sv src/core/tb/rv32imc_tb.sv
+iverilog hw/core/rtl/*.sv hw/core/tb/rv32imc_tb.sv
 vvp a.out
 # Expected: All tests pass ✓
 ```

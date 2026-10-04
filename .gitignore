@@ -16,8 +16,8 @@ emulator/build/
 sim/work/
 sim/**/*.wlf
 sim/**/*.vstf
-src/common/tb/modelsim_build/
-src/common/tb/logs/
+hw/common/tb/modelsim_build/
+hw/common/tb/logs/
 obj_dir/
 *.vcd
 *.shm
@@ -239,4 +239,4 @@ waves/*.fst
 emulator/obj_dir/
 emulator/build/
 obj_dir/
-src/common/tb/modelsim_build/
+hw/common/tb/modelsim_build/

@@ -4,7 +4,7 @@ GTKWAVE = gtkwave
 #VERILATOR_FLAGS := -Wall --cc --exe --build --trace --timing --no-timing
 VERILATOR_ROOT ?= $(shell bash -c 'verilator -V|grep VERILATOR_ROOT | head -1 | sed -e "s/^.*=\s*//"')
 VERILATOR_FLAGS := --cc --exe --no-timing --timing 
-RTLDIR 	= ../src
+RTLDIR = ../hw
 SRCDIR 	= src
 INCDIR 	= include
 

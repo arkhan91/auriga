@@ -315,7 +315,7 @@ bus_interconnect #(.NUM_MASTERS(2), .NUM_SLAVES(4)) u_ic (
 
 ## Integration Steps
 
-1. **Copy new modules** from `hw/common/src/` to your project
+1. **Copy new modules** from `hw/common/rtl/` to your project
 2. **Update Makefiles** to include new `.sv` files
 3. **Review README.md** for design patterns and guidelines
 4. **Instantiate modules** with appropriate parameters

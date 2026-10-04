@@ -325,7 +325,7 @@ To add tests for new modules:
 5. **Register in Makefile**
    ```makefile
    test_new:
-       cd $(BUILD_DIR) && $(SIM_TOOL) -o tb_new tb_new_module.sv -I$(SRC_DIR)
+       cd $(BUILD_DIR) && $(SIM_TOOL) -o tb_new tb_new_module.sv -I$(RTL_DIR)
        cd $(BUILD_DIR) && vvp tb_new
    ```
 

@@ -25,9 +25,9 @@ Guidelines for contributing to the Auriga RISC-V core project.
 
 ### For Hardware (RTL) Changes
 
-1. **Edit RTL files** in `src/core/rtl/`
+1. **Edit RTL files** in `hw/core/rtl/`
    ```bash
-   vim src/core/rtl/core_execution.sv
+   vim hw/core/rtl/core_execution.sv
    ```
 
 2. **Build and verify**
@@ -43,13 +43,13 @@ Guidelines for contributing to the Auriga RISC-V core project.
 
 4. **Run testbenches**
    ```bash
-   cd ../src/core/tb
+   cd ../hw/core/tb
    make core_tb && ./core_tb
    ```
 
 5. **Commit changes**
    ```bash
-   git add src/core/rtl/core_execution.sv
+   git add hw/core/rtl/core_execution.sv
    git commit -m "Add new feature: [description]"
    ```
 
@@ -206,13 +206,13 @@ def hex_to_mem(input_file, output_file):
 make clean && make all && make emulator-run
 
 # Run all testbenches
-cd src/core/tb
+cd hw/core/tb
 for test in *_tb.sv; do
     make -f "$test.mk"
 done
 
 # Check for syntax errors
-verilator --lint-only src/core/rtl/*.sv
+verilator --lint-only hw/core/rtl/*.sv
 ```
 
 ### For Software Changes

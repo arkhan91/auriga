@@ -26,8 +26,8 @@ Instruction Memory (0x0000_0000)
 
 | What | Where | Purpose |
 |------|-------|---------|
-| RTL Code | `src/core/rtl/` | SystemVerilog processors modules |
-| Testbenches | `src/core/tb/` | core_tb.sv (ModelSim), rv32imc_tb.sv (tests) |
+| RTL Code | `hw/core/rtl/` | SystemVerilog processors modules |
+| Testbenches | `hw/core/tb/` | core_tb.sv (ModelSim), rv32imc_tb.sv (tests) |
 | Benchmarks | `sw/simple/` | C programs: core_benchmark.c, drystone_nostd.c, etc. |
 | Verilator Sim | `emulator/` | Primary simulator; Makefile runs compile/build/run |
 | ModelSim Sim | `build/` | Alternative simulator setup |
@@ -195,7 +195,7 @@ gtkwave trace.vcd        # VCD format (if TRACE_TYPE=VCD set)
 1. **Benchmarks**: `sw/simple/*.c` - Your test programs
 2. **Simulation settings**: `emulator/Makefile` - Trace type, cycles, etc.
 3. **Program memory**: `emulator/harness.sv` - Load different .mem files
-4. **RTL (if needed)**: `src/core/rtl/*.sv` - Processor modifications
+4. **RTL (if needed)**: `hw/core/rtl/*.sv` - Processor modifications
 
 ---
 
@@ -203,4 +203,3 @@ gtkwave trace.vcd        # VCD format (if TRACE_TYPE=VCD set)
 **Project Status**: Production-Ready ✅
 **ISA Support**: RV32IMCS Complete ✅
 **Documentation**: Comprehensive (2000+ lines) ✅
-

@@ -78,7 +78,7 @@ auriga/
 │   ├── generate_mem.sh            # Memory file generation
 │   └── README.md
 │
-├── src/                           # Hardware (RTL)
+├── hw/                            # Hardware (RTL)
 │   ├── core/                      # Core CPU (20 modules)
 │   │   ├── rtl/                   # RTL source
 │   │   │   ├── core.sv            # Top-level core
@@ -168,7 +168,7 @@ make                   # ModelSim simulation
 ```
 
 ### For Hardware Development
-Edit files in `src/core/rtl/` and rebuild emulator or simulation.
+Edit files in `hw/core/rtl/` and rebuild emulator or simulation.
 
 ### For Building Full Project
 ```bash
@@ -184,7 +184,7 @@ make clean             # Clean all artifacts
 ### Documentation Files (30+)
 ```
 doc/                   - Main documentation
-src/*/doc/             - Subsystem-specific docs
+hw/*/doc/              - Subsystem-specific docs
 docs/                  - Meta documentation
 *.md files             - Markdown docs throughout
 ```
@@ -200,7 +200,7 @@ scripts/               - Build scripts
 
 ### Source Code
 ```
-src/core/rtl/*.sv      - HDL (SystemVerilog)
+hw/core/rtl/*.sv       - HDL (SystemVerilog)
 sw/*/.*                - C programs
 scripts/*.py           - Python utilities
 scripts/*.sh           - Shell scripts
@@ -243,4 +243,3 @@ sim/work/              - ModelSim work lib
 - doc/QUICKSTART.md - Quick start guide
 - docs/BUILD.md - Detailed build instructions
 - docs/CONTRIBUTING.md - Contribution guidelines
-

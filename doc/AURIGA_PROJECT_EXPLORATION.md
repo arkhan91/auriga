@@ -10,7 +10,7 @@ The Auriga project is a **production-ready 5-stage RISC-V processor** implementi
 
 ```
 hardware/auriga/
-├── src/                           # RTL Hardware Design
+├── hw/                            # RTL Hardware Design
 │   ├── core/
 │   │   ├── rtl/                  # SystemVerilog modules
 │   │   │   ├── core.sv           # Top-level processor
@@ -570,8 +570,8 @@ gtkwave trace.fst   # or trace.vcd
 
 | Directory | Purpose | Files |
 |-----------|---------|-------|
-| `src/core/rtl/` | RISC-V processor design | 12 SystemVerilog modules |
-| `src/core/tb/` | Simulation testbenches | 2 testbench files |
+| `hw/core/rtl/` | RISC-V processor design | 12 SystemVerilog modules |
+| `hw/core/tb/` | Simulation testbenches | 2 testbench files |
 | `sw/simple/` | Software benchmarks | 4+ C programs + automation |
 | `emulator/` | Verilator simulator | Makefile, C++ wrapper, harness |
 | `build/` | ModelSim simulation | Alternative simulator setup |
@@ -650,4 +650,3 @@ The Auriga project provides a **complete, simulation-ready RISC-V processor** wi
 ✅ Comprehensive documentation
 
 Programs load at address `0x0`, execute on the 5-stage pipeline, and you can inspect results via waveform tracing.
-

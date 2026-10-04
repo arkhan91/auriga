@@ -172,7 +172,7 @@ docs:
 	@echo "$(YELLOW)Documentation structure:$(NC)"
 	@echo "  Main:     doc/"
 	@echo "  Meta:     docs/"
-	@echo "  By topic: src/*/doc/"
+	@echo "  By topic: hw/*/doc/"
 	@echo ""
 	@echo "$(GREEN)Documentation is ready for viewing$(NC)"
 	@echo "  Start with: $(BLUE)doc/README.md$(NC)"

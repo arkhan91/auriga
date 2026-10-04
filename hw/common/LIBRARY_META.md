@@ -98,7 +98,7 @@ Interconnect and address decoding (now separated):
 
 ### Newly Created Files (Session 2)
 ```
-hw/common/src/
+hw/common/rtl/
 ├── cdc_gray_ptr.sv           [NEW] - Extracted from clk_domain_xing.sv
 ├── cdc_pulse_sync.sv         [NEW] - Extracted from clk_domain_xing.sv
 ├── cdc_handshake.sv          [NEW] - Extracted from clk_domain_xing.sv

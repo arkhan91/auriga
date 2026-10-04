@@ -130,7 +130,7 @@ auriga/
 ├── doc/                  # Main documentation (2,500+ lines)
 ├── docs/                 # Meta documentation (build, structure, etc.)
 │
-├── src/                  # Hardware RTL
+├── hw/                   # Hardware RTL
 │   └── core/             # CPU core (20 modules)
 │       ├── rtl/          # SystemVerilog source
 │       └── tb/           # Testbenches
@@ -196,7 +196,7 @@ cd sw/benchmarks
 ### Hardware Tests
 ```bash
 # Run RTL testbenches
-cd src/core/tb
+cd hw/core/tb
 make -f core_tb.sv.mk    # Core functionality
 make -f perf_tb.sv.mk    # Performance tests
 make -f rv32imc_tb.sv.mk # ISA compliance
@@ -262,7 +262,7 @@ Stage 5: WRITEBACK- Register file update
 1. Add opcode to `core_pkg.sv`
 2. Extend decoder in `core_decoder_rv32m.sv`
 3. Add execution logic in `core_execution.sv`
-4. Create testcase in `src/core/tb/`
+4. Create testcase in `hw/core/tb/`
 5. Verify with `make emulator && make emulator-run`
 
 ### Debugging

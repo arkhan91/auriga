@@ -4,7 +4,7 @@
 
 📖 **Read First:** [IMPLEMENTATION_SUMMARY.md](./IMPLEMENTATION_SUMMARY.md)  
 📚 **Detailed Reference:** [DESIGN_GUIDE_RV32IMC.md](./DESIGN_GUIDE_RV32IMC.md)  
-🧪 **Tests:** [rv32imc_tb.sv](./src/core/tb/rv32imc_tb.sv)
+🧪 **Tests:** [rv32imc_tb.sv](../hw/core/tb/rv32imc_tb.sv)
 
 ---
 
@@ -76,7 +76,7 @@ auriga/
 ├── IMPLEMENTATION_SUMMARY.md        ← NEW: What was added
 ├── QUICKSTART.md                    ← NEW: This file
 │
-└── src/core/
+└── hw/core/
     ├── rtl/
     │   ├── core.sv                  (existing top-level)
     │   ├── core_fetch_rvc.sv         ← NEW: Fetch with RVC
@@ -191,7 +191,7 @@ mul_div_unit u_mul_div (
 ```bash
 # Test RVC decoder
 cd ~/Development/hardware/auriga
-iverilog -g2009 src/core/rtl/*.sv src/core/tb/rv32imc_tb.sv
+iverilog -g2009 hw/core/rtl/*.sv hw/core/tb/rv32imc_tb.sv
 vvp a.out
 
 # Expected output:

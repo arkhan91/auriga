@@ -22,7 +22,7 @@ The `hw/common` hardware library provides **30+ production-grade SystemVerilog m
 hw/common/
 ├── LIBRARY_META.md              ← 📖 DETAILED MODULE REFERENCE (START HERE!)
 ├── README.md                    ← This file (quickstart)
-├── src/                         ← Implementation directory
+├── rtl/                         ← Implementation directory
 │   ├── Clock Domain Crossing    ← **REFACTORED - Now 4 separate files**
 │   │   ├── cdc_gray_ptr.sv           (Gray-coded pointer sync)
 │   │   ├── cdc_pulse_sync.sv         (Single-pulse crossing)
@@ -200,8 +200,8 @@ Updated:
 ### Using in Your Design:
 ```systemverilog
 // 1. Import from common library
-`include "hw/common/src/fifo_async.sv"
-`include "hw/common/src/priority_arbiter.sv"
+`include "hw/common/rtl/fifo_async.sv"
+`include "hw/common/rtl/priority_arbiter.sv"
 
 // 2. Instantiate with desired parameters
 fifo_async #(
@@ -233,7 +233,7 @@ assign slave_data <= read_data;
 ## 🛠️ Maintenance & Best Practices
 
 ### Adding a New Module:
-1. Create `module_name.sv` in `src/`
+1. Create `module_name.sv` in `rtl/`
 2. Include comprehensive header (license, description, parameters)
 3. Add inline comments for complex logic
 4. Create testbench in `tb/`
