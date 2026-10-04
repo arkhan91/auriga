@@ -5,6 +5,7 @@
 ```
 auriga/
 ├── README.md                      # Main project documentation
+├── LICENSE                        # Project license (MIT)
 ├── .gitignore                     # Git ignore rules
 ├── Makefile                       # Top-level build system
 │
@@ -144,8 +145,6 @@ auriga/
 │   ├── sim/                       # Simulation outputs
 │   ├── synth/                     # Synthesis outputs
 │   └── .gitkeep
-│
-└── LICENSE                        # Project license
 ```
 
 ## Quick Navigation

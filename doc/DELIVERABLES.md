@@ -543,7 +543,7 @@ For questions or issues:
 
 ## License
 
-All code provided under MIT License (see file headers)
+The repository is licensed under the MIT License; see the root-level `LICENSE`.
 - Free to use, modify, distribute
 - Attribution appreciated
 - No warranty implied
