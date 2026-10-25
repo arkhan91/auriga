@@ -46,7 +46,11 @@ module core_regfile #(
     input  logic [4:0]  rdes_addr_i,     // Address of destination register
     input  logic [31:0] rdes_data_i,     // Data to write to destination register
     output logic [31:0] rsrc0_data_o,    // Data read from source register 0
-    output logic [31:0] rsrc1_data_o     // Data read from source register 1
+    output logic [31:0] rsrc1_data_o,    // Data read from source register 1
+    input  logic        debug_we_i,
+    input  logic [4:0]  debug_addr_i,
+    input  logic [31:0] debug_data_i,
+    output logic [31:0] debug_rdata_o
 );
 
     // Parameters
@@ -72,6 +76,7 @@ module core_regfile #(
     always_comb begin
         rsrc0_data_o = (rs0_addr == '0) ? '0 : regfile[rs0_addr];
         rsrc1_data_o = (rs1_addr == '0) ? '0 : regfile[rs1_addr];
+        debug_rdata_o = (debug_addr_i == '0) ? '0 : regfile[debug_addr_i];
     end
 
     // Write logic: Registers are written on the positive clock edge
@@ -82,6 +87,8 @@ module core_regfile #(
             for (int i = 0; i < NUM_REGISTERS; i++) begin
                 regfile[i] <= '0;
             end
+        end else if (debug_we_i && debug_addr_i != '0) begin
+            regfile[debug_addr_i] <= debug_data_i;
         end else if (rdes_we_i && rd_addr != 'd0 && !stall_i) begin
             // Write operation: Write to destination register (except x0, which is hardwired to 0 in RISC-V)
             regfile[rd_addr] <= rdes_data_i;

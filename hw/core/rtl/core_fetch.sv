@@ -4,6 +4,10 @@ module core_fetch (
     input  logic        clk_i,
     input  logic        arst_ni,
     input  logic        stall_i,
+    input  logic        fetch_enable_i,
+    input  logic        fetch_pending_i,
+    input  logic        debug_resume_i,
+    input  logic [31:0] debug_resume_pc_i,
     output logic        inst_req_o,
     input  logic        inst_grnt_i,
     output logic [31:0] inst_addr_o,
@@ -25,7 +29,7 @@ module core_fetch (
     logic [31:0] instruction_pc_q;
     logic        instruction_valid_q;
 
-    assign inst_req_o = 1'b1;
+    assign inst_req_o = fetch_enable_i;
     assign inst_addr_o = pc_q;
     assign instruction_o = instruction_q;
     assign instruction_valid_o = instruction_valid_q;
@@ -38,6 +42,11 @@ module core_fetch (
             instruction_q <= '0;
             instruction_pc_q <= '0;
             instruction_valid_q <= 1'b0;
+        end else if (debug_resume_i) begin
+            pc_q <= debug_resume_pc_i;
+            instruction_q <= '0;
+            instruction_pc_q <= debug_resume_pc_i;
+            instruction_valid_q <= 1'b0;
         end else if (exception_i) begin
             pc_q <= pc_next_i;
             instruction_q <= '0;
@@ -49,7 +58,8 @@ module core_fetch (
         end else if (flush_i) begin
             instruction_q <= '0;
             instruction_valid_q <= 1'b0;
-        end else if (!stall_i && inst_grnt_i) begin
+        end else if (!stall_i && inst_grnt_i &&
+                     (fetch_enable_i || fetch_pending_i)) begin
             if (inst_valid_i) begin
                 instruction_q <= inst_data_i;
                 instruction_pc_q <= pc_q;

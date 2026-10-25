@@ -39,6 +39,16 @@ module core #(
 )(
     input  logic         clk_i,
     input  logic         arst_ni,
+    input  logic         debug_halt_req_i,
+    input  logic         debug_resume_i,
+    input  logic [31:0]  debug_resume_pc_i,
+    input  logic         debug_fetch_busy_i,
+    output logic         debug_halted_o,
+    output logic [31:0]  debug_pc_o,
+    input  logic         debug_gpr_we_i,
+    input  logic [4:0]   debug_gpr_addr_i,
+    input  logic [31:0]  debug_gpr_wdata_i,
+    output logic [31:0]  debug_gpr_rdata_o,
     
     // Instruction Memory Interface
     output logic         inst_req_o,
@@ -82,6 +92,13 @@ module core #(
 
     // M-extension busy indicator
     logic mul_busy;
+    typedef enum logic [1:0] {
+        DEBUG_RUNNING,
+        DEBUG_DRAINING,
+        DEBUG_HALTED
+    } debug_state_t;
+    debug_state_t debug_state_q;
+    logic pipeline_empty;
 
     // Pipeline Registers
     alu_result_t alu_result_exe;
@@ -105,7 +122,42 @@ module core #(
     assign memory_stall = data_mem_req_o && !data_mem_grnt_i;
     assign branch_redirect = core_ctrl_exe.branch_ctrl.branch_sel &&
                              alu_result_exe.branch_taken;
-    assign stall_comb = hazard_stall || memory_stall;
+    assign stall_comb = hazard_stall || memory_stall ||
+                        (debug_state_q == DEBUG_HALTED);
+    assign debug_halted_o = debug_state_q == DEBUG_HALTED;
+    assign debug_pc_o = pc_fetch;
+    assign pipeline_empty = !instruction_valid &&
+                            !core_ctrl_dec.valid &&
+                            !core_ctrl_exe.valid &&
+                            !core_ctrl_mem.valid &&
+                            !core_ctrl_wb.valid &&
+                            !data_mem_req_o &&
+                            !mul_busy &&
+                            !debug_fetch_busy_i;
+
+    always_ff @(posedge clk_i or negedge arst_ni) begin
+        if (!arst_ni) begin
+            debug_state_q <= DEBUG_RUNNING;
+        end else begin
+            case (debug_state_q)
+                DEBUG_RUNNING: begin
+                    if (debug_halt_req_i)
+                        debug_state_q <= DEBUG_DRAINING;
+                end
+                DEBUG_DRAINING: begin
+                    if (!debug_halt_req_i)
+                        debug_state_q <= DEBUG_RUNNING;
+                    else if (pipeline_empty)
+                        debug_state_q <= DEBUG_HALTED;
+                end
+                DEBUG_HALTED: begin
+                    if (debug_resume_i)
+                        debug_state_q <= DEBUG_RUNNING;
+                end
+                default: debug_state_q <= DEBUG_RUNNING;
+            endcase
+        end
+    end
 
     // CSR signals
     logic        csr_en;
@@ -133,6 +185,10 @@ module core #(
         .clk_i(clk_i),
         .arst_ni(arst_ni),
         .stall_i(stall_comb),
+        .fetch_enable_i(debug_state_q == DEBUG_RUNNING),
+        .fetch_pending_i(debug_fetch_busy_i),
+        .debug_resume_i(debug_resume_i && debug_state_q == DEBUG_HALTED),
+        .debug_resume_pc_i(debug_resume_pc_i),
         .inst_req_o(inst_req_o),
         .inst_grnt_i(inst_grnt_i),
         .inst_addr_o(inst_addr_o),
@@ -163,6 +219,10 @@ module core #(
         .rd_addr_i(core_ctrl_wb.operand_ctrl.rd_addr),
         .rd_data_i(alu_result_wb),
         .core_ctrl_i(core_ctrl_wb),
+        .debug_gpr_we_i(debug_gpr_we_i && debug_state_q == DEBUG_HALTED),
+        .debug_gpr_addr_i(debug_gpr_addr_i),
+        .debug_gpr_wdata_i(debug_gpr_wdata_i),
+        .debug_gpr_rdata_o(debug_gpr_rdata_o),
         .core_ctrl_o(core_ctrl_dec),
         .mul_div_req_o(),
         .mul_div_op_o(),

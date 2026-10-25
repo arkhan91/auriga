@@ -144,7 +144,8 @@ auriga/
 │
 ├── hw/                   # Hardware RTL
 │   ├── core/             # CPU core
-│   ├── interconnects/tilelink/ # TileLink-UL fabric and core bridge
+│   ├── debug/jtag/        # JTAG transport and RISC-V debug module
+│   ├── interconnects/tilelink/ # TileLink-UL package, fabric, core bridge, and documentation
 │   ├── memory/           # TileLink RAM, ROM, TCM, cache and tests
 │   ├── peripherals/      # TileLink GPIO, timer, UART and SPI
 │   └── system/           # Configurable SoC top
@@ -161,6 +162,7 @@ auriga/
 │
 ├── sim/                  # ModelSim simulation
 ├── scripts/              # Build automation scripts
+├── tools/                # SoC-wide development utilities
 └── build/                # Global build outputs
 ```
 
@@ -225,11 +227,17 @@ These focused tests are not a complete ISA-compliance suite.
 ```bash
 make -C hw/memory/verilator_tb test
 make -C hw/peripherals/verilator_tb test
+make -C hw/dma/verilator_tb test
 ```
 
 The supported protocol profile, configurable address map, register maps, and
 SoC composition are documented in
 [docs/TILELINK_SOC_GUIDE.md](docs/TILELINK_SOC_GUIDE.md).
+For TileLink module interfaces, source ordering, and the implemented protocol
+profile, see [hw/interconnects/tilelink/README.md](hw/interconnects/tilelink/README.md)
+and its [local specification](hw/interconnects/tilelink/doc/TILELINK_UL_PROFILE.md).
+The TileLink memory-copy engine's register map and transfer behavior are
+documented in [hw/dma/doc/TLUL_DMA_SPEC.md](hw/dma/doc/TLUL_DMA_SPEC.md).
 
 ### Software Tests
 ```bash

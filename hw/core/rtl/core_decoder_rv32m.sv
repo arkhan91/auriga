@@ -48,6 +48,10 @@ module core_decoder_rv32m (
     input  logic [4:0]            rd_addr_i,          // Write-back destination register address
     input  logic [31:0]           rd_data_i,          // Write-back data
     input  core_ctrl_t            core_ctrl_i,        // Input control signals
+    input  logic                  debug_gpr_we_i,
+    input  logic [4:0]            debug_gpr_addr_i,
+    input  logic [31:0]           debug_gpr_wdata_i,
+    output logic [31:0]           debug_gpr_rdata_o,
     
     output operands_t             operands_o,         // ALU operands output
     output logic [31:0]           program_cnt_o,      // Program counter output
@@ -185,7 +189,11 @@ module core_decoder_rv32m (
         .rsrc1_data_o(rs2_data),
         .rdes_we_i   (core_ctrl_i.reg_write_en),
         .rdes_addr_i (rd_addr_i),
-        .rdes_data_i (rd_data_i)
+        .rdes_data_i (rd_data_i),
+        .debug_we_i  (debug_gpr_we_i),
+        .debug_addr_i(debug_gpr_addr_i),
+        .debug_data_i(debug_gpr_wdata_i),
+        .debug_rdata_o(debug_gpr_rdata_o)
     );
 
     always_comb begin

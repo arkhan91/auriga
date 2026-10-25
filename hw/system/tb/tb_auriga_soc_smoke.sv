@@ -30,6 +30,13 @@ module tb_auriga_soc_smoke;
     ) u_soc (
         .clk_i(clk),
         .arst_ni(arst_n),
+        .jtag_tck_i(1'b0),
+        .jtag_tms_i(1'b1),
+        .jtag_tdi_i(1'b0),
+        .jtag_trst_ni(arst_n),
+        .jtag_tdo_o(),
+        .jtag_tdo_oe_o(),
+        .debug_halted_o(),
         .core_reset_ni_o(core_reset_n),
         .peripheral_reset_ni_o(peripheral_reset_n),
         .peripheral_clock_enable_o(peripheral_clock_enable),

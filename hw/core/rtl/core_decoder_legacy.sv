@@ -177,7 +177,11 @@ module core_decoder (
         .rsrc1_data_o(rs2_data),
         .rdes_we_i   (core_ctrl_i.reg_write_en),
         .rdes_addr_i (rd_addr_i),
-        .rdes_data_i (rd_data_i)
+        .rdes_data_i (rd_data_i),
+        .debug_we_i  (1'b0),
+        .debug_addr_i(5'b0),
+        .debug_data_i(32'b0),
+        .debug_rdata_o()
     );
     // ========================
     // ALU Operand Selection

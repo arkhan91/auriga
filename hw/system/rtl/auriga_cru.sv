@@ -22,7 +22,7 @@ module auriga_cru (
     logic       request_bad;
     logic       request_read;
     logic       request_write;
-    logic [31:0] read_data;
+    logic [31:0]read_data;
     tl_d_chan_t d_q;
 
     assign device_o.a_ready = !d_valid_q;

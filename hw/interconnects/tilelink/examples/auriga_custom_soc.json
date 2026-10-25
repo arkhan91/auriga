@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "soc": {
+    "name": "auriga_custom",
+    "description": "Example CPU and DMA TileLink-UL system with configurable memory and peripheral windows.",
+    "clock": {
+      "port": "clk_i",
+      "frequency_hz": 50000000
+    },
+    "reset": {
+      "port": "arst_ni",
+      "polarity": "active_low",
+      "asynchronous": true
+    }
+  },
+  "bus": {
+    "protocol": "TileLink-UL",
+    "data_width": 32,
+    "source_width": 4
+  },
+  "masters": [
+    {
+      "name": "cpu_instruction",
+      "module": "tlul_core_bridge",
+      "instance": "u_core_bridge",
+      "tilelink": {
+        "request_port": "inst_tl_o",
+        "response_port": "inst_tl_i"
+      },
+      "role": "CPU instruction-fetch host (connect inst_tl_o/inst_tl_i)"
+    },
+    {
+      "name": "cpu_data",
+      "module": "tlul_core_bridge",
+      "instance": "u_core_bridge",
+      "tilelink": {
+        "request_port": "data_tl_o",
+        "response_port": "data_tl_i"
+      },
+      "role": "CPU data host (connect data_tl_o/data_tl_i)"
+    },
+    {
+      "name": "dma",
+      "module": "tlul_dma",
+      "instance": "u_dma",
+      "tilelink": {
+        "request_port": "dma_host_o",
+        "response_port": "dma_device_i"
+      },
+      "role": "DMA memory master"
+    }
+  ],
+  "slaves": [
+    {
+      "name": "boot_rom",
+      "module": "tlul_rom",
+      "instance": "u_boot_rom",
+      "tilelink": {
+        "request_port": "host_i",
+        "response_port": "device_o"
+      },
+      "description": "Read-only boot memory.",
+      "base": "0x00000000",
+      "size": "0x00010000",
+      "parameters": {
+        "DEPTH": 16384,
+        "BASE_ADDR": "0x00000000"
+      },
+      "registers": []
+    },
+    {
+      "name": "main_ram",
+      "module": "tlul_ram",
+      "instance": "u_main_ram",
+      "tilelink": {
+        "request_port": "host_i",
+        "response_port": "device_o"
+      },
+      "description": "Byte-writeable main memory.",
+      "base": "0x10000000",
+      "size": "0x00010000",
+      "parameters": {
+        "DEPTH": 16384,
+        "BASE_ADDR": "0x10000000"
+      },
+      "registers": []
+    },
+    {
+      "name": "gpio",
+      "module": "gpio",
+      "instance": "u_gpio",
+      "tilelink": {
+        "request_port": "host_i",
+        "response_port": "device_o"
+      },
+      "description": "Memory-mapped GPIO peripheral.",
+      "base": "0x40000000",
+      "size": "0x00001000",
+      "registers": [
+        {
+          "name": "OUTPUT",
+          "offset": "0x000",
+          "access": "read-write"
+        }
+      ]
+    },
+    {
+      "name": "timer",
+      "module": "timer",
+      "instance": "u_timer",
+      "tilelink": {
+        "request_port": "host_i",
+        "response_port": "device_o"
+      },
+      "description": "Memory-mapped timer peripheral.",
+      "base": "0x40001000",
+      "size": "0x00001000",
+      "registers": [
+        {
+          "name": "COUNT",
+          "offset": "0x000",
+          "access": "read-write"
+        },
+        {
+          "name": "COMPARE",
+          "offset": "0x004",
+          "access": "read-write"
+        },
+        {
+          "name": "ENABLE",
+          "offset": "0x008",
+          "access": "read-write"
+        }
+      ]
+    },
+    {
+      "name": "dma_regs",
+      "module": "tlul_dma",
+      "instance": "u_dma",
+      "tilelink": {
+        "request_port": "control_host_i",
+        "response_port": "control_device_o"
+      },
+      "description": "TileLink DMA control and status registers.",
+      "base": "0x40002000",
+      "size": "0x00001000",
+      "registers": [
+        {
+          "name": "SRC",
+          "offset": "0x000",
+          "access": "read-write"
+        },
+        {
+          "name": "DST",
+          "offset": "0x004",
+          "access": "read-write"
+        },
+        {
+          "name": "LENGTH",
+          "offset": "0x008",
+          "access": "read-write"
+        },
+        {
+          "name": "CTRL",
+          "offset": "0x00c",
+          "access": "read-write"
+        },
+        {
+          "name": "STATUS",
+          "offset": "0x010",
+          "access": "read-write-one-to-clear"
+        }
+      ]
+    }
+  ]
+}

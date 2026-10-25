@@ -7,6 +7,7 @@ module tb_tlul_core_bridge;
     logic rst_n = 1'b1;
     logic inst_req = 1'b1;
     logic [31:0] inst_addr = 32'h0000_0040;
+    logic inst_busy;
     logic inst_grant;
     logic [31:0] inst_data;
     logic inst_valid;
@@ -30,6 +31,7 @@ module tb_tlul_core_bridge;
     tlul_core_bridge u_bridge (
         .clk_i(clk), .arst_ni(rst_n),
         .inst_req_i(inst_req), .inst_addr_i(inst_addr),
+        .inst_busy_o(inst_busy),
         .inst_grant_o(inst_grant), .inst_data_o(inst_data),
         .inst_valid_o(inst_valid), .inst_error_o(inst_error),
         .inst_tl_o(inst_host), .inst_tl_i(inst_device),

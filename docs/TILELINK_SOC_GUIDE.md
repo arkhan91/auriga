@@ -4,6 +4,13 @@ Auriga's new SoC fabric uses a small, uncached, single-beat TileLink-UL
 profile. The fabric can connect the CPU instruction and data ports, optional
 DMA masters, memories, and memory-mapped peripherals without APB or AHB
 bridges. Devices are selected by configurable base/mask address windows.
+For the package, fabric, and core bridge interfaces and their protocol details,
+see the [TileLink-UL implementation profile](../hw/interconnects/tilelink/doc/TILELINK_UL_PROFILE.md).
+For a JSON-driven fabric wrapper and C driver register header that users can
+connect to custom master and device modules, see the
+[TileLink SoC generator guide](../hw/interconnects/tilelink/doc/GENERATOR.md),
+the [generator script](../tools/tilelink_soc_generator/generate_tilelink_soc.py),
+and its [example configuration](../hw/interconnects/tilelink/examples/auriga_custom_soc.json).
 
 ## Implemented blocks
 
@@ -14,11 +21,16 @@ bridges. Devices are selected by configurable base/mask address windows.
 | Clock/reset controller | `hw/system/rtl/auriga_cru.sv` | TileLink-programmable core reset pulse, peripheral reset, and peripheral clock-enable request |
 | Core bridge | `hw/interconnects/tilelink/rtl/tlul_core_bridge.sv` | Adapts the core's instruction/data request interfaces to two TileLink hosts |
 | SoC top | `hw/system/rtl/auriga_tlul_soc.sv` | Core, CRU, optional data cache, configurable DMA host slots and device ports |
+| Memory-copy DMA | `hw/dma/rtl/tlul_dma.sv` | Word-aligned TileLink-UL memory copy engine with a TileLink control register interface and interrupt |
 | RAM | `hw/memory/ram/rtl/tlul_ram.sv` | Byte-writeable RAM; optional hex initialization |
 | ROM | `hw/memory/ram/rtl/tlul_rom.sv` | Read-only memory; writes return `denied` |
 | TCM | `hw/memory/tcm/rtl/tlul_tcm.sv` | Low-latency, byte-writeable tightly-coupled RAM |
 | Cache | `hw/memory/cache/rtl/tlul_cache.sv` | Direct-mapped, read-allocate, write-through data cache |
 | GPIO/timer/UART/SPI | `hw/peripherals/*/rtl/` | TileLink-UL register interfaces |
+| JTAG debug | `hw/debug/jtag/rtl/` | Single-hart JTAG DTM/DM with halt/resume and abstract integer-register access |
+
+See the [JTAG debug block guide](../hw/debug/jtag/README.md) for the supported
+DMI features, current limitations, and SoC pin wiring.
 
 ## Supported protocol profile and limits
 
@@ -120,6 +132,13 @@ behavior outside this cache before a DMA engine accesses cached memory. The
 current core does not convert denied bus responses into architectural traps;
 `instruction_access_error_o` and `data_access_error_o` on the SoC top expose
 denied core accesses to system-level error handling.
+
+`tlul_dma` uses two independent fabric ports: connect its `dma_host_o` /
+`dma_device_i` pair to one external master slot and its
+`control_host_i` / `control_device_o` pair to one external device slot. Reserve
+a non-overlapping device window for its registers. The DMA register map,
+transfer restrictions, error handling, and standalone test command are
+documented in [`hw/dma/doc/TLUL_DMA_SPEC.md`](../hw/dma/doc/TLUL_DMA_SPEC.md).
 
 The core's existing data interface returns an aligned 32-bit word and uses
 byte strobes for writes. `tlul_core_bridge` aligns bus addresses and converts

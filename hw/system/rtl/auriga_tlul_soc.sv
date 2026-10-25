@@ -11,6 +11,13 @@ module auriga_tlul_soc #(
 ) (
     input  logic                       clk_i,
     input  logic                       arst_ni,
+    input  logic                       jtag_tck_i,
+    input  logic                       jtag_tms_i,
+    input  logic                       jtag_tdi_i,
+    input  logic                       jtag_trst_ni,
+    output logic                       jtag_tdo_o,
+    output logic                       jtag_tdo_oe_o,
+    output logic                       debug_halted_o,
     output logic                       core_reset_ni_o,
     output logic                       peripheral_reset_ni_o,
     output logic                       peripheral_clock_enable_o,
@@ -70,10 +77,29 @@ module auriga_tlul_soc #(
     logic bridge_data_grant;
     logic [31:0] bridge_data_rdata;
     logic bridge_data_error;
+    logic inst_tl_busy;
+    logic debug_halt_req;
+    logic debug_resume;
+    logic [31:0] debug_resume_pc;
+    logic debug_gpr_we;
+    logic [4:0] debug_gpr_addr;
+    logic [31:0] debug_gpr_wdata;
+    logic [31:0] debug_gpr_rdata;
+    logic [31:0] debug_pc;
 
     core u_core (
         .clk_i(clk_i),
         .arst_ni(core_reset_ni_o),
+        .debug_halt_req_i(debug_halt_req),
+        .debug_resume_i(debug_resume),
+        .debug_resume_pc_i(debug_resume_pc),
+        .debug_fetch_busy_i(inst_tl_busy),
+        .debug_halted_o(debug_halted_o),
+        .debug_pc_o(debug_pc),
+        .debug_gpr_we_i(debug_gpr_we),
+        .debug_gpr_addr_i(debug_gpr_addr),
+        .debug_gpr_wdata_i(debug_gpr_wdata),
+        .debug_gpr_rdata_o(debug_gpr_rdata),
         .inst_req_o(inst_req),
         .inst_grnt_i(inst_grant),
         .inst_addr_o(inst_addr),
@@ -95,6 +121,7 @@ module auriga_tlul_soc #(
         .arst_ni(arst_ni),
         .inst_req_i(core_reset_ni_o && inst_req),
         .inst_addr_i(inst_addr),
+        .inst_busy_o(inst_tl_busy),
         .inst_grant_o(inst_grant),
         .inst_data_o(inst_data),
         .inst_valid_o(inst_valid),
@@ -112,6 +139,26 @@ module auriga_tlul_soc #(
         .data_error_o(bridge_data_error),
         .data_tl_o(direct_data_tl),
         .data_tl_i(direct_data_rsp)
+    );
+
+    auriga_jtag_debug u_jtag_debug (
+        .clk_i(clk_i),
+        .arst_ni(arst_ni),
+        .jtag_tck_i(jtag_tck_i),
+        .jtag_tms_i(jtag_tms_i),
+        .jtag_tdi_i(jtag_tdi_i),
+        .jtag_trst_ni(jtag_trst_ni),
+        .jtag_tdo_o(jtag_tdo_o),
+        .jtag_tdo_oe_o(jtag_tdo_oe_o),
+        .hart_halted_i(debug_halted_o),
+        .hart_pc_i(debug_pc),
+        .hart_halt_req_o(debug_halt_req),
+        .hart_resume_o(debug_resume),
+        .hart_resume_pc_o(debug_resume_pc),
+        .hart_gpr_we_o(debug_gpr_we),
+        .hart_gpr_addr_o(debug_gpr_addr),
+        .hart_gpr_wdata_o(debug_gpr_wdata),
+        .hart_gpr_rdata_i(debug_gpr_rdata)
     );
 
     generate

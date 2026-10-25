@@ -51,6 +51,16 @@ logic [31:0] mock_data_mem_rdata;
 core u_core (
   .clk_i(clk_i),
   .arst_ni(arst_ni),
+  .debug_halt_req_i(1'b0),
+  .debug_resume_i(1'b0),
+  .debug_resume_pc_i(32'b0),
+  .debug_fetch_busy_i(1'b0),
+  .debug_halted_o(),
+  .debug_pc_o(),
+  .debug_gpr_we_i(1'b0),
+  .debug_gpr_addr_i(5'b0),
+  .debug_gpr_wdata_i(32'b0),
+  .debug_gpr_rdata_o(),
   // Instruction memory interface
   .inst_req_o(inst_req_o),
   .inst_grnt_i(mock_inst_grnt),

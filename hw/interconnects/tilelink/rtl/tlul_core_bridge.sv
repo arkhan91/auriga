@@ -3,6 +3,7 @@ module tlul_core_bridge (
     input  logic              arst_ni,
     input  logic              inst_req_i,
     input  logic [31:0]       inst_addr_i,
+    output logic              inst_busy_o,
     output logic              inst_grant_o,
     output logic [31:0]       inst_data_o,
     output logic              inst_valid_o,
@@ -46,6 +47,7 @@ module tlul_core_bridge (
         inst_tl_o.d_ready = inst_wait_q;
 
         inst_grant_o = inst_response_q && (inst_addr_i == inst_saved_addr_q);
+        inst_busy_o = inst_wait_q || inst_response_q;
         inst_valid_o = inst_grant_o;
         inst_error_o = inst_grant_o && inst_error_q;
         inst_data_o = inst_data_q;

@@ -36,6 +36,13 @@ instruction/data memories. See
 [`docs/TILELINK_SOC_GUIDE.md`](../../docs/TILELINK_SOC_GUIDE.md) for the
 configurable SoC integration.
 
+The core also exposes a debug halt/resume interface used by the JTAG debug
+block. Custom integrations should connect the halt/resume and GPR access
+signals to a debug module, and drive `debug_fetch_busy_i` from the instruction
+bridge's outstanding-transaction status. When debug is unused, tie the debug
+request/write inputs and `debug_fetch_busy_i` low; the debug read outputs may
+be left unconnected.
+
 ## Module Organization
 
 ### RTL Sources (`rtl/`)
@@ -91,7 +98,7 @@ rtl/
 | `alu.sv` | Arithmetic Logic Unit | ADD/SUB, AND/OR/XOR, SHL/SHR, comparison |
 | `mul_div_unit.sv` | Multiply/Divide | MUL/MULH(S/U), DIV/REMU |
 | `rvc_decoder.sv` | Compressed instruction decoder | 16→32 bit expansion |
-| `core_regfile.sv` | 32×32 register file | Dual-port read, single-port write |
+| `core_regfile.sv` | 32×32 register file | Dual-port read with a halted-core debug access port |
 | `csr_unit.sv` | Control/Status Registers | CSR access (read/write/modify) |
 | `BranchPredictionUnit.sv` | Legacy predictor module; the core currently uses static not-taken fetch |
 

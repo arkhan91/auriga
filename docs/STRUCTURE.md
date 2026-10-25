@@ -79,7 +79,11 @@ auriga/
 │   ├── generate_mem.sh            # Memory file generation
 │   └── README.md
 │
+├── tools/                         # SoC-wide development utilities
+│   └── README.md                  # Tool categories and placement guidance
+│
 ├── hw/                            # Hardware (RTL)
+│   ├── debug/jtag/                # JTAG TAP/DTM and RISC-V debug module
 │   ├── core/                      # Core CPU (20 modules)
 │   │   ├── rtl/                   # RTL source
 │   │   │   ├── core.sv            # Top-level core
@@ -104,7 +108,14 @@ auriga/
 │   │   └── doc/                   # Core documentation
 │   │       └── README.md
 │   │
-│   ├── interconnects/tilelink/    # TileLink-UL package, fabric, and core bridge
+│   ├── interconnects/tilelink/    # TileLink-UL package, fabric, bridge, tests, and profile specification
+│   │   ├── rtl/                   # Shared package, interconnect, and core bridge
+│   │   ├── tb/                    # Interconnect and core bridge testbenches
+│   │   └── doc/                   # TileLink-UL implementation profile and documentation index
+│   ├── dma/                       # TileLink-UL memory-copy DMA, specification, and tests
+│   │   ├── rtl/                   # DMA master and control-register device
+│   │   ├── tb/                    # DMA transfer testbench
+│   │   └── doc/                   # DMA register map and transfer specification
 │   ├── memory/                    # TileLink RAM, ROM, TCM, cache, and tests
 │   ├── peripherals/               # TileLink GPIO, timer, UART, and SPI
 │   └── system/                    # SoC top, TileLink CRU, and system tests
@@ -184,6 +195,7 @@ sw/Makefile            - Software build
 emulator/Makefile      - Verilator build
 sim/Makefile           - ModelSim build
 scripts/               - Build scripts
+tools/                 - SoC-wide development utilities
 ```
 
 ### Source Code
@@ -192,6 +204,7 @@ hw/core/rtl/*.sv       - HDL (SystemVerilog)
 sw/*/.*                - C programs
 scripts/*.py           - Python utilities
 scripts/*.sh           - Shell scripts
+tools/<category>/      - SoC-wide tools grouped by purpose
 ```
 
 ### Build Artifacts
