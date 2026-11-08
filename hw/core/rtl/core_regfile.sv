@@ -26,7 +26,7 @@ SOFTWARE.
 File name     : core_regfile.sv
 Project       : Auriga
 Language      : SystemVerilog
-Description   : Register file module for RISC-V processor core. 
+Description   : Register file module for RISC-V processor core.
                 - Supports dual-port read and single-port write operations.
                 - Handles 32 registers of 32-bit width.
                 - Implements synchronous write and asynchronous reset.
@@ -54,17 +54,17 @@ module core_regfile #(
 );
 
     // Parameters
-    localparam int unsigned REG_ADDR_WIDTH = 5;   // Width of register addresses
-    localparam int unsigned REG_DATA_WIDTH = 32;  // Width of register data
-    localparam int unsigned NUM_REGISTERS  = 1 << REG_ADDR_WIDTH; // Total number of registers
+    localparam int unsigned REGADDRWIDTH = 5;   // Width of register addresses
+    localparam int unsigned REGDATAWIDTH = 32;  // Width of register data
+    localparam int unsigned NumRegisters  = 1 << REGADDRWIDTH; // Total number of registers
 
     // Register file array
-    logic [REG_DATA_WIDTH-1:0] regfile [NUM_REGISTERS-1:0];
+    logic [REGDATAWIDTH-1:0] regfile [NumRegisters];
 
     // Internal signals for address mapping
-    logic [REG_ADDR_WIDTH-1:0] rs0_addr;
-    logic [REG_ADDR_WIDTH-1:0] rs1_addr;
-    logic [REG_ADDR_WIDTH-1:0] rd_addr;
+    logic [REGADDRWIDTH-1:0] rs0_addr;
+    logic [REGADDRWIDTH-1:0] rs1_addr;
+    logic [REGADDRWIDTH-1:0] rd_addr;
 
     // Address assignments
     assign rs0_addr = rsrc0_addr_i;
@@ -84,7 +84,7 @@ module core_regfile #(
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni) begin
             // Asynchronous reset: Initialize all registers to 0
-            for (int i = 0; i < NUM_REGISTERS; i++) begin
+            for (int i = 0; i < NumRegisters; i++) begin
                 regfile[i] <= '0;
             end
         end else if (debug_we_i && debug_addr_i != '0) begin

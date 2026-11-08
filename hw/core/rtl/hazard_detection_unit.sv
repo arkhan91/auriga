@@ -28,15 +28,12 @@ Project       : Auriga
 Language      : SystemVerilog
 Description   : Hazard Detection Unit (HDU) for the RISC-V pipeline processor.
                 - Detects hazards caused by data dependencies in the pipeline.
-                - Generates a stall signal to freeze the pipeline when a hazard is detected.
-                - Specifically targets RAW (Read-After-Write) hazards caused by load
-                  instructions in the Execute or Memory stages.
+                - Combines load-use hazards with memory, M-extension, and debug stalls.
 
 Functionality:
     - Compares destination registers of the Execute/Memory stages with source
       registers of the Decode stage to detect hazards.
-    - Generates a `stall` signal to prevent the Fetch and Decode stages from advancing.
-    - Ensures correctness by pausing instruction propagation during hazard resolution.
+    - Generates a `stall` signal for pipeline backpressure and load-use hazards.
 ***************************************************************************************/
 
 module hazard_detection_unit (
@@ -47,6 +44,8 @@ module hazard_detection_unit (
     input  logic       mem_read_exe,   // Memory read in Execute stage
     input  logic       mem_read_mem,   // Memory read in Memory stage
     input  logic       mul_div_busy,   // M-extension unit busy (stall pipeline)
+    input  logic       memory_stall,   // Data memory request is not granted
+    input  logic       debug_halted,   // Debug controller has halted the core
     output logic       stall          // Stall signal
 );
 
@@ -69,9 +68,8 @@ module hazard_detection_unit (
             hazard_mem = 1'b1;
         end
 
-        // For stable simulation, stall on data hazards and M-extension execution.
-        // This is the correct pipeline control behavior for RAW hazards and mul/div pipeline backpressure.
-        stall = hazard_exe | hazard_mem | mul_div_busy;
+        stall = hazard_exe | hazard_mem | mul_div_busy |
+                memory_stall | debug_halted;
     end
 
     // Optionally: Formal assertions are disabled for Verilator compatibility.

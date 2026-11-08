@@ -1,0 +1,78 @@
+{
+  "verification_plan": [
+    {
+      "id": "CORE-001",
+      "requirement": "The core executes the basic program, reaches halt, and produces the expected architectural state.",
+      "test": "make smoke",
+      "required_checks_coverage_evidence": [
+        "Core halt is observed",
+        "Expected register and memory state matches",
+        "Test completes without UVM_FATAL"
+      ],
+      "status": "blocked"
+    },
+    {
+      "id": "CORE-002",
+      "requirement": "The core handles memory transactions while the data interface applies backpressure.",
+      "test": "make memory-stall",
+      "required_checks_coverage_evidence": [
+        "Expected load and store counts match",
+        "At least one data stall cycle is observed",
+        "Test completes without UVM_FATAL"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-003",
+      "requirement": "The core correctly handles a load followed by an instruction that depends on the loaded value.",
+      "test": "make load-use",
+      "required_checks_coverage_evidence": [
+        "Expected architectural state matches",
+        "Test completes without UVM_FATAL"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-004",
+      "requirement": "The core correctly executes subword memory operations.",
+      "test": "make subword-memory",
+      "required_checks_coverage_evidence": [
+        "Expected register and memory state matches",
+        "Test completes without UVM_FATAL"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-005",
+      "requirement": "The core correctly executes the RV32M instruction extension.",
+      "test": "make m-extension",
+      "required_checks_coverage_evidence": [
+        "Expected architectural state matches",
+        "Test completes without UVM_FATAL"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-006",
+      "requirement": "The core responds correctly to debug control and halts for architectural-state inspection.",
+      "test": "make debug",
+      "required_checks_coverage_evidence": [
+        "Debug halt is observed",
+        "Expected architectural state matches",
+        "Test completes without UVM_FATAL"
+      ],
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-007",
+      "requirement": "The core reports successful ACT completion when run in ACT mode.",
+      "test": "make act",
+      "required_checks_coverage_evidence": [
+        "act_done is exactly 1'b1",
+        "act_pass is exactly 1'b1",
+        "Test completes without UVM_FATAL"
+      ],
+      "status": "not_run"
+    }
+  ]
+}

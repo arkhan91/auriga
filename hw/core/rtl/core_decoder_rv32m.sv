@@ -28,7 +28,7 @@ Project       : Auriga
 Language      : SystemVerilog
 Description   : Enhanced Core decoder for RV32IMC instruction set
                 - Decodes all standard RV32I instructions
-                - Decodes M extension (multiply/divide) instructions  
+                - Decodes M extension (multiply/divide) instructions
                 - Decodes C extension (compressed) through external decompression
                 - Decodes S/R system and supervisor instructions
                 - Improved control signal generation
@@ -52,8 +52,8 @@ module core_decoder_rv32m (
     input  logic [4:0]            debug_gpr_addr_i,
     input  logic [31:0]           debug_gpr_wdata_i,
     output logic [31:0]           debug_gpr_rdata_o,
-    
-    output operands_t             operands_o,         // ALU operands output
+
+    output operands_t             operands_o,         // Registered decode-stage operands
     output logic [31:0]           program_cnt_o,      // Program counter output
     output core_ctrl_t            core_ctrl_o,        // Output control signals
     output logic                  mul_div_req_o,      // Multiply/divide request
@@ -61,7 +61,7 @@ module core_decoder_rv32m (
     output logic                  mul_div_valid_o     // Multiply/divide input valid
 );
 
-    // Internal Signals  
+    // Internal Signals
     logic [31:0] rs1_data, rs2_data;                 // Register source data
     logic [31:0] rs1_data_fwd, rs2_data_fwd;
     opcode_t     opcode;                             // Opcode of the instruction
@@ -71,6 +71,7 @@ module core_decoder_rv32m (
     branch_op_t  branch_op;                          // Branch operation type
 
     core_ctrl_t     core_ctrl_d, core_ctrl_q;        // Core control signals
+    operands_t     operands_d;
     alu_ctrl_t      alu_ctrl;                        // ALU control signals
     mem_ctrl_t      mem_ctrl;                        // Memory control signals
     branch_ctrl_t   branch_ctrl;                     // Branch control signals
@@ -145,30 +146,32 @@ module core_decoder_rv32m (
     // ========================
     // Immediate Decoding Function
     // ========================
-    function logic [31:0] decode_immediate(input logic [31:0] instruction);
+    function automatic logic [31:0] decode_immediate(input logic [31:0] instruction);
         logic [31:0] imm;
 
         case (instruction[6:0])
             // I-type immediate
             OP_IMM_TYPE, LOAD_TYPE, JALR_TYPE:
                 imm = {{20{instruction[31]}}, instruction[31:20]};
-            
+
             // S-type immediate
-            STORE_TYPE: 
+            STORE_TYPE:
                 imm = {{20{instruction[31]}}, instruction[31:25], instruction[11:7]};
-            
+
             // B-type immediate
-            BRANCH_TYPE: 
-                imm = {{20{instruction[31]}}, instruction[7], instruction[30:25], instruction[11:8], 1'b0};
-            
+            BRANCH_TYPE:
+                  imm = {{20{instruction[31]}}, instruction[7],
+                      instruction[30:25], instruction[11:8], 1'b0};
+
             // U-type immediate
-            LUI_TYPE, AUIPC_TYPE: 
+            LUI_TYPE, AUIPC_TYPE:
                 imm = {instruction[31:12], 12'b0};
-            
+
             // J-type immediate
-            JAL_TYPE: 
-                imm = {{12{instruction[31]}}, instruction[19:12], instruction[20], instruction[30:21], 1'b0};
-            
+            JAL_TYPE:
+                  imm = {{12{instruction[31]}}, instruction[19:12], instruction[20],
+                      instruction[30:21], 1'b0};
+
             default: imm = '0;
         endcase
         return imm;
@@ -208,20 +211,20 @@ module core_decoder_rv32m (
     end
 
     always_comb begin
-        operands_o = '0;
-        operands_o.op_a = (operand_ctrl.op_mux_sel_0 == REG_OPERAND) ? rs1_data_fwd :
+        operands_d = '0;
+        operands_d.op_a = (operand_ctrl.op_mux_sel_0 == REG_OPERAND) ? rs1_data_fwd :
                           (operand_ctrl.op_mux_sel_0 == IMEDATE) ? imm_full :
                           (operand_ctrl.op_mux_sel_0 == PC_OPERAND) ? program_cnt_i :
                           32'b0;
-        operands_o.op_b = (operand_ctrl.op_mux_sel_1 == REG_OPERAND) ? rs2_data_fwd :
+        operands_d.op_b = (operand_ctrl.op_mux_sel_1 == REG_OPERAND) ? rs2_data_fwd :
                           (operand_ctrl.op_mux_sel_1 == IMEDATE) ? imm_full :
                           (operand_ctrl.op_mux_sel_1 == PC_OPERAND) ? program_cnt_i :
                           32'b0;
-        operands_o.store_data = rs2_data_fwd;
-        operands_o.sign_extended = imm_full;
+        operands_d.store_data = rs2_data_fwd;
+        operands_d.sign_extended = imm_full;
         if (is_mul_div) begin
-            operands_o.op_a = rs1_data_fwd;
-            operands_o.op_b = rs2_data_fwd;
+            operands_d.op_a = rs1_data_fwd;
+            operands_d.op_b = rs2_data_fwd;
         end
     end
 
@@ -467,13 +470,16 @@ module core_decoder_rv32m (
         if (!arst_ni) begin
             core_ctrl_q   <= '0;
             program_cnt_q <= '0;
+            operands_o    <= '0;
         end else if (flush_i) begin
             core_ctrl_q   <= '0;
             program_cnt_q <= '0;
+            operands_o    <= '0;
         end else begin
             if (!stall_i) begin
                 core_ctrl_q   <= core_ctrl_d;
                 program_cnt_q <= program_cnt_i;
+                operands_o    <= operands_d;
             end
         end
     end
@@ -490,9 +496,11 @@ module core_decoder_rv32m (
 
     property p_decoder_generates_control;
         @(posedge clk_i) disable iff (!arst_ni)
-        core_ctrl_o.illegal_inst || core_ctrl_o.mul_ctrl.mul_en || core_ctrl_o.csr_ctrl.csr_op != 3'b000 ||
+        core_ctrl_o.illegal_inst || core_ctrl_o.mul_ctrl.mul_en ||
+        core_ctrl_o.csr_ctrl.csr_op != 3'b000 ||
         core_ctrl_o.mem_ctrl.mem_sel || core_ctrl_o.branch_ctrl.branch_sel ||
-        core_ctrl_o.operand_ctrl.op_mux_sel_0 != 2'b00 || core_ctrl_o.operand_ctrl.op_mux_sel_1 != 2'b00;
+        core_ctrl_o.operand_ctrl.op_mux_sel_0 != 2'b00 ||
+        core_ctrl_o.operand_ctrl.op_mux_sel_1 != 2'b00;
     endproperty
     assert property (p_decoder_generates_control)
         else $error("core_decoder_rv32m: instruction is not categorized into a known class");

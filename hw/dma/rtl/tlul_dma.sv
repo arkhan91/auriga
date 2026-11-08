@@ -1,3 +1,26 @@
+/*
+MIT License
+
+Copyright (c) 2020 arkhan91
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
 module tlul_dma #(
     parameter logic [3:0] SOURCE_ID = 4'd2
 ) (
@@ -11,11 +34,11 @@ module tlul_dma #(
 );
     import tlul_pkg::*;
 
-    localparam logic [7:0] ADDR_SRC    = 8'h00;
-    localparam logic [7:0] ADDR_DST    = 8'h04;
-    localparam logic [7:0] ADDR_LENGTH = 8'h08;
-    localparam logic [7:0] ADDR_CTRL   = 8'h0c;
-    localparam logic [7:0] ADDR_STATUS = 8'h10;
+    localparam logic [7:0] ADDRSRC    = 8'h00;
+    localparam logic [7:0] ADDRDST    = 8'h04;
+    localparam logic [7:0] ADDRLENGTH = 8'h08;
+    localparam logic [7:0] ADDRCTRL   = 8'h0c;
+    localparam logic [7:0] ADDRSTATUS = 8'h10;
 
     typedef enum logic [2:0] {
         DMA_IDLE,
@@ -60,15 +83,15 @@ module tlul_dma #(
     assign control_opcode_supported = (control_host_i.a.opcode == TL_A_GET) ||
                                       control_is_write;
     assign control_address_known =
-        (control_host_i.a.address[7:0] == ADDR_SRC) ||
-        (control_host_i.a.address[7:0] == ADDR_DST) ||
-        (control_host_i.a.address[7:0] == ADDR_LENGTH) ||
-        (control_host_i.a.address[7:0] == ADDR_CTRL) ||
-        (control_host_i.a.address[7:0] == ADDR_STATUS);
+        (control_host_i.a.address[7:0] == ADDRSRC) ||
+        (control_host_i.a.address[7:0] == ADDRDST) ||
+        (control_host_i.a.address[7:0] == ADDRLENGTH) ||
+        (control_host_i.a.address[7:0] == ADDRCTRL) ||
+        (control_host_i.a.address[7:0] == ADDRSTATUS);
     assign control_request_aligned = (control_host_i.a.size == 2'd2) &&
                                      (control_host_i.a.address[1:0] == 2'b00);
     assign control_write_blocked = busy_q &&
-        (control_host_i.a.address[7:0] != ADDR_STATUS);
+        (control_host_i.a.address[7:0] != ADDRSTATUS);
     assign control_request_denied = !control_opcode_supported ||
         !control_address_known || !control_request_aligned ||
         control_host_i.a.corrupt ||
@@ -80,7 +103,7 @@ module tlul_dma #(
         control_write_blocked;
     assign control_start = control_host_i.a_valid &&
         control_device_o.a_ready && control_is_write &&
-        (control_host_i.a.address[7:0] == ADDR_CTRL) &&
+        (control_host_i.a.address[7:0] == ADDRCTRL) &&
         control_host_i.a.mask[0] && control_host_i.a.data[0] &&
         !control_request_denied;
     assign src_end = {1'b0, src_q} + {1'b0, length_q};
@@ -143,38 +166,38 @@ module tlul_dma #(
 
                 if (control_host_i.a.opcode == TL_A_GET) begin
                     case (control_host_i.a.address[7:0])
-                        ADDR_SRC: control_d_q.data <= src_q;
-                        ADDR_DST: control_d_q.data <= dst_q;
-                        ADDR_LENGTH: control_d_q.data <= length_q;
-                        ADDR_CTRL: control_d_q.data <= {30'b0, irq_enable_q, 1'b0};
-                        ADDR_STATUS: control_d_q.data <= {29'b0, error_q, done_q, busy_q};
+                        ADDRSRC: control_d_q.data <= src_q;
+                        ADDRDST: control_d_q.data <= dst_q;
+                        ADDRLENGTH: control_d_q.data <= length_q;
+                        ADDRCTRL: control_d_q.data <= {30'b0, irq_enable_q, 1'b0};
+                        ADDRSTATUS: control_d_q.data <= {29'b0, error_q, done_q, busy_q};
                         default: control_d_q.data <= '0;
                     endcase
                 end
 
                 if (control_is_write && !control_request_denied) begin
                     case (control_host_i.a.address[7:0])
-                        ADDR_SRC: begin
+                        ADDRSRC: begin
                             for (int lane = 0; lane < 4; lane++)
                                 if (control_host_i.a.mask[lane])
                                     src_q[lane*8 +: 8] <=
                                         control_host_i.a.data[lane*8 +: 8];
                         end
-                        ADDR_DST: begin
+                        ADDRDST: begin
                             for (int lane = 0; lane < 4; lane++)
                                 if (control_host_i.a.mask[lane])
                                     dst_q[lane*8 +: 8] <=
                                         control_host_i.a.data[lane*8 +: 8];
                         end
-                        ADDR_LENGTH: begin
+                        ADDRLENGTH: begin
                             for (int lane = 0; lane < 4; lane++)
                                 if (control_host_i.a.mask[lane])
                                     length_q[lane*8 +: 8] <=
                                         control_host_i.a.data[lane*8 +: 8];
                         end
-                        ADDR_CTRL: if (control_host_i.a.mask[0])
+                        ADDRCTRL: if (control_host_i.a.mask[0])
                             irq_enable_q <= control_host_i.a.data[1];
-                        ADDR_STATUS: if (control_host_i.a.mask[0]) begin
+                        ADDRSTATUS: if (control_host_i.a.mask[0]) begin
                             if (control_host_i.a.data[1])
                                 done_q <= 1'b0;
                             if (control_host_i.a.data[2])

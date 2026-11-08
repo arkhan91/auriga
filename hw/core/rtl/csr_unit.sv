@@ -95,7 +95,7 @@ module csr_unit (
     priv_level_t priv_level_q, priv_level_d;
 
     // MISA register: RV32IMCS
-    localparam logic [31:0] MISA_VALUE = 32'b01000000_00000000_00000000_00000000 |
+    localparam logic [31:0] MisaValue = 32'b01000000_00000000_00000000_00000000 |
                                          (1 << 8)  | // I - Base Integer
                                          (1 << 12) | // M - Multiply/Divide
                                          (1 << 18) | // S - Supervisor
@@ -106,7 +106,7 @@ module csr_unit (
         if (!arst_ni) begin
             // Machine CSRs
             mstatus_q   <= 32'h0;
-            misa_q      <= MISA_VALUE;
+            misa_q      <= MisaValue;
             mie_q       <= 32'h0;
             mtvec_q     <= 32'h0;
             mscratch_q  <= 32'h0;
@@ -262,6 +262,8 @@ module csr_unit (
                         CSR_SCAUSE:   scause_d   = csr_wdata_i;
                         CSR_STVAL:    stval_d    = csr_wdata_i;
                         CSR_SATP:     satp_d     = csr_wdata_i;
+                        default: begin
+                        end
                     endcase
                 end
 
@@ -271,6 +273,8 @@ module csr_unit (
                         CSR_MIE:      mie_d      = mie_q      | csr_wdata_i;
                         CSR_SSTATUS:  sstatus_d  = sstatus_q  | csr_wdata_i;
                         CSR_SIE:      sie_d      = sie_q      | csr_wdata_i;
+                        default: begin
+                        end
                     endcase
                 end
 
@@ -280,6 +284,8 @@ module csr_unit (
                         CSR_MIE:      mie_d      = mie_q      & ~csr_wdata_i;
                         CSR_SSTATUS:  sstatus_d  = sstatus_q  & ~csr_wdata_i;
                         CSR_SIE:      sie_d      = sie_q      & ~csr_wdata_i;
+                        default: begin
+                        end
                     endcase
                 end
 
@@ -302,6 +308,8 @@ module csr_unit (
                         CSR_SCAUSE:   scause_d   = {27'h0, csr_wdata_i[4:0]};
                         CSR_STVAL:    stval_d    = {27'h0, csr_wdata_i[4:0]};
                         CSR_SATP:     satp_d     = {27'h0, csr_wdata_i[4:0]};
+                        default: begin
+                        end
                     endcase
                 end
 
@@ -311,6 +319,8 @@ module csr_unit (
                         CSR_MIE:      mie_d      = mie_q      | {27'h0, csr_wdata_i[4:0]};
                         CSR_SSTATUS:  sstatus_d  = sstatus_q  | {27'h0, csr_wdata_i[4:0]};
                         CSR_SIE:      sie_d      = sie_q      | {27'h0, csr_wdata_i[4:0]};
+                        default: begin
+                        end
                     endcase
                 end
 
@@ -320,7 +330,11 @@ module csr_unit (
                         CSR_MIE:      mie_d      = mie_q      & ~{27'h0, csr_wdata_i[4:0]};
                         CSR_SSTATUS:  sstatus_d  = sstatus_q  & ~{27'h0, csr_wdata_i[4:0]};
                         CSR_SIE:      sie_d      = sie_q      & ~{27'h0, csr_wdata_i[4:0]};
+                        default: begin
+                        end
                     endcase
+                end
+                default: begin
                 end
             endcase
         end

@@ -43,7 +43,6 @@ module mul_div_unit (
     input  logic [31:0]         operand_b_i,      // Second operand
     input  mul_op_t             mul_op_i,         // Operation type
     input  logic                valid_i,          // Input valid
-    
     output logic [31:0]         result_o,         // Result output
     output logic                result_valid_o,   // Result valid
     output logic                busy_o            // Unit busy
@@ -53,18 +52,14 @@ module mul_div_unit (
     logic [31:0] operand_a_q, operand_b_q;
     mul_op_t     mul_op_q;
     logic        valid_q;
-    
     // Multiplication signals
     logic [63:0] mul_result_unsigned;
     logic [63:0] mul_result_signed;
     logic [63:0] mul_result_signed_unsigned;
-    
     // Division signals
     logic [31:0] div_result, rem_result;
     logic        div_by_zero;
-    
     logic [31:0] extended_a, extended_b;
-    
     // Stage 1: Register inputs
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni) begin
@@ -79,27 +74,20 @@ module mul_div_unit (
             valid_q     <= valid_i;
         end
     end
-    
     // ========================
     // Multiplication Logic
     // ========================
-    
     // Unsigned multiplication (64-bit result)
     assign mul_result_unsigned = operand_a_q * operand_b_q;
-    
     // Signed multiplication (64-bit result)
     assign mul_result_signed = $signed(operand_a_q) * $signed(operand_b_q);
-    
-    // Signed x Unsigned multiplication 
+    // Signed x Unsigned multiplication
     assign mul_result_signed_unsigned = $signed(operand_a_q) * operand_b_q;
-    
     // ========================
     // Division Logic
     // ========================
-    
     // Detect divide by zero
     assign div_by_zero = (operand_b_q == 32'b0);
-    
     // Signed division
     always_comb begin
         if (div_by_zero) begin
@@ -110,9 +98,7 @@ module mul_div_unit (
             rem_result = $signed(operand_a_q) % $signed(operand_b_q);
         end
     end
-    
     logic [31:0] div_result_unsigned, rem_result_unsigned;
-    
     // Unsigned division
     always_comb begin
         if (div_by_zero) begin
@@ -123,17 +109,15 @@ module mul_div_unit (
             rem_result_unsigned = operand_a_q % operand_b_q;
         end
     end
-    
     // ========================
     // Result Multiplexer
     // ========================
-    
     always_comb begin
         case (mul_op_q)
             MUL:    result_o = mul_result_unsigned[31:0];      // Lower 32 bits of unsigned multiply
             MULH:   result_o = mul_result_signed[63:32];       // Upper 32 bits of signed x signed
-            MULHSU: result_o = mul_result_signed_unsigned[63:32]; // Upper 32 bits of signed x unsigned
-            MULHU:  result_o = mul_result_unsigned[63:32];     // Upper 32 bits of unsigned x unsigned
+            MULHSU: result_o = mul_result_signed_unsigned[63:32];
+            MULHU:  result_o = mul_result_unsigned[63:32];     // Upper 32 bits, unsigned multiply
             DIV:    result_o = div_result;                     // Signed division
             DIVU:   result_o = div_result_unsigned;            // Unsigned division
             REM:    result_o = rem_result;                     // Signed remainder
@@ -141,10 +125,8 @@ module mul_div_unit (
             default: result_o = 32'b0;
         endcase
     end
-    
     // Output valid signal (pipelined by one cycle)
     assign result_valid_o = valid_q;
-    
     // Unit busy when processing (can be extended for multi-cycle operations)
     assign busy_o = valid_q;
 

@@ -28,7 +28,7 @@ LDFLAGS_LD = -Tlink.ld -nodefaultlibs
 # ============================================
 # Default target
 # ============================================
-.PHONY: all clean run_simple run_ld run_smoke help check_toolchain
+.PHONY: all clean run_simple run_ld run_smoke run_soc_wrapper_smoke help check_toolchain
 
 all: check_toolchain hello_simple hello_ld
 	@echo "✓ Build complete"
@@ -44,6 +44,7 @@ help:
 	@echo "  make run_simple    - Build and run simple on emulator"
 	@echo "  make run_ld        - Build and run linker script on emulator"
 	@echo "  make run_smoke     - Check an RV32I C program in the emulator"
+	@echo "  make run_soc_wrapper_smoke - Build integrated SoC peripheral/DMA firmware"
 	@echo "  make mem_simple    - Generate .mem file (simple)"
 	@echo "  make mem_ld        - Generate .mem file (linker script)"
 	@echo "  make analyze_simple - Show ELF details (simple)"
@@ -71,7 +72,7 @@ hello_world.bin: hello_world.elf
 	@echo "[SIMPLE] Converting to binary..."
 	$(OBJCOPY) -O binary $< $@
 
-hello_world.mem: hello_world.bin
+hello_world.mem: hello_world.bin hex_to_mem.py
 	@echo "[SIMPLE] Generating .mem file..."
 	python3 hex_to_mem.py $< $@
 
@@ -103,7 +104,7 @@ hello_world_ld.bin: hello_world_ld.elf
 	@echo "[LINKER] Converting to binary..."
 	$(OBJCOPY) -O binary $< $@
 
-hello_world_ld.mem: hello_world_ld.bin
+hello_world_ld.mem: hello_world_ld.bin hex_to_mem.py
 	@echo "[LINKER] Generating .mem file..."
 	python3 hex_to_mem.py $< $@
 
@@ -117,8 +118,21 @@ core_smoke.elf: core_smoke.c core_smoke.S link.ld | check_toolchain
 core_smoke.bin: core_smoke.elf
 	$(OBJCOPY) -O binary $< $@
 
-core_smoke.mem: core_smoke.bin
+core_smoke.mem: core_smoke.bin hex_to_mem.py
 	python3 hex_to_mem.py $< $@
+
+soc_wrapper_smoke.elf: core_smoke.S auriga_soc_wrapper_smoke.c link.ld | check_toolchain
+	@echo "[SMOKE] Building integrated SoC wrapper test..."
+	$(CC) $(CFLAGS_LD) -march=rv32i -o $@ core_smoke.S auriga_soc_wrapper_smoke.c
+
+soc_wrapper_smoke.bin: soc_wrapper_smoke.elf
+	$(OBJCOPY) -O binary $< $@
+
+soc_wrapper_smoke.mem: soc_wrapper_smoke.bin hex_to_mem.py
+	python3 hex_to_mem.py $< $@
+
+run_soc_wrapper_smoke: check_toolchain soc_wrapper_smoke.mem
+	$(MAKE) -C ../../hw/system/verilator_tb wrapper-smoke
 
 run_smoke: check_toolchain core_smoke.mem
 	$(MAKE) -C ../../emulator clean all SIM_ARGS=+riscv_smoke
@@ -152,6 +166,7 @@ clean:
 	rm -f hello_world.elf hello_world.bin hello_world.mem
 	rm -f hello_world_ld.elf hello_world_ld.bin hello_world_ld.mem
 	rm -f core_smoke.elf core_smoke.bin core_smoke.mem
+	rm -f soc_wrapper_smoke.elf soc_wrapper_smoke.bin soc_wrapper_smoke.mem
 	@echo "✓ Clean complete"
 
 # ============================================

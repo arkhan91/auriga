@@ -97,6 +97,7 @@ VFILES	=	$(RTLDIR)/core/rtl/core_pkg.sv \
 			$(RTLDIR)/core/rtl/core_writeback.sv \
 			$(RTLDIR)/core/rtl/forwarding_unit.sv \
 			$(RTLDIR)/core/rtl/hazard_detection_unit.sv \
+			$(RTLDIR)/core/rtl/core_debug_control.sv \
 			$(RTLDIR)/core/rtl/mul_div_unit.sv \
 			$(RTLDIR)/core/rtl/csr_unit.sv \
 			$(RTLDIR)/core/rtl/core.sv \

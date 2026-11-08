@@ -24,7 +24,7 @@ auriga/
 ├── obj_dir/               # Verilator-generated C++ output
 ├── hw/                    # HDL source organized by subsystem ✓
 ├── sw/                    # Software & benchmarks ✓
-├── syn/                   # Synthesis files
+├── implementation/        # Current ASIC/FPGA flows; legacy Genus archived here
 └── test/                  # [EMPTY] Should contain tests
 ```
 
@@ -279,15 +279,15 @@ SECTIONS {
 - Well-documented with section explanations
 - Entry point: `_start`
 
-### SYN/ - Synthesis Infrastructure
+### IMPLEMENTATION/ - ASIC and FPGA Infrastructure
 ```
-syn/
-├── syn.csh                 # Synthesis script (csh)
-├── fileslist.f             # Source list for synthesis
-├── 2_fixsdc.pl             # SDC constraint fixer
-└── elab_map.gen            # Elaboration mapping
+implementation/
+├── asic/                   # LibreLane SKY130A configuration
+├── fpga/xilinx/            # Vivado project template
+└── legacy_genus/           # Preserved former syn/ files
 ```
-**Status**: ⚠️ Scripts exist but rarely used; workflow unclear
+**Status**: Active LibreLane and Xilinx scaffolds; archived Genus sources are
+incomplete and not used by current implementation flows.
 
 ### DEBUGGER/ & TEST/
 ```
@@ -409,7 +409,8 @@ sw/simple/
 - ~15 generated files mixed with sources
 
 **8. Synthesis Workflow Unclear**
-- `syn/` scripts exist but:
+- Archived Genus files were originally in `syn/`; they have been moved to
+  `implementation/legacy_genus/` and are not an active flow.
   - Not documented in main README
   - Not integrated into build system
   - No clear "make synthesize" flow
@@ -643,8 +644,10 @@ auriga/
 │       ├── link.ld
 │       └── verilator_rv_tb_main.cpp
 │
-├── syn/
-│   ├── syn.csh
+├── implementation/
+│   ├── asic/
+│   ├── fpga/xilinx/
+│   └── legacy_genus/
 │   ├── fileslist.f
 │   ├── 2_fixsdc.pl
 │   └── elab_map.gen

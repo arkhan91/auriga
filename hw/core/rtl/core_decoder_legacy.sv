@@ -34,7 +34,7 @@ Description   : Core decoder module for RISC-V processor.
 
 import core_pkg::*; // Import package containing core-specific types and constants.
 
-module core_decoder (
+module core_decoder_legacy (
     input  logic                  clk_i,             // Clock signal
     input  logic                  arst_ni,           // Asynchronous reset (active low)
     input  logic                  stall_i,           // stalling
@@ -64,7 +64,7 @@ module core_decoder (
     reg_addr_t      regfile_addr;                    // Register file addresses
     logic [31:0]    imm_full;                        // Full immediate value
     logic [31:0]    program_cnt_q;                   // Program counter (sequential)
-    
+
     logic           is_mul_div;                      // M extension instruction detected
     logic           is_mul;                          // Multiplication detected
     logic           is_div;                          // Division detected
@@ -89,7 +89,7 @@ module core_decoder (
         mul_op = MUL;  // Default
         is_mul = 1'b0;
         is_div = 1'b0;
-        
+
         if (is_mul_div) begin
             case (instruction_i[14:12])
                 3'b000: begin
@@ -133,30 +133,30 @@ module core_decoder (
     // ========================
     // Immediate Decoding Function
     // ========================
-    function logic [31:0] decode_immediate(input logic [31:0] instruction);
+    function automatic logic [31:0] decode_immediate(input logic [31:0] instruction);
         logic [31:0] imm;
 
         case (opcode_t'(instruction[6:0]))
             // I-type immediate
             OP_IMM_TYPE, LOAD_TYPE, JALR_TYPE: 
                 imm = {{20{instruction[31]}}, instruction[31:20]};
-            
+
             // S-type immediate
-            STORE_TYPE: 
+            STORE_TYPE:
                 imm = {{20{instruction[31]}}, instruction[31:25], instruction[11:7]};
-            
+
             // B-type immediate
-            BRANCH_TYPE: 
+            BRANCH_TYPE:
                 imm = {{20{instruction[31]}}, instruction[7], instruction[30:25], instruction[11:8], 1'b0};
-            
+
             // U-type immediate
             LUI_TYPE, AUIPC_TYPE: 
                 imm = {instruction[31:12], 12'b0};
-            
+
             // J-type immediate
             JAL_TYPE: 
                 imm = {{12{instruction[31]}}, instruction[19:12], instruction[20], instruction[30:21], 1'b0};
-            
+
             default: imm = '0;
         endcase
         return imm;
@@ -186,9 +186,9 @@ module core_decoder (
     // ========================
     // ALU Operand Selection
     // ========================
-    assign operands_o.op_a = (operand_ctrl.op_mux_sel_0 == REG_OPERAND) ? rs1_data : 
+    assign operands_o.op_a = (operand_ctrl.op_mux_sel_0 == REG_OPERAND) ? rs1_data :
                              (operand_ctrl.op_mux_sel_0 == IMEDATE) ? imm_full : 32'b0;
-    assign operands_o.op_b = (operand_ctrl.op_mux_sel_1 == REG_OPERAND) ? rs2_data : 
+    assign operands_o.op_b = (operand_ctrl.op_mux_sel_1 == REG_OPERAND) ? rs2_data :
                              (operand_ctrl.op_mux_sel_1 == IMEDATE) ? imm_full : 32'b0;
     // Special handling for M-extension operands
     always_comb begin
@@ -387,4 +387,4 @@ module core_decoder (
     assign core_ctrl_o = core_ctrl_q;
     assign program_cnt_o = program_cnt_q;
 
-endmodule : core_decoder
+endmodule : core_decoder_legacy

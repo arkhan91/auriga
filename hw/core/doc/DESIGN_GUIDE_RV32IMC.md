@@ -4,7 +4,7 @@
 > This guide includes historical and target-architecture material. Instruction
 > lists and pipeline estimates below are not compliance evidence. The active
 > top-level interface and focused regression coverage are described in
-> `hw/core/README.md` and `doc/core/RV32IMCSR_SPEC.md`.
+> `hw/core/README.md` and `hw/core/doc/RV32IMCSR_SPEC.md`.
 
 ---
 

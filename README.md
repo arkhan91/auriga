@@ -104,6 +104,10 @@ open doc/DESIGN_GUIDE_RV32IMC.md  # Full architecture
 | [DESIGN_GUIDE_RV32IMC.md](doc/DESIGN_GUIDE_RV32IMC.md) | Complete architecture (2,300 lines) |
 | [IMPLEMENTATION_SUMMARY.md](doc/IMPLEMENTATION_SUMMARY.md) | Feature summary & status |
 | [docs/BUILD.md](docs/BUILD.md) | Detailed build instructions |
+| [docs/PROJECT_GRAPH.md](docs/PROJECT_GRAPH.md) | RTL, SoC, and firmware verification graph |
+| [implementation/README.md](implementation/README.md) | ASIC LibreLane and FPGA implementation setup |
+| [implementation/asic/README.md](implementation/asic/README.md) | SKY130A RTL-to-GDS flow and limitations |
+| [implementation/fpga/README.md](implementation/fpga/README.md) | Xilinx Vivado project setup |
 | [docs/TILELINK_SOC_GUIDE.md](docs/TILELINK_SOC_GUIDE.md) | Configurable TileLink-UL SoC integration |
 | [docs/STRUCTURE.md](docs/STRUCTURE.md) | Project organization |
 | [sw/simple/LINKER_SCRIPT_GUIDE.md](sw/simple/LINKER_SCRIPT_GUIDE.md) | Linker script explanation |
@@ -143,12 +147,20 @@ auriga/
 ├── docs/                 # Meta documentation (build, structure, etc.)
 │
 ├── hw/                   # Hardware RTL
+│   ├── auriga/           # Integrated Auriga SoC wrapper
+│   │   ├── auriga_soc_wrapper.sv
+│   │   └── tb/            # Wrapper integration testbench
+│   │       └── tb_auriga_soc_wrapper.sv
 │   ├── core/             # CPU core
 │   ├── debug/jtag/        # JTAG transport and RISC-V debug module
 │   ├── interconnects/tilelink/ # TileLink-UL package, fabric, core bridge, and documentation
 │   ├── memory/           # TileLink RAM, ROM, TCM, cache and tests
 │   ├── peripherals/      # TileLink GPIO, timer, UART and SPI
-│   └── system/           # Configurable SoC top
+│   └── system/           # Configurable SoC top, CRU, and tests
+├── implementation/       # Separate ASIC and FPGA implementation flows
+│   ├── asic/             # LibreLane SKY130A configuration
+│   ├── fpga/xilinx/      # Vivado project generator
+│   └── legacy_genus/     # Archived former syn/ setup
 │
 ├── sw/                   # Software (C programs)
 │   ├── simple/           # Hello World & examples

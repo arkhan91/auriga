@@ -1,3 +1,26 @@
+/*
+MIT License
+
+Copyright (c) 2020 arkhan91
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
 module tlul_cache #(
     parameter int unsigned CACHE_SIZE_BYTES = 256,
     parameter int unsigned LINE_WORDS = 4
@@ -17,13 +40,13 @@ module tlul_cache #(
 );
     import tlul_pkg::*;
 
-    localparam int unsigned NUM_LINES =
+    localparam int unsigned NumLines =
         CACHE_SIZE_BYTES / (4 * LINE_WORDS);
-    localparam int unsigned INDEX_WIDTH = $clog2(NUM_LINES);
-    localparam int unsigned OFFSET_WIDTH = $clog2(LINE_WORDS);
-    localparam int unsigned TAG_WIDTH = 32 - 2 - INDEX_WIDTH - OFFSET_WIDTH;
-    localparam logic [OFFSET_WIDTH-1:0] LAST_WORD =
-        OFFSET_WIDTH'(LINE_WORDS - 1);
+    localparam int unsigned IndexWidth = $clog2(NumLines);
+    localparam int unsigned OffsetWidth = $clog2(LINE_WORDS);
+    localparam int unsigned TagWidth = 32 - 2 - IndexWidth - OffsetWidth;
+    localparam logic [OffsetWidth-1:0] LastWord =
+        OffsetWidth'(LINE_WORDS - 1);
 
     typedef enum logic [2:0] {
         IDLE,
@@ -35,30 +58,30 @@ module tlul_cache #(
     } state_t;
 
     state_t state_q;
-    logic [31:0] data_q [NUM_LINES][LINE_WORDS];
-    logic [TAG_WIDTH-1:0] tag_q [NUM_LINES];
-    logic valid_q [NUM_LINES];
+    logic [31:0] data_q [NumLines][LINE_WORDS];
+    logic [TagWidth-1:0] tag_q [NumLines];
+    logic valid_q [NumLines];
     logic [31:0] address_q;
     logic [31:0] write_data_q;
     logic [3:0] byte_en_q;
-    logic [INDEX_WIDTH-1:0] index_q;
-    logic [OFFSET_WIDTH-1:0] word_q;
-    logic [TAG_WIDTH-1:0] tag_saved_q;
-    logic [OFFSET_WIDTH-1:0] fill_word_q;
+    logic [IndexWidth-1:0] index_q;
+    logic [OffsetWidth-1:0] word_q;
+    logic [TagWidth-1:0] tag_saved_q;
+    logic [OffsetWidth-1:0] fill_word_q;
     logic error_q;
     logic hit;
 
     initial begin
-        if (NUM_LINES < 2 || (NUM_LINES & (NUM_LINES - 1)) != 0)
+        if (NumLines < 2 || (NumLines & (NumLines - 1)) != 0)
             $fatal(1, "CACHE_SIZE_BYTES must produce a power-of-two line count >= 2");
         if (LINE_WORDS < 2 || (LINE_WORDS & (LINE_WORDS - 1)) != 0)
             $fatal(1, "LINE_WORDS must be a power of two >= 2");
     end
 
     always_comb begin
-        hit = valid_q[core_addr_i[2 + OFFSET_WIDTH + INDEX_WIDTH - 1 : 2 + OFFSET_WIDTH]] &&
-              tag_q[core_addr_i[2 + OFFSET_WIDTH + INDEX_WIDTH - 1 : 2 + OFFSET_WIDTH]] ==
-              core_addr_i[31 : 2 + OFFSET_WIDTH + INDEX_WIDTH];
+          hit = valid_q[core_addr_i[2 + OffsetWidth + IndexWidth - 1 : 2 + OffsetWidth]] &&
+              tag_q[core_addr_i[2 + OffsetWidth + IndexWidth - 1 : 2 + OffsetWidth]] ==
+              core_addr_i[31 : 2 + OffsetWidth + IndexWidth];
     end
 
     always_comb begin
@@ -69,8 +92,8 @@ module tlul_cache #(
             tl_o.a.opcode = TL_A_GET;
             tl_o.a.size = 2'd2;
             tl_o.a.source = 4'd0;
-            tl_o.a.address = (address_q & ~(32'hffff_ffff >> (32 - (OFFSET_WIDTH + 2)))) +
-                             ({{(32-OFFSET_WIDTH-2){1'b0}}, fill_word_q, 2'b00});
+            tl_o.a.address = (address_q & ~(32'hffff_ffff >> (32 - (OffsetWidth + 2)))) +
+                             ({{(32-OffsetWidth-2){1'b0}}, fill_word_q, 2'b00});
             tl_o.a.mask = 4'b1111;
         end else if (state_q == ISSUE_STORE) begin
             tl_o.a_valid = 1'b1;
@@ -92,8 +115,8 @@ module tlul_cache #(
             core_rdata_o = data_q[index_q][word_q];
         else if (state_q == IDLE && core_req_i && !core_we_i && hit)
             core_rdata_o = data_q[
-                core_addr_i[2 + OFFSET_WIDTH + INDEX_WIDTH - 1 : 2 + OFFSET_WIDTH]
-            ][core_addr_i[2 + OFFSET_WIDTH - 1 : 2]];
+                core_addr_i[2 + OffsetWidth + INDEX_WIDTH - 1 : 2 + OffsetWidth]
+            ][core_addr_i[2 + OffsetWidth - 1 : 2]];
         if (state_q == IDLE && core_req_i && !core_we_i && hit)
             core_ready_o = 1'b1;
     end
@@ -109,7 +132,7 @@ module tlul_cache #(
             tag_saved_q <= '0;
             fill_word_q <= '0;
             error_q <= 1'b0;
-            for (int line = 0; line < NUM_LINES; line++) begin
+            for (int line = 0; line < NumLines; line++) begin
                 valid_q[line] <= 1'b0;
                 tag_q[line] <= '0;
             end
@@ -120,21 +143,21 @@ module tlul_cache #(
                         address_q <= core_addr_i;
                         write_data_q <= core_wdata_i;
                         byte_en_q <= core_byte_en_i;
-                        index_q <= core_addr_i[2 + OFFSET_WIDTH + INDEX_WIDTH - 1 :
-                                               2 + OFFSET_WIDTH];
-                        word_q <= core_addr_i[2 + OFFSET_WIDTH - 1 : 2];
+                        index_q <= core_addr_i[2 + OffsetWidth + IndexWidth - 1 :
+                                               2 + OffsetWidth];
+                        word_q <= core_addr_i[2 + OffsetWidth - 1 : 2];
                         state_q <= ISSUE_STORE;
                         error_q <= 1'b0;
                     end else if (core_req_i && !hit) begin
                         address_q <= core_addr_i;
-                        index_q <= core_addr_i[2 + OFFSET_WIDTH + INDEX_WIDTH - 1 :
-                                               2 + OFFSET_WIDTH];
+                        index_q <= core_addr_i[2 + OffsetWidth + IndexWidth - 1 :
+                                               2 + OffsetWidth];
                         valid_q[core_addr_i[
-                            2 + OFFSET_WIDTH + INDEX_WIDTH - 1 : 2 + OFFSET_WIDTH
+                            2 + OffsetWidth + IndexWidth - 1 : 2 + OffsetWidth
                         ]] <= 1'b0;
-                        word_q <= core_addr_i[2 + OFFSET_WIDTH - 1 : 2];
+                        word_q <= core_addr_i[2 + OffsetWidth - 1 : 2];
                         tag_saved_q <= core_addr_i[31 :
-                                                   2 + OFFSET_WIDTH + INDEX_WIDTH];
+                                                   2 + OffsetWidth + IndexWidth];
                         fill_word_q <= '0;
                         state_q <= ISSUE_FILL;
                         error_q <= 1'b0;
@@ -153,7 +176,7 @@ module tlul_cache #(
                             state_q <= RESPOND;
                         end else begin
                             data_q[index_q][fill_word_q] <= tl_i.d.data;
-                            if (fill_word_q == LAST_WORD) begin
+                            if (fill_word_q == LastWord) begin
                                 tag_q[index_q] <= tag_saved_q;
                                 valid_q[index_q] <= 1'b1;
                                 state_q <= RESPOND;
@@ -175,7 +198,7 @@ module tlul_cache #(
                         if (!tl_i.d.denied && tl_i.d.source == 4'd0 &&
                             tl_i.d.opcode == TL_D_ACCESS_ACK &&
                             valid_q[index_q] && tag_q[index_q] == address_q[
-                                31 : 2 + OFFSET_WIDTH + INDEX_WIDTH]) begin
+                                31 : 2 + OffsetWidth + IndexWidth]) begin
                             for (int lane = 0; lane < 4; lane++) begin
                                 if (byte_en_q[lane])
                                     data_q[index_q][word_q][lane*8 +: 8] <=

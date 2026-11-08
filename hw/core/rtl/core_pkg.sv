@@ -54,24 +54,24 @@ package core_pkg;
     // ---------------------------------
     // Configurable Parameter Definitions
     // ---------------------------------
-    localparam int unsigned REG_ADDR_WIDTH  = 5;    // Width of register addresses (32 registers)
-    localparam int unsigned ALU_OP_WIDTH    = 3;    // Width of ALU operation codes
-    localparam int unsigned OPCODE_WIDTH    = 7;    // Width of instruction opcodes
-    localparam int unsigned FUNCT3_WIDTH    = 3;    // Width of funct3 field
-    localparam int unsigned FUNCT7_WIDTH    = 7;    // Width of funct7 field
-    localparam int unsigned DATA_WIDTH      = 32;   // Width of data (word size)
-    localparam int unsigned CSR_ADDR_WIDTH  = 12;   // Width of CSR addresses
-    localparam int unsigned EXCEPTION_WIDTH = 6;    // Width of exception codes
+    localparam int unsigned RegAddrWidth    = 5;    // Width of register addresses (32 registers)
+    localparam int unsigned AluOpWidth      = 3;    // Width of ALU operation codes
+    localparam int unsigned OpcodeWidth     = 7;    // Width of instruction opcodes
+    localparam int unsigned Funct3Width     = 3;    // Width of funct3 field
+    localparam int unsigned Funct7Width     = 7;    // Width of funct7 field
+    localparam int unsigned DataWidth       = 32;   // Width of data (word size)
+    localparam int unsigned CsrAddrWidth    = 12;   // Width of CSR addresses
+    localparam int unsigned EXCEPTIONWIDTH  = 6;    // Width of exception codes
 
 
 
-    typedef logic [DATA_WIDTH-1:0] data_t;
+    typedef logic [DataWidth-1:0] data_t;
     // XLEN is same as DATA_WIDTH in this design, alias is already defined.
 
     // ---------------------------------
     // Opcode Definitions
     // ---------------------------------
-    typedef enum logic [OPCODE_WIDTH-1:0] {
+    typedef enum logic [OpcodeWidth-1:0] {
         LOAD_TYPE         = 7'b000_0011,  // Load instructions
         STORE_TYPE        = 7'b010_0011,  // Store instructions
         BRANCH_TYPE       = 7'b110_0011,  // Branch instructions
@@ -89,7 +89,7 @@ package core_pkg;
     // ---------------------------------
     // ALU Operations
     // ---------------------------------
-    typedef enum logic [ALU_OP_WIDTH-1:0] {
+    typedef enum logic [AluOpWidth-1:0] {
         ADD_SUB     = 3'b000,   // Addition/Subtraction
         SLL         = 3'b001,   // Logical shift left
         SLT         = 3'b010,   // Set less than (signed)
@@ -105,7 +105,7 @@ package core_pkg;
     // ---------------------------------
     // MUL Operations
     // ---------------------------------
-    typedef enum logic [ALU_OP_WIDTH-1:0] {
+    typedef enum logic [AluOpWidth-1:0] {
         MUL         = 3'b000,   // MULTIPLY
         MULH        = 3'b001,   // MULTIPLY
         MULHSU      = 3'b010,   // MULTIPLY
@@ -119,7 +119,7 @@ package core_pkg;
     // ---------------------------------
     // Load and Store Operations
     // ---------------------------------
-    typedef enum logic [FUNCT3_WIDTH-1:0] {
+    typedef enum logic [Funct3Width-1:0] {
         LB_SB       = 3'b000,   // Load byte/Store byte
         LH_SH       = 3'b001,   // Load half-word/Store half-word
         LW_SW       = 3'b010,   // Load word/Store word
@@ -132,7 +132,7 @@ package core_pkg;
     // ---------------------------------
     // Branch Operations
     // ---------------------------------
-    typedef enum logic [FUNCT3_WIDTH-1:0] {
+    typedef enum logic [Funct3Width-1:0] {
         BEQ         = 3'b000,   // Branch if equal
         BNE         = 3'b001,   // Branch if not equal
         BLT         = 3'b100,   // Branch if less than (signed)
@@ -140,11 +140,10 @@ package core_pkg;
         BLTU        = 3'b110,   // Branch if less than (unsigned)
         BGEU        = 3'b111    // Branch if greater or equal (unsigned)
     } branch_op_t;
-    
     // ---------------------------------
     // CSR Operations
     // ---------------------------------
-    typedef enum logic [FUNCT3_WIDTH-1:0] {
+    typedef enum logic [Funct3Width-1:0] {
         CSR_NOP     = 3'b000,   // No operation
         CSRRW       = 3'b001,   // Atomic Read/Write
         CSRRS       = 3'b010,   // Atomic Read/Set
@@ -221,14 +220,14 @@ package core_pkg;
     PRIV_S = 2'b01,  // Supervisor mode
     PRIV_M = 2'b11   // Machine mode
   } priv_level_t;
-    localparam logic [CSR_ADDR_WIDTH-1:0] CSR_MSTATUS_ADDR = 12'h300;
-    localparam logic [CSR_ADDR_WIDTH-1:0] CSR_MEPC_ADDR    = 12'h341;
-    localparam logic [CSR_ADDR_WIDTH-1:0] CSR_MTVEC_ADDR   = 12'h305;
+    localparam logic [CsrAddrWidth-1:0] CsrMstatusAddr = 12'h300;
+    localparam logic [CsrAddrWidth-1:0] CsrMepcAddr      = 12'h341;
+    localparam logic [CsrAddrWidth-1:0] CsrMtvecAddr     = 12'h305;
 
     // ---------------------------------
     // Exception Codes
     // ---------------------------------
-    typedef enum logic [EXCEPTION_WIDTH-1:0] {
+    typedef enum logic [EXCEPTIONWIDTH-1:0] {
         INST_ADDR_MISALIGN = 6'b000000,  // Instruction address misaligned
         INST_ACCESS_FAULT  = 6'b000001,  // Instruction access fault
         ILLEGAL_INST       = 6'b000010,  // Illegal instruction
@@ -250,7 +249,8 @@ package core_pkg;
     // Atomic Operations
     // ---------------------------------
     typedef enum logic [4:0] {
-        AMO_LR, AMO_SC, AMO_SWAP, AMO_ADD, AMO_XOR, AMO_AND, AMO_OR, AMO_MIN, AMO_MAX, AMO_MINU, AMO_MAXU
+        AMO_LR, AMO_SC, AMO_SWAP, AMO_ADD, AMO_XOR, AMO_AND,
+        AMO_OR, AMO_MIN, AMO_MAX, AMO_MINU, AMO_MAXU
     } amo_op_t;
 
     typedef enum logic [1:0] {
@@ -271,11 +271,11 @@ package core_pkg;
     // Register Address Structure
     // ---------------------------------
     typedef struct packed {
-        logic [REG_ADDR_WIDTH-1:0] rs1_addr;    // Source register 1 address
+        logic [REG_ADDR_W-1:0] rs1_addr;      // Source register 1 address
         logic                      rs1_addr_sel;// Source register 1 select
-        logic [REG_ADDR_WIDTH-1:0] rs2_addr;    // Source register 2 address
+        logic [REG_ADDR_W-1:0] rs2_addr;      // Source register 2 address
         logic                      rs2_addr_sel;// Source register 2 select
-        logic [REG_ADDR_WIDTH-1:0] rd_addr;     // Destination register address
+        logic [REG_ADDR_W-1:0] rd_addr;       // Destination register address
         logic                      rd_addr_sel; // Destination register select
     } reg_addr_t;
 
@@ -311,8 +311,8 @@ package core_pkg;
     // ---------------------------------
     typedef struct packed {
         csr_op_t                   csr_op;   // CSR operation
-        logic [CSR_ADDR_WIDTH-1:0] csr_addr; // CSR address
-        logic [DATA_WIDTH-1:0]     csr_data; // CSR data
+        logic [CsrAddrWidth-1:0] csr_addr; // CSR address
+        logic [DataWidth-1:0]     csr_data; // CSR data
     } csr_ctrl_t;
 
     // ---------------------------------
@@ -338,7 +338,7 @@ package core_pkg;
         operand_sel_t                   op_mux_sel_0; // Operand A select
         operand_sel_t                   op_mux_sel_1; // Operand B select
         logic                           sign_ext_sel; // Sign extension select
-        logic [REG_ADDR_WIDTH-1:0]      rd_addr;      // Destination register address
+        logic [REG_ADDR_W-1:0]          rd_addr;      // Destination register address
     } operand_ctrl_t;
 
     // -------------------------------------------------------
@@ -362,30 +362,30 @@ package core_pkg;
     // ALU Result Structure
     // -------------------------------------------------------
     typedef struct packed {
-        logic [DATA_WIDTH-1:0]    alu_out;      // ALU output
-        logic [DATA_WIDTH:0]      adder;        // Adder output (carry included)
+        logic [DataWidth-1:0]    alu_out;      // ALU output
+        logic [DataWidth:0]      adder;        // Adder output (carry included)
         logic                     compare;      // Comparison result
         logic                     zero;         // Zero flag
         logic                     branch_taken; // Branch taken flag
-        logic [DATA_WIDTH-1:0]    branch_target;// Branch target address
+        logic [DataWidth-1:0]    branch_target;// Branch target address
     } alu_result_t;
 
     // ---------------------------------
     // Operand Structure
     // ---------------------------------
     typedef struct packed {
-        logic [DATA_WIDTH-1:0] op_a;            // Operand A
-        logic [DATA_WIDTH-1:0] op_b;            // Operand B
-        logic [DATA_WIDTH-1:0] store_data;      // Unmodified rs2 value for stores
-        logic [DATA_WIDTH-1:0] sign_extended;   // Immediate/sign-extended value
+        logic [DataWidth-1:0] op_a;            // Operand A
+        logic [DataWidth-1:0] op_b;            // Operand B
+        logic [DataWidth-1:0] store_data;      // Unmodified rs2 value for stores
+        logic [DataWidth-1:0] sign_extended;   // Immediate/sign-extended value
     } operands_t;
 
     // -------------------------------------------------------
     // Memory Result Structure
     // -------------------------------------------------------
     typedef struct packed {
-        logic [DATA_WIDTH-1:0]    mem_data_out; // Memory data output
-        logic [(DATA_WIDTH/8)-1:0] byte_enable; // Byte enable signals
+        logic [DataWidth-1:0]    mem_data_out; // Memory data output
+        logic [(DataWidth/8)-1:0] byte_enable; // Byte enable signals
     } memory_result_t;
 
 // --------------------------------------------------

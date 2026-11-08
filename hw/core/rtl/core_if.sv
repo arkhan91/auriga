@@ -31,7 +31,7 @@ Description   : Branch selector
 
 interface inst_memory_if #(
     parameter integer unsigned    ADDR_WIDTH        = 32,
-    parameter integer unsigned    DATA_WIDTH        = 32   
+    parameter integer unsigned    DATA_WIDTH        = 32
     )();
     logic req;
     logic grnt;
@@ -62,7 +62,6 @@ interface data_memory_if #(
     parameter integer unsigned    ADDR_WIDTH        = 32,
     parameter integer unsigned    DATA_WIDTH        = 32,
     parameter integer unsigned    BEAT_SIZE         = 8
-        
     )();
     logic req;
     logic grnt;
@@ -84,7 +83,7 @@ interface data_memory_if #(
         output wen,
         input  rdata,
         output ren,
-        output beat,
+        output beat
 
     );
 
@@ -97,7 +96,7 @@ interface data_memory_if #(
         input wen,
         output  rdata,
         input ren,
-        input beat,
+        input beat
     );
 
 

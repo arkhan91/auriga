@@ -1,6 +1,6 @@
-# Core CPU - Auriga RV32IMC
+# Core CPU - Auriga RV32IM
 
-The Auriga SystemVerilog processor core targets RV32IMC. The focused core tests
+The Auriga SystemVerilog processor core targets RV32IM. The focused core tests
 documented here are regression checks, not proof of full ISA compliance.
 
 ## Architecture Overview
@@ -54,7 +54,7 @@ rtl/
 │
 ├── core_fetch.sv                  # Fetch stage (PC management)
 ├── core_decoder_rv32m.sv          # Decode stage (RV32IM)
-├── rvc_decoder.sv                 # RVC decompressor (16→32 bit)
+├── rvc_decoder.sv                 # Standalone RVC decompressor (not integrated)
 │
 ├── core_execution.sv              # Execute stage (ALU, branches)
 ├── alu.sv                         # Arithmetic Logic Unit
@@ -123,7 +123,7 @@ coverage suites.
 tb/
 ├── core_tb.sv               # Core functionality tests
 ├── core_perf_tb.sv          # Performance / CPI tests
-├── rv32imc_tb.sv            # RV32IMC compliance tests
+├── rv32imc_tb.sv            # Legacy tests; C is not integrated in `core`
 └── [helper modules]
 ```
 
@@ -159,12 +159,27 @@ taken-branch flushing. The
 performance test checks its bounded arithmetic/memory workload and reports
 workload-specific IPC/CPI.
 
-## Documentation (`doc/`)
+## Core verification
 
+The self-checking UVM environment and optional RISC-V ACT4 integration live in
+[`verify/`](verify/README.md). Run the UVM regression with Verilator and an
+Accellera UVM source installation:
+
+```sh
+make -C hw/core/verify/uvm UVM_HOME=/path/to/uvm
 ```
-doc/
-└── README.md                # Core module documentation
-```
+
+ACT4 requires its external framework, Sail reference model, and RISC-V
+toolchain. See [`verify/compliance/README.md`](verify/compliance/README.md).
+The ACT profile does not claim support for compressed instructions or
+privileged-mode certification.
+
+## Core documentation
+
+The core-specific interface and behavior specification is in
+[`doc/RV32IMCSR_SPEC.md`](doc/RV32IMCSR_SPEC.md). Project-wide guides and
+setup documentation are maintained in the repository's top-level `doc/`
+folder.
 
 ## Key Implementation Details
 
@@ -183,9 +198,8 @@ doc/
 - Multiply: MUL, MULH, MULHSU, MULHU
 - Divide: DIV, DIVU, REM, REMU
 
-**C-Extension (50+ encodings):**
-- Quadrant Q0, Q1, Q2
-- CR, CI, CSS, CL, CS, CA, CB, CJ formats
+**C-Extension:** `rvc_decoder.sv` is present as a standalone module, but is not
+connected to the `core` top level and is not included in its supported ISA.
 
 ### Pipeline Characteristics
 
@@ -349,12 +363,13 @@ Create testcase in `tb/` and verify
 |------|----------|
 | RTL | `rtl/*.sv` |
 | Tests | `tb/*.sv` |
-| Docs | `doc/` |
+| Core docs | `doc/` |
 | Top-level | `../emulator/harness.sv` |
 
 ## See Also
 
 - [README.md](../../README.md) - Main project README
+- [doc/RV32IMCSR_SPEC.md](doc/RV32IMCSR_SPEC.md) - Core interface and behavior specification
 - [../doc/DESIGN_GUIDE_RV32IMC.md](../../doc/DESIGN_GUIDE_RV32IMC.md) - Detailed architecture
 - [../emulator/README.md](../../emulator/README.md) - Emulator documentation
 - [../sw/README.md](../../sw/README.md) - Software documentation

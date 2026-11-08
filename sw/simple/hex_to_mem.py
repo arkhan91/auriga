@@ -10,7 +10,7 @@ Output format:
     - Hex values (lowercase)
     - 32-bit words (one per line)
     - Little-endian byte order
-    - Padded to 4096 words (4KB) with zeros
+    - Padded to 1024 words (4KB) with zeros
 """
 
 import sys
@@ -25,8 +25,8 @@ def bin_to_mem(input_file: str, output_file: str):
     
     print(f"[HEX_TO_MEM] Input: {input_file} ({len(data)} bytes)")
     
-    # Pad to 4KB (4096 words * 4 bytes)
-    target_size = 4096 * 4
+    # Pad to 4 KiB (1024 32-bit words).
+    target_size = 1024 * 4
     if len(data) < target_size:
         padding_size = target_size - len(data)
         data = data + b'\x00' * padding_size
@@ -47,7 +47,7 @@ def bin_to_mem(input_file: str, output_file: str):
                 f.write('00000000\n')
     
     print(f"[HEX_TO_MEM] Output: {output_file}")
-    print(f"[HEX_TO_MEM] Memory words: {len(data)//4} (4096 total with padding)")
+    print(f"[HEX_TO_MEM] Memory words: {len(data)//4} (1024 total with padding)")
     print(f"[HEX_TO_MEM] Complete! ✓")
 
 def main():

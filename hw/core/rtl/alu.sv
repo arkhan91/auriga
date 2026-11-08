@@ -42,22 +42,24 @@ module alu(
     output alu_result_t      alu_result_o      // ALU results
 );
 
-    localparam int unsigned SHIFT_AMOUNT_WIDTH = $clog2(XLEN); // Dynamic shift amount width
+    localparam int unsigned ShiftAmountWidth = $clog2(XLEN); // Dynamic shift amount width
 
     // Internal signals
-    logic [DATA_WIDTH-1:0] alu_out;               // ALU operation output
-    logic [DATA_WIDTH:0]   adder_result;          // Adder result (1 extra bit for carry)
-    logic [DATA_WIDTH-1:0] mul_result;            // Multiplication result
-    logic [DATA_WIDTH-1:0] div_result;            // Division result
-    logic [DATA_WIDTH-1:0] rem_result;            // Remainder result
+    logic [DataWidth-1:0] alu_out;               // ALU operation output
+    logic [DataWidth:0]   adder_result;          // Adder result (1 extra bit for carry)
+    logic [DataWidth-1:0] mul_result;            // Multiplication result
+    logic [DataWidth-1:0] div_result;            // Division result
+    logic [DataWidth-1:0] rem_result;            // Remainder result
     logic                  branch_taken;          // Branch taken flag
 
-    logic [DATA_WIDTH-1:0] srl_result;
+    logic [DataWidth-1:0] srl_result;
 
 
 
-    assign srl_result   = alu_ctrl_i.invert ? operands_i.op_a >> operands_i.op_b[SHIFT_AMOUNT_WIDTH-1:0] :  // Logical shift right
-                                            $signed(operands_i.op_a) >>> operands_i.op_b[SHIFT_AMOUNT_WIDTH-1:0]; // Arithmetic shift right
+    assign srl_result = alu_ctrl_i.invert
+        ? operands_i.op_a >> operands_i.op_b[ShiftAmountWidth-1:0] // Logical shift right
+                : $signed(operands_i.op_a) >>>
+                    operands_i.op_b[ShiftAmountWidth-1:0]; // Arithmetic shift right
     // Multiplication and Division (M extension)
     always_comb begin
         mul_result = operands_i.op_a * operands_i.op_b; // Multiplication
@@ -75,8 +77,8 @@ module alu(
     // ----------------------------------------
     always_comb begin
         case (alu_ctrl_i.alu_op)
-            ADD_SUB   : alu_out = adder_result[DATA_WIDTH-1:0];                                          // Addition/Subtraction
-            SLL       : alu_out = operands_i.op_a << operands_i.op_b[SHIFT_AMOUNT_WIDTH-1:0];            // Logical shift left
+            ADD_SUB   : alu_out = adder_result[DataWidth-1:0];                                     // Addition/Subtraction
+            SLL       : alu_out = operands_i.op_a << operands_i.op_b[ShiftAmountWidth-1:0];              // Logical shift left
             SLT       : alu_out = ($signed(operands_i.op_a) < $signed(operands_i.op_b)) ? 32'd1 : 32'd0; // Set less than (signed)
             SLTU      : alu_out = (operands_i.op_a < operands_i.op_b) ? 32'd1 : 32'd0;                   // Set less than (unsigned)
             XOR       : alu_out = operands_i.op_a ^ operands_i.op_b;                                     // Bitwise XOR
@@ -110,8 +112,8 @@ module alu(
                           (alu_ctrl_i.invert ? {1'b0, -operands_i.op_b} :
                                                {1'b0, operands_i.op_b});
 
-    logic [DATA_WIDTH-1:0] op_a_debug;
-    logic [DATA_WIDTH-1:0] op_b_debug;
+    logic [DataWidth-1:0] op_a_debug;
+    logic [DataWidth-1:0] op_b_debug;
     assign op_a_debug = operands_i.op_a;
     assign op_b_debug = operands_i.op_b;
 

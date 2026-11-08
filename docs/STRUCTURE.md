@@ -82,7 +82,16 @@ auriga/
 ├── tools/                         # SoC-wide development utilities
 │   └── README.md                  # Tool categories and placement guidance
 │
+├── implementation/                # Separate physical implementation flows
+│   ├── asic/                      # LibreLane RTL-to-GDS (SKY130A starter)
+│   ├── fpga/xilinx/               # Vivado project generator and XDC template
+│   └── legacy_genus/               # Archived former syn/ files
+│
 ├── hw/                            # Hardware (RTL)
+│   ├── auriga/                    # Integrated Auriga SoC wrapper
+│   │   ├── auriga_soc_wrapper.sv
+│   │   └── tb/                    # Integrated wrapper testbench
+│   │       └── tb_auriga_soc_wrapper.sv
 │   ├── debug/jtag/                # JTAG TAP/DTM and RISC-V debug module
 │   ├── core/                      # Core CPU (20 modules)
 │   │   ├── rtl/                   # RTL source
@@ -118,7 +127,7 @@ auriga/
 │   │   └── doc/                   # DMA register map and transfer specification
 │   ├── memory/                    # TileLink RAM, ROM, TCM, cache, and tests
 │   ├── peripherals/               # TileLink GPIO, timer, UART, and SPI
-│   └── system/                    # SoC top, TileLink CRU, and system tests
+│   └── system/                    # Configurable SoC top, CRU, and tests
 │
 ├── test/                          # High-level tests
 │   ├── functional/                # Functional tests
@@ -241,6 +250,8 @@ sim/work/              - ModelSim work lib
 
 ## See Also
 - README.md - Project overview
+- PROJECT_GRAPH.md - RTL, SoC, and firmware verification graph
+- ../implementation/README.md - ASIC and FPGA implementation flows
 - doc/QUICKSTART.md - Quick start guide
 - docs/BUILD.md - Detailed build instructions
 - docs/CONTRIBUTING.md - Contribution guidelines

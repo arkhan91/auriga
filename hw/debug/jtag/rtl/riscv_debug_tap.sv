@@ -1,3 +1,26 @@
+/*
+MIT License
+
+Copyright (c) 2020 arkhan91
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
 module riscv_debug_tap #(
     parameter logic [31:0] IDCODE = 32'h10E3_1913
 ) (
@@ -63,6 +86,9 @@ module riscv_debug_tap #(
     logic [31:0] dmi_response_data_clk_q;
     logic [1:0] dmi_response_op_clk_q;
     logic [6:0] dmi_response_addr_clk_q;
+    logic tap_reset_ni;
+
+    assign tap_reset_ni = arst_ni && trst_ni;
 
     always_comb begin
         state_d = state_q;
@@ -87,26 +113,8 @@ module riscv_debug_tap #(
         endcase
     end
 
-    always_ff @(posedge tck_i or negedge trst_ni or negedge arst_ni) begin
-        if (!arst_ni) begin
-            state_q <= TEST_LOGIC_RESET;
-            instruction_q <= IR_IDCODE;
-            instruction_shift_q <= '0;
-            dmi_shift_q <= '0;
-            dtmcs_shift_q <= '0;
-            bypass_q <= 1'b0;
-            dmi_error_q <= 2'b00;
-            dmi_response_data_tck_q <= '0;
-            dmi_response_op_tck_q <= 2'b00;
-            dmi_response_addr_tck_q <= '0;
-            dmi_req_toggle_q <= 1'b0;
-            dmi_addr_tck_q <= '0;
-            dmi_op_tck_q <= 2'b00;
-            dmi_data_tck_q <= '0;
-            dmi_response_toggle_sync1_q <= 1'b0;
-            dmi_response_toggle_sync2_q <= 1'b0;
-            dmi_response_toggle_seen_q <= 1'b0;
-        end else if (!trst_ni) begin
+    always_ff @(posedge tck_i or negedge tap_reset_ni) begin
+        if (!tap_reset_ni) begin
             state_q <= TEST_LOGIC_RESET;
             instruction_q <= IR_IDCODE;
             instruction_shift_q <= '0;
@@ -122,11 +130,8 @@ module riscv_debug_tap #(
             dmi_data_tck_q <= '0;
         end else begin
             state_q <= state_d;
-            dmi_response_toggle_sync1_q <= dmi_response_toggle_clk_q;
-            dmi_response_toggle_sync2_q <= dmi_response_toggle_sync1_q;
 
             if (dmi_response_toggle_sync2_q != dmi_response_toggle_seen_q) begin
-                dmi_response_toggle_seen_q <= dmi_response_toggle_sync2_q;
                 dmi_response_data_tck_q <= dmi_response_data_clk_q;
                 dmi_response_op_tck_q <= dmi_response_op_clk_q;
                 dmi_response_addr_tck_q <= dmi_response_addr_clk_q;
@@ -181,6 +186,7 @@ module riscv_debug_tap #(
                                 dmi_response_op_tck_q <= 2'b00;
                             end
                         end
+
                         IR_DMI: begin
                             if (dmi_shift_q[1:0] != 2'b00) begin
                                 if (dmi_req_toggle_q != dmi_response_toggle_sync2_q) begin
@@ -205,6 +211,19 @@ module riscv_debug_tap #(
                 default: begin
                 end
             endcase
+        end
+    end
+
+    always_ff @(posedge tck_i or negedge arst_ni) begin
+        if (!arst_ni) begin
+            dmi_response_toggle_sync1_q <= 1'b0;
+            dmi_response_toggle_sync2_q <= 1'b0;
+            dmi_response_toggle_seen_q <= 1'b0;
+        end else if (trst_ni) begin
+            dmi_response_toggle_sync1_q <= dmi_response_toggle_clk_q;
+            dmi_response_toggle_sync2_q <= dmi_response_toggle_sync1_q;
+            if (dmi_response_toggle_sync2_q != dmi_response_toggle_seen_q)
+                dmi_response_toggle_seen_q <= dmi_response_toggle_sync2_q;
         end
     end
 

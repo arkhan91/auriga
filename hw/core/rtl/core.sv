@@ -49,7 +49,6 @@ module core #(
     input  logic [4:0]   debug_gpr_addr_i,
     input  logic [31:0]  debug_gpr_wdata_i,
     output logic [31:0]  debug_gpr_rdata_o,
-    
     // Instruction Memory Interface
     output logic         inst_req_o,
     input  logic         inst_grnt_i,
@@ -75,89 +74,30 @@ module core #(
     logic [31:0] instruction;
     logic        instruction_valid;
 
-    // Stall signals
-    logic        stall_comb;
-    logic        hazard_stall;
+    // Pipeline control
+    logic        pipeline_stall;
     logic        memory_stall;
     logic        branch_redirect;
+    logic        debug_fetch_enable;
+    logic        debug_resume_fetch;
+    logic        debug_gpr_write_enable;
 
-    operands_t operands_dec,
-               operands_dec_q,
-               operands_fwd,
-               operands_mem,
-               operands_wb;
-
-    // Forwarding Control Signals
-    logic [1:0] forward_a, forward_b;
+    operands_t operands_dec_q,
+               operands_fwd;
 
     // M-extension busy indicator
     logic mul_busy;
-    typedef enum logic [1:0] {
-        DEBUG_RUNNING,
-        DEBUG_DRAINING,
-        DEBUG_HALTED
-    } debug_state_t;
-    debug_state_t debug_state_q;
-    logic pipeline_empty;
 
     // Pipeline Registers
     alu_result_t alu_result_exe;
     logic [31:0] alu_result_mem, alu_result_wb;
-    logic [31:0] forward_data_a, forward_data_b;
     logic [31:0] store_data_exe;
     logic [31:0] rd_mem_data;
 
-    // Writeback inference
-    logic reg_write_exe;
-    logic reg_write_mem;
-    logic reg_write_wb;
-
-    // simple control signals for forwarding/hazard detection
-    assign reg_write_exe = core_ctrl_exe.reg_write_en &&
-                           (core_ctrl_exe.operand_ctrl.rd_addr != 5'd0);
-    assign reg_write_mem = core_ctrl_mem.reg_write_en &&
-                           (core_ctrl_mem.operand_ctrl.rd_addr != 5'd0);
-    assign reg_write_wb  = core_ctrl_wb.reg_write_en &&
-                           (core_ctrl_wb.operand_ctrl.rd_addr != 5'd0);
-    assign memory_stall = data_mem_req_o && !data_mem_grnt_i;
-    assign branch_redirect = core_ctrl_exe.branch_ctrl.branch_sel &&
-                             alu_result_exe.branch_taken;
-    assign stall_comb = hazard_stall || memory_stall ||
-                        (debug_state_q == DEBUG_HALTED);
-    assign debug_halted_o = debug_state_q == DEBUG_HALTED;
-    assign debug_pc_o = pc_fetch;
-    assign pipeline_empty = !instruction_valid &&
-                            !core_ctrl_dec.valid &&
-                            !core_ctrl_exe.valid &&
-                            !core_ctrl_mem.valid &&
-                            !core_ctrl_wb.valid &&
-                            !data_mem_req_o &&
-                            !mul_busy &&
-                            !debug_fetch_busy_i;
-
-    always_ff @(posedge clk_i or negedge arst_ni) begin
-        if (!arst_ni) begin
-            debug_state_q <= DEBUG_RUNNING;
-        end else begin
-            case (debug_state_q)
-                DEBUG_RUNNING: begin
-                    if (debug_halt_req_i)
-                        debug_state_q <= DEBUG_DRAINING;
-                end
-                DEBUG_DRAINING: begin
-                    if (!debug_halt_req_i)
-                        debug_state_q <= DEBUG_RUNNING;
-                    else if (pipeline_empty)
-                        debug_state_q <= DEBUG_HALTED;
-                end
-                DEBUG_HALTED: begin
-                    if (debug_resume_i)
-                        debug_state_q <= DEBUG_RUNNING;
-                end
-                default: debug_state_q <= DEBUG_RUNNING;
-            endcase
-        end
-    end
+    core_ctrl_t core_ctrl_dec,
+                core_ctrl_exe,
+                core_ctrl_mem,
+                core_ctrl_wb;
 
     // CSR signals
     logic        csr_en;
@@ -172,22 +112,37 @@ module core #(
     logic [31:0] exc_tval;
     logic        mret;
     logic        sret;
-    priv_level_t priv_level;
     logic [31:0] trap_vector;
 
-    core_ctrl_t core_ctrl_dec,
-                core_ctrl_exe,
-                core_ctrl_mem,
-                core_ctrl_wb;
+    assign debug_pc_o = pc_fetch;
+
+    core_debug_control u_core_debug_control (
+        .clk_i(clk_i),
+        .arst_ni(arst_ni),
+        .halt_req_i(debug_halt_req_i),
+        .resume_i(debug_resume_i),
+        .fetch_busy_i(debug_fetch_busy_i),
+        .instruction_valid_i(instruction_valid),
+        .decode_valid_i(core_ctrl_dec.valid),
+        .execute_valid_i(core_ctrl_exe.valid),
+        .memory_valid_i(core_ctrl_mem.valid),
+        .writeback_valid_i(core_ctrl_wb.valid),
+        .memory_req_i(data_mem_req_o),
+        .mul_div_busy_i(mul_busy),
+        .halted_o(debug_halted_o),
+        .fetch_enable_o(debug_fetch_enable),
+        .fetch_resume_o(debug_resume_fetch),
+        .gpr_write_enable_o(debug_gpr_write_enable)
+    );
 
     // Fetch Unit
     core_fetch u_core_fetch (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .stall_i(stall_comb),
-        .fetch_enable_i(debug_state_q == DEBUG_RUNNING),
+        .stall_i(pipeline_stall),
+        .fetch_enable_i(debug_fetch_enable),
         .fetch_pending_i(debug_fetch_busy_i),
-        .debug_resume_i(debug_resume_i && debug_state_q == DEBUG_HALTED),
+        .debug_resume_i(debug_resume_fetch),
         .debug_resume_pc_i(debug_resume_pc_i),
         .inst_req_o(inst_req_o),
         .inst_grnt_i(inst_grnt_i),
@@ -209,17 +164,17 @@ module core #(
     core_decoder_rv32m u_core_decoder (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .stall_i(stall_comb),
+        .stall_i(pipeline_stall),
         .flush_i(branch_redirect),
         .instruction_valid_i(instruction_valid),
         .instruction_i(instruction),
         .program_cnt_i(instruction_pc),
-        .operands_o(operands_dec),
+        .operands_o(operands_dec_q),
         .program_cnt_o(pc_dec),
         .rd_addr_i(core_ctrl_wb.operand_ctrl.rd_addr),
         .rd_data_i(alu_result_wb),
         .core_ctrl_i(core_ctrl_wb),
-        .debug_gpr_we_i(debug_gpr_we_i && debug_state_q == DEBUG_HALTED),
+        .debug_gpr_we_i(debug_gpr_we_i && debug_gpr_write_enable),
         .debug_gpr_addr_i(debug_gpr_addr_i),
         .debug_gpr_wdata_i(debug_gpr_wdata_i),
         .debug_gpr_rdata_o(debug_gpr_rdata_o),
@@ -231,23 +186,15 @@ module core #(
 
     // Forwarding Unit
     forwarding_unit u_forwarding (
-        .rs1_decode(core_ctrl_dec.addr.rs1_addr),
-        .rs2_decode(core_ctrl_dec.addr.rs2_addr),
-        .rd_execute(core_ctrl_exe.operand_ctrl.rd_addr),
-        .rd_memory(core_ctrl_mem.operand_ctrl.rd_addr),
-        .rd_writeback(core_ctrl_wb.operand_ctrl.rd_addr),
-        .reg_write_exe(reg_write_exe),
-        .reg_write_mem(reg_write_mem),
-        .reg_write_wb(reg_write_wb),
-        .result_execute(alu_result_exe.alu_out),
-        .result_memory(alu_result_mem),
-        .result_writeback(alu_result_wb),
-        .mem_read_mem(core_ctrl_mem.mem_ctrl.load_sel),
-        .mul_div_pending(mul_busy),
-        .forward_a(forward_a),
-        .forward_b(forward_b),
-        .operand_a_fwd(forward_data_a),
-        .operand_b_fwd(forward_data_b)
+        .decode_ctrl_i(core_ctrl_dec),
+        .execute_ctrl_i(core_ctrl_exe),
+        .memory_ctrl_i(core_ctrl_mem),
+        .writeback_ctrl_i(core_ctrl_wb),
+        .operands_i(operands_dec_q),
+        .operands_o(operands_fwd),
+        .result_execute_i(alu_result_exe.alu_out),
+        .result_memory_i(alu_result_mem),
+        .result_writeback_i(alu_result_wb)
     );
 
     // Stall Logic
@@ -259,35 +206,16 @@ module core #(
         .mem_read_exe(core_ctrl_exe.mem_ctrl.load_sel),
         .mem_read_mem(core_ctrl_mem.mem_ctrl.load_sel),
         .mul_div_busy(mul_busy),
-        .stall(hazard_stall)
+        .memory_stall(memory_stall),
+        .debug_halted(debug_halted_o),
+        .stall(pipeline_stall)
     );
-
-    always_comb begin
-        operands_fwd = operands_dec_q;
-        if (forward_a != 2'b00 &&
-            core_ctrl_dec.operand_ctrl.op_mux_sel_0 == REG_OPERAND)
-            operands_fwd.op_a = forward_data_a;
-        if (forward_b != 2'b00 &&
-            core_ctrl_dec.operand_ctrl.op_mux_sel_1 == REG_OPERAND)
-            operands_fwd.op_b = forward_data_b;
-        if (forward_b != 2'b00 && core_ctrl_dec.addr.rs2_addr != 5'b0)
-            operands_fwd.store_data = forward_data_b;
-    end
-
-    always_ff @(posedge clk_i or negedge arst_ni) begin
-        if (!arst_ni)
-            operands_dec_q <= '0;
-        else if (branch_redirect)
-            operands_dec_q <= '0;
-        else if (!stall_comb)
-            operands_dec_q <= operands_dec;
-    end
 
     // Execute Unit with Forwarding
     core_execution u_core_execution (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .stall_i(stall_comb),
+        .stall_i(pipeline_stall),
         .flush_i(branch_redirect),
         .operands_i(operands_fwd),
         .core_ctrl_i(core_ctrl_dec),
@@ -303,6 +231,7 @@ module core #(
         .csr_valid_i(csr_valid),
         .mul_busy_o(mul_busy),
         .exception_o(exception),
+        .branch_redirect_o(branch_redirect),
         .exc_cause_o(exc_cause),
         .exc_pc_o(exc_pc),
         .exc_tval_o(exc_tval),
@@ -314,7 +243,7 @@ module core #(
     core_mem u_core_mem (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .stall_i(stall_comb),
+        .stall_i(pipeline_stall),
         .core_ctrl_i(core_ctrl_exe),
         .alu_result_i(alu_result_exe.alu_out),
         .operands_b_i(store_data_exe),
@@ -329,14 +258,15 @@ module core #(
         .data_mem_wstrb_o(data_mem_wstrb_o),
         .data_mem_valid_o(data_mem_valid_o),
         .data_mem_ren_o(data_mem_ren_o),
-        .data_mem_wen_o(data_mem_wen_o)
+        .data_mem_wen_o(data_mem_wen_o),
+        .memory_stall_o(memory_stall)
     );
 
     // Writeback Unit
     core_writeback u_core_writeback (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .stall_i(stall_comb),
+        .stall_i(pipeline_stall),
         .mem_read_data_i(rd_mem_data),
         .alu_result_i(alu_result_mem),
         .core_ctrl_i(core_ctrl_mem),
@@ -360,7 +290,7 @@ module core #(
         .exc_tval_i(exc_tval),
         .mret_i(mret),
         .sret_i(sret),
-        .priv_level_o(priv_level),
+        .priv_level_o(),
         .trap_vector_o(trap_vector),
         .ext_interrupt_i(1'b0),    // TODO: connect external interrupt
         .timer_interrupt_i(1'b0),  // TODO: connect timer interrupt

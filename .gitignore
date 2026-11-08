@@ -30,6 +30,18 @@ build/synth/
 *.dcp
 *.edn
 *.runs/
+implementation/asic/runs/
+implementation/fpga/xilinx/build/
+implementation/fpga/xilinx/.Xil/
+implementation/fpga/xilinx/*.cache/
+implementation/fpga/xilinx/*.hw/
+implementation/fpga/xilinx/*.ip_user_files/
+implementation/fpga/xilinx/*.runs/
+implementation/fpga/xilinx/*.xpr
+implementation/fpga/xilinx/*.jou
+implementation/fpga/xilinx/*.str
+implementation/fpga/xilinx/*.bit
+implementation/fpga/xilinx/*.ltx
 
 # ============================================
 # Software Build Artifacts

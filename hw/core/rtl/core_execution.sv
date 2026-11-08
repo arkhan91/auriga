@@ -26,7 +26,7 @@ SOFTWARE.
 File name     : core_execution.sv
 Project       : Auriga
 Language      : SystemVerilog
-Description   : Core execution module for the RISC-V processor. 
+Description   : Core execution module for the RISC-V processor.
                 - Integrates the ALU for executing arithmetic and logical operations.
                 - Handles program counter and branching calculations.
                 - Updates internal state and control signals on clock cycles.
@@ -62,6 +62,7 @@ module core_execution #(
 
     // Trap control
     output logic                     exception_o,
+    output logic                     branch_redirect_o,
     output exc_cause_t               exc_cause_o,
     output logic [31:0]              exc_pc_o,
     output logic [31:0]              exc_tval_o,
@@ -121,6 +122,9 @@ module core_execution #(
     assign mul_busy_o  = mul_busy;
 
     // Exception handling
+    assign branch_redirect_o = core_ctrl_o.branch_ctrl.branch_sel &&
+                               alu_result_o.branch_taken;
+
     always_comb begin
         exception_o = 1'b0;
         exc_cause_o = EXC_ILL_INSTR;

@@ -40,8 +40,7 @@ module core_writeback #(
 )(
     input  logic                     clk_i,               // Clock input
     input  logic                     arst_ni,             // Asynchronous reset (active low)
-    input  logic                     stall_i,           // stalling
- 
+    input  logic                     stall_i,             // stalling
     input  logic [DATA_WIDTH-1:0]    alu_result_i,         // ALU result from Execute stage
     input  logic [DATA_WIDTH-1:0]    mem_read_data_i,      // Memory read data from Memory stage
     input  core_ctrl_t               core_ctrl_i,          // Core control signals
@@ -70,7 +69,7 @@ module core_writeback #(
     end
 
     // Writeback Result Selection Logic
-    function logic [DATA_WIDTH-1:0] select_writeback_result(
+    function automatic logic [DATA_WIDTH-1:0] select_writeback_result(
         input logic [DATA_WIDTH-1:0] alu_result,
         input logic [DATA_WIDTH-1:0] mem_read_data,
         input logic                  mem_sel
@@ -79,7 +78,11 @@ module core_writeback #(
     endfunction
 
     // Select the final writeback result based on memory selection signal
-    assign wb_result_o = select_writeback_result(alu_result_q, mem_read_data_q, core_ctrl_q.mem_ctrl.mem_sel);
+    assign wb_result_o = select_writeback_result(
+        alu_result_q,
+        mem_read_data_q,
+        core_ctrl_q.mem_ctrl.mem_sel
+    );
 
     assign core_ctrl_o = core_ctrl_q;
 
@@ -94,7 +97,7 @@ module core_writeback #(
 
 
 
-    
+
     // Assertions for Formal Verification
     // Assertion 1: Ensure writeback result is valid when memory select is active
     property writeback_result_valid;

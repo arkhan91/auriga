@@ -32,6 +32,32 @@ and its [example configuration](../hw/interconnects/tilelink/examples/auriga_cus
 See the [JTAG debug block guide](../hw/debug/jtag/README.md) for the supported
 DMI features, current limitations, and SoC pin wiring.
 
+For a complete RTL integration that instantiates memories, GPIO, timer, UART,
+SPI master, DMA, JTAG, and the CRU, see
+[`auriga_soc_wrapper.sv`](../hw/auriga/auriga_soc_wrapper.sv). The wrapper
+uses the following 4 KiB windows:
+
+| Block | Base address |
+| --- | --- |
+| Boot ROM | `0x0000_0000` |
+| Main RAM | `0x0000_1000` |
+| TCM | `0x0000_2000` |
+| GPIO | `0x4000_0000` |
+| Timer | `0x4000_1000` |
+| UART | `0x4000_2000` |
+| SPI master | `0x4000_3000` |
+| DMA control registers | `0x4000_4000` |
+| CRU (internal) | `0xF000_0000` |
+
+The wrapper starts with 4 KiB each of inferred ROM, RAM, and TCM. The ROM
+initialization parameter defaults to an empty string; supply a firmware image
+for a real boot configuration. Interrupts are exposed as wrapper outputs
+because the current core has no interrupt inputs. The data cache is disabled
+in this wrapper because it is not coherent with DMA. For ASIC implementation,
+these inferred memories are a bring-up model and should be replaced by
+technology SRAM/ROM macros before signoff; see
+[`implementation/asic/README.md`](../implementation/asic/README.md).
+
 ## Supported protocol profile and limits
 
 The current RTL implements only single-beat 32-bit TileLink-UL Get,
@@ -183,9 +209,9 @@ make -C hw/system/verilator_tb test
 The memory/fabric tests cover RAM read/write and byte masks, ROM write denial,
 TCM readback, cache fill/hit/write-through, address routing, source
 preservation, unmapped-address denial, and core instruction/data bridge
-transactions. The system suite also boots the RISC-V smoke firmware through
-the complete `auriga_tlul_soc` core, CRU, fabric, and RAM path, and verifies
-the software result in RAM. Peripheral tests exercise register read/write
+transactions. The system suite boots the RISC-V smoke firmware through the
+generic `auriga_tlul_soc` + RAM integration and the complete
+`auriga_soc_wrapper`, verifying the result in RAM in both cases. Peripheral tests exercise register read/write
 paths and timer, UART, and SPI behavior. The CRU test checks reset sequencing,
 register access, software core reset, peripheral reset and clock enable, and
 denied accesses. Waveforms are generated in the corresponding `build/`
