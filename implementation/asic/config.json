@@ -38,6 +38,81 @@
   "CLOCK_PERIOD": 25,
   "PNR_SDC_FILE": "dir::constraints/auriga.sdc",
   "SIGNOFF_SDC_FILE": "dir::constraints/auriga.sdc",
+  "VERILOG_DEFINES": [
+    "ASIC_SKY130_SRAM"
+  ],
+  "EXTRA_VERILOG_MODELS": [
+    "dir::macros/sram_1rw1r_32_256_8_sky130_blackbox.v"
+  ],
+  "EXTRA_SPICE_MODELS": [
+    "pdk_dir::libs.ref/sky130_sram_macros/spice/sram_1rw1r_32_256_8_sky130.spice"
+  ],
+  "MACROS": {
+    "sram_1rw1r_32_256_8_sky130": {
+      "gds": [
+        "pdk_dir::libs.ref/sky130_sram_macros/gds/sram_1rw1r_32_256_8_sky130.gds"
+      ],
+      "lef": [
+        "pdk_dir::libs.ref/sky130_sram_macros/lef/sram_1rw1r_32_256_8_sky130.lef"
+      ],
+      "spice": [
+        "pdk_dir::libs.ref/sky130_sram_macros/spice/sram_1rw1r_32_256_8_sky130.spice"
+      ],
+      "lib": {
+        "*_ff_*": [
+          "pdk_dir::libs.ref/sky130_sram_macros/lib/sram_1rw1r_32_256_8_sky130_FF_1p8V_25C.lib"
+        ],
+        "*_ss_*": [
+          "pdk_dir::libs.ref/sky130_sram_macros/lib/sram_1rw1r_32_256_8_sky130_SS_1p8V_25C.lib"
+        ],
+        "*_tt_*": [
+          "pdk_dir::libs.ref/sky130_sram_macros/lib/sram_1rw1r_32_256_8_sky130_TT_1p8V_25C.lib"
+        ]
+      },
+      "instances": {
+        "u_main_ram.gen_asic_sram.gen_bank[0].u_macro": {
+          "location": [100, 100],
+          "orientation": "N"
+        },
+        "u_main_ram.gen_asic_sram.gen_bank[1].u_macro": {
+          "location": [100, 600],
+          "orientation": "N"
+        },
+        "u_main_ram.gen_asic_sram.gen_bank[2].u_macro": {
+          "location": [100, 1100],
+          "orientation": "N"
+        },
+        "u_main_ram.gen_asic_sram.gen_bank[3].u_macro": {
+          "location": [100, 1600],
+          "orientation": "N"
+        },
+        "u_tcm.u_tcm.gen_asic_sram.gen_bank[0].u_macro": {
+          "location": [650, 100],
+          "orientation": "N"
+        },
+        "u_tcm.u_tcm.gen_asic_sram.gen_bank[1].u_macro": {
+          "location": [650, 600],
+          "orientation": "N"
+        },
+        "u_tcm.u_tcm.gen_asic_sram.gen_bank[2].u_macro": {
+          "location": [650, 1100],
+          "orientation": "N"
+        },
+        "u_tcm.u_tcm.gen_asic_sram.gen_bank[3].u_macro": {
+          "location": [650, 1600],
+          "orientation": "N"
+        }
+      }
+    }
+  },
+  "VDD_NETS": ["VPWR"],
+  "GND_NETS": ["VGND"],
+  "PDN_MACRO_CONNECTIONS": [
+    ".* VPWR VGND vdd gnd"
+  ],
+  "FP_SIZING": "absolute",
+  "DIE_AREA": [0, 0, 2300, 2300],
+  "CORE_AREA": [50, 50, 2250, 2250],
   "FP_CORE_UTIL": 35,
   "USE_SLANG": true,
   "SLANG_ARGUMENTS": [

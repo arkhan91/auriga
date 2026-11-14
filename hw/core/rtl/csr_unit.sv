@@ -78,7 +78,6 @@ module csr_unit (
     logic [31:0] mip_q, mip_d;
     logic [63:0] mcycle_q, mcycle_d;
     logic [63:0] minstret_q, minstret_d;
-    logic [31:0] mhartid_q;
 
     // Supervisor CSRs
     logic [31:0] sstatus_q, sstatus_d;
@@ -116,7 +115,6 @@ module csr_unit (
             mip_q       <= 32'h0;
             mcycle_q    <= 64'h0;
             minstret_q  <= 64'h0;
-            mhartid_q   <= 32'h0;
 
             // Supervisor CSRs
             sstatus_q   <= 32'h0;
@@ -195,7 +193,7 @@ module csr_unit (
                 CSR_MIP:      begin csr_rdata_o = mip_q; csr_valid_o = 1'b1; end
                 CSR_MCYCLE:   begin csr_rdata_o = mcycle_q[31:0]; csr_valid_o = 1'b1; end
                 CSR_MINSTRET: begin csr_rdata_o = minstret_q[31:0]; csr_valid_o = 1'b1; end
-                CSR_MHARTID:  begin csr_rdata_o = mhartid_q; csr_valid_o = 1'b1; end
+                CSR_MHARTID:  begin csr_rdata_o = 32'h0; csr_valid_o = 1'b1; end
 
                 // Supervisor CSRs
                 CSR_SSTATUS:  begin csr_rdata_o = sstatus_q; csr_valid_o = 1'b1; end

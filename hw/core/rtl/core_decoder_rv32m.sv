@@ -232,6 +232,7 @@ module core_decoder_rv32m (
     // Decode Register Addresses
     // ========================
     always_comb begin
+        regfile_addr = '0;
         regfile_addr.rs1_addr = instruction_i[19:15];
         regfile_addr.rs2_addr = instruction_i[24:20];
         regfile_addr.rd_addr  = instruction_i[11:7];

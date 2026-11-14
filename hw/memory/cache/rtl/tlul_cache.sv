@@ -115,7 +115,7 @@ module tlul_cache #(
             core_rdata_o = data_q[index_q][word_q];
         else if (state_q == IDLE && core_req_i && !core_we_i && hit)
             core_rdata_o = data_q[
-                core_addr_i[2 + OffsetWidth + INDEX_WIDTH - 1 : 2 + OffsetWidth]
+                core_addr_i[2 + OffsetWidth + IndexWidth - 1 : 2 + OffsetWidth]
             ][core_addr_i[2 + OffsetWidth - 1 : 2]];
         if (state_q == IDLE && core_req_i && !core_we_i && hit)
             core_ready_o = 1'b1;

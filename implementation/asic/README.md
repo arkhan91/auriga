@@ -9,8 +9,9 @@ chip, verified timing target, or area estimate.
 ## 1. Prerequisites
 
 Use Ubuntu 22.04+ or WSL2 with Docker available. Native Windows execution is
-not supported by this flow. Install the RISC-V toolchain and Verilator if you
-also want to run the RTL smoke checks.
+not supported by this flow. Install the RISC-V toolchain and Verilator if you also want to run the RTL
+smoke checks. The selected Sky130A PDK must include the
+`sky130_sram_macros` views.
 
 Install LibreLane in an isolated Python environment and test its Docker setup:
 
@@ -31,7 +32,9 @@ make -C implementation/asic run PDK_ROOT=/path/to/pdk/root
 
 `PDK_ROOT` should contain a `sky130A/` directory. When it is provided, the
 Makefile passes `--manual-pdk`; without it, LibreLane's Ciel-managed PDK
-selection is used.
+selection is used. The run setup locates the SRAM LEF in the current user's
+Ciel cache or another user's home under `/home`, which also supports invoking
+`make` as root when the PDK was installed by a non-root user.
 
 ## 2. Check the RTL and configuration
 
@@ -68,7 +71,7 @@ These commands stop early and do not produce a routed layout.
 ## 4. Run the complete RTL-to-GDS flow
 
 ```sh
-make -C implementation/asic run
+make -C implementation/asic rtl2gds
 ```
 
 The flow runs the configured SKY130A/HD library and executes the Classic
@@ -77,7 +80,7 @@ sequence, including:
 1. Verilator lint and RTL timing-construct checks.
 2. Slang-based SystemVerilog elaboration, Yosys synthesis, and unmapped-cell
    and synthesis checks.
-3. SDC and macro checks, then pre-placement static timing analysis.
+3. SDC and SRAM macro checks, then pre-placement static timing analysis.
 4. Floorplanning, tap/endcap insertion, power-grid generation, I/O placement,
    and global/detailed placement.
 5. Clock-tree synthesis, global routing, antenna checks/repair, and detailed
@@ -93,10 +96,28 @@ To select a run tag and limit parallel work:
 make -C implementation/asic run RUN_TAG=auriga-sky130-bringup JOBS=4
 ```
 
+The design uses four 256 x 32 Sky130 SRAM macros for each of the 1024-word
+main RAM and TCM. The ROM stays as initialized RTL logic so a firmware image
+can be included in synthesis. Supply the image as a repository-accessible
+Verilog hex file:
+
+```sh
+make -C implementation/asic rtl2gds \
+  BOOT_ROM_INIT_FILE=sw/simple/hello_world_ld.mem
+```
+
+Without `BOOT_ROM_INIT_FILE`, the ROM has no defined firmware contents and the
+result is only a hardware implementation baseline, not a bootable system. The
+SRAM macros are uninitialized, as normal for these SRAMs; their contents are
+only defined after software writes them. The macro path is selected for
+1024-word, writable `tlul_ram` instances when LibreLane defines
+`ASIC_SKY130_SRAM`; the default simulation path remains the behavioral RTL.
+
 Each run's database, logs, intermediate results, reports, and final views are
-written under `implementation/asic/runs/`. Preserve the run directory when
-debugging or comparing results. `RUN_TAG` should be unique unless you
-intentionally manage an existing run through LibreLane.
+written under `implementation/asic/runs/<RUN_TAG>/` by default. Set `RUNS_DIR`
+to choose a different parent directory. Preserve the run directory when
+debugging or comparing results. `RUN_TAG` defaults to a timestamp; provide a
+unique value unless you intentionally manage an existing run through LibreLane.
 
 ## 5. Inspect and qualify the results
 
@@ -110,32 +131,29 @@ tool/PDK versions with any reported PPA.
 ## Configuration and constraints
 
 - [`config.json`](config.json) defines the top, package-first RTL list, SKY130A
-  run settings, Slang frontend, floorplan utilization target, and explicit
-  PnR/signoff SDC files. The SCL is `sky130_fd_sc_hd`.
+  run settings, the SRAM macro timing/physical views and placements, Slang
+  frontend, absolute floorplan, and explicit PnR/signoff SDC files. The SCL is
+  `sky130_fd_sc_hd`.
+- Before each run, the Makefile writes a run-local config and normalizes the
+  SRAM LEF's `m3`/`m4` pin-layer names to the `met3`/`met4` routing layers used
+  by the Sky130A technology LEF. The PDK's original files are left untouched.
 - [`constraints/auriga.sdc`](constraints/auriga.sdc) constrains `clk_i` to
   25 ns, uses a provisional 100 ns JTAG clock, marks those clocks
   asynchronous, and applies placeholder interface delays. Replace these
   assumptions with requirements for the actual chip and interface protocol.
   The asynchronous clock grouping is not a CDC verification result.
-- `CLOCK_PERIOD=25` ns and `FP_CORE_UTIL=35`% are starting values only. The
+- `CLOCK_PERIOD=25` ns and the fixed initial floorplan are bring-up values only. The
   input/output delay values and JTAG rate in the SDC are also placeholders.
   Do not cite timing or area from this configuration as a product guarantee.
-- The default top integrates inferred 1024 x 32-bit ROM, RAM, and TCM arrays.
-  The SKY130A PDK has SRAM macro views, but this RTL does not instantiate
-  those macros, and no boot-ROM macro is selected. LibreLane therefore expands
-  the inferred arrays into standard-cell logic; the synthesis attempt for
-  this configuration produced over 98,000 flip-flop cells for the memory
-  bits, and ABC technology mapping did not finish in a practical time on the
-  available environment. For a usable ASIC run, integrate compatible SRAM
-  macros (including RTL wrappers and timing/LEF/Liberty/GDS/SPICE views) and a
-  defined boot-ROM implementation, then add macro placement and power
-  connections to the config.
+- The main RAM and TCM each use four 256 x 32 SRAM macros; the ROM is
+  synthesized from the supplied image. The macro timing views are characterized
+  at a limited set of corners and voltage/temperature conditions, so the
+  resulting timing reports are for implementation bring-up, not signoff.
 - The wrapper is a core-level digital top: there is no pad ring, ESD network,
   package/pin assignment, or foundry I/O-cell integration. Add and verify
   these in a chip-level integration before fabrication.
-- The default ROM initialization parameter is empty. Select and validate the
-  production boot image and its synthesis initialization path before
-  implementation release.
+- Validate the production ROM image, SRAM behavior, macro power integrity,
+  placement, routing, DRC, and LVS before any implementation release.
 - Interrupt outputs are exposed, but the current core does not consume
   interrupt inputs. The peripheral clock-enable is a control output, not a
   generated or gated clock.
