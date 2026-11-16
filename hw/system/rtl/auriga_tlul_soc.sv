@@ -18,6 +18,7 @@ module auriga_tlul_soc #(
     output logic                       jtag_tdo_o,
     output logic                       jtag_tdo_oe_o,
     output logic                       debug_halted_o,
+    output logic                       system_reset_ni_o,
     output logic                       core_reset_ni_o,
     output logic                       peripheral_reset_ni_o,
     output logic                       peripheral_clock_enable_o,
@@ -118,7 +119,7 @@ module auriga_tlul_soc #(
 
     tlul_core_bridge u_core_bridge (
         .clk_i(clk_i),
-        .arst_ni(arst_ni),
+        .arst_ni(core_reset_ni_o),
         .inst_req_i(core_reset_ni_o && inst_req),
         .inst_addr_i(inst_addr),
         .inst_busy_o(inst_tl_busy),
@@ -143,7 +144,7 @@ module auriga_tlul_soc #(
 
     auriga_jtag_debug u_jtag_debug (
         .clk_i(clk_i),
-        .arst_ni(arst_ni),
+        .arst_ni(system_reset_ni_o),
         .jtag_tck_i(jtag_tck_i),
         .jtag_tms_i(jtag_tms_i),
         .jtag_tdi_i(jtag_tdi_i),
@@ -239,11 +240,14 @@ module auriga_tlul_soc #(
         end
     end
 
-    auriga_cru u_cru (
+    auriga_cru #(
+        .BASE_ADDR(CRU_BASE_ADDR)
+    ) u_cru (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
         .host_i(cru_host),
         .device_o(cru_rsp),
+        .system_reset_ni_o(system_reset_ni_o),
         .core_reset_ni_o(core_reset_ni_o),
         .peripheral_reset_ni_o(peripheral_reset_ni_o),
         .peripheral_clock_enable_o(peripheral_clock_enable_o)
@@ -254,7 +258,7 @@ module auriga_tlul_soc #(
         .NUM_SLAVES(NUM_FABRIC_DEVICES)
     ) u_tlul_interconnect (
         .clk_i(clk_i),
-        .arst_ni(arst_ni),
+        .arst_ni(system_reset_ni_o),
         .slave_base_i(fabric_device_base),
         .slave_mask_i(fabric_device_mask),
         .host_i(host_i),

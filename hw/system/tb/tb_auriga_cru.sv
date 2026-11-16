@@ -3,14 +3,16 @@
 module tb_auriga_cru;
     import tlul_pkg::*;
 
-    localparam logic [31:0] REG_STATUS = 32'h0000_0000;
-    localparam logic [31:0] REG_RESET_CTRL = 32'h0000_0004;
-    localparam logic [31:0] REG_CLOCK_CTRL = 32'h0000_0008;
+    localparam logic [31:0] CRU_BASE = 32'hF000_0000;
+    localparam logic [31:0] REG_STATUS = CRU_BASE + 32'h0000_0000;
+    localparam logic [31:0] REG_RESET_CTRL = CRU_BASE + 32'h0000_0004;
+    localparam logic [31:0] REG_CLOCK_CTRL = CRU_BASE + 32'h0000_0008;
 
     logic clk = 1'b0;
     logic arst_n = 1'b0;
     tl_h2d_t host;
     tl_d2h_t device;
+    logic system_reset_n;
     logic core_reset_n;
     logic peripheral_reset_n;
     logic peripheral_clock_enable;
@@ -26,6 +28,7 @@ module tb_auriga_cru;
         .arst_ni(arst_n),
         .host_i(host),
         .device_o(device),
+        .system_reset_ni_o(system_reset_n),
         .core_reset_ni_o(core_reset_n),
         .peripheral_reset_ni_o(peripheral_reset_n),
         .peripheral_clock_enable_o(peripheral_clock_enable)
@@ -80,7 +83,7 @@ module tb_auriga_cru;
         arst_n = 1'b1;
         repeat (2) @(posedge clk);
         #1;
-        if (!core_reset_n || !peripheral_reset_n ||
+        if (!system_reset_n || !core_reset_n || !peripheral_reset_n ||
             !peripheral_clock_enable)
             $fatal(1, "CRU reset defaults or release sequencing failed");
 
@@ -113,9 +116,27 @@ module tb_auriga_cru;
         if (!core_reset_n)
             $fatal(1, "Core reset command did not self-clear");
 
-        access(TL_A_GET, 32'h0000_000C, '0, denied, data);
+        access(TL_A_GET, CRU_BASE + 32'h0000_000C, '0, denied, data);
         if (!denied)
             $fatal(1, "Unimplemented CRU register was not denied");
+
+        @(negedge clk);
+        arst_n = 1'b0;
+        #1;
+        if (system_reset_n || core_reset_n || peripheral_reset_n)
+            $fatal(1, "External reset was not asserted asynchronously");
+        repeat (2) @(posedge clk);
+        @(negedge clk);
+        arst_n = 1'b1;
+        @(posedge clk);
+        #1;
+        if (system_reset_n || core_reset_n || peripheral_reset_n)
+            $fatal(1, "CRU reset was released before the synchronizer completed");
+        @(posedge clk);
+        #1;
+        if (!system_reset_n || !core_reset_n || !peripheral_reset_n ||
+            !peripheral_clock_enable)
+            $fatal(1, "CRU reset outputs did not release synchronously");
 
         $display("PASS: Auriga TileLink clock/reset controller");
         $finish;

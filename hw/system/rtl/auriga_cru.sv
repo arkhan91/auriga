@@ -1,8 +1,11 @@
-module auriga_cru (
+module auriga_cru #(
+    parameter logic [31:0] BASE_ADDR = 32'hF000_0000
+) (
     input  logic              clk_i,
     input  logic              arst_ni,
     input  tlul_pkg::tl_h2d_t host_i,
     output tlul_pkg::tl_d2h_t device_o,
+    output logic              system_reset_ni_o,
     output logic              core_reset_ni_o,
     output logic              peripheral_reset_ni_o,
     output logic              peripheral_clock_enable_o
@@ -22,6 +25,7 @@ module auriga_cru (
     logic       request_bad;
     logic       request_read;
     logic       request_write;
+    logic [31:0] register_offset;
     logic [31:0]read_data;
     tl_d_chan_t d_q;
 
@@ -29,6 +33,7 @@ module auriga_cru (
     assign device_o.d_valid = d_valid_q;
     assign device_o.d = d_q;
 
+    assign system_reset_ni_o = reset_sync_q[1];
     assign core_reset_ni_o = reset_sync_q[1] && !core_reset_pulse_q;
     assign peripheral_reset_ni_o =
         reset_sync_q[1] && !peripheral_reset_hold_q;
@@ -37,6 +42,7 @@ module auriga_cru (
         !peripheral_reset_hold_q;
 
     always_comb begin
+        register_offset = host_i.a.address - BASE_ADDR;
         request_read = host_i.a.opcode == TL_A_GET;
         request_write = host_i.a.opcode == TL_A_PUT_FULL;
         request_bad = host_i.a.corrupt || host_i.a.size != 2'd2 ||
@@ -45,7 +51,7 @@ module auriga_cru (
                       !(request_read || request_write);
 
         read_data = 32'b0;
-        case (host_i.a.address)
+        case (register_offset)
             REG_STATUS: begin
                 read_data[0] = reset_sync_q[1];
                 read_data[1] = core_reset_pending_q || core_reset_pulse_q;
@@ -62,8 +68,8 @@ module auriga_cru (
         endcase
 
         if (request_write &&
-            host_i.a.address != REG_RESET_CTRL &&
-            host_i.a.address != REG_CLOCK_CTRL)
+            register_offset != REG_RESET_CTRL &&
+            register_offset != REG_CLOCK_CTRL)
             request_bad = 1'b1;
     end
 
@@ -104,10 +110,10 @@ module auriga_cru (
                     d_q.data <= read_data;
 
                 if (!request_bad && request_write) begin
-                    if (host_i.a.address == REG_RESET_CTRL) begin
+                    if (register_offset == REG_RESET_CTRL) begin
                         core_reset_pending_q <= host_i.a.data[0];
                         peripheral_reset_hold_q <= host_i.a.data[1];
-                    end else if (host_i.a.address == REG_CLOCK_CTRL) begin
+                    end else if (register_offset == REG_CLOCK_CTRL) begin
                         peripheral_clock_enable_q <= host_i.a.data[0];
                     end
                 end

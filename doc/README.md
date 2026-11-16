@@ -25,6 +25,8 @@ architecture compliance.
 | Core module | [hw/core/README.md](../hw/core/README.md) |
 | Core interface and behavior specification | [hw/core/doc/RV32IMCSR_SPEC.md](../hw/core/doc/RV32IMCSR_SPEC.md) |
 | SoC and interconnect | [TileLink subsystem](../hw/interconnects/tilelink/README.md) |
+| Clock and reset unit | [Auriga clock/reset specification](../hw/system/README.md) |
+| ASIC-facing SoC wrapper and pads | [Auriga ASIC wrapper](../hw/auriga/README.md) |
 | Emulator | [emulator/README.md](../emulator/README.md) |
 | Software and benchmarks | [sw/README.md](../sw/README.md) |
 | Build and implementation flows | [Build guide](../docs/BUILD.md), [implementation flows](../implementation/README.md) |

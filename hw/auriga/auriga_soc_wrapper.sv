@@ -19,6 +19,7 @@ module auriga_soc_wrapper #(
     output logic        instruction_access_error_o,
     output logic        data_access_error_o,
     output logic [31:0] gpio_out_o,
+    output logic        gpio_altfunc_o,
     input  logic        uart_rx_i,
     output logic        uart_tx_o,
     output logic        uart_tx_irq_o,
@@ -54,6 +55,7 @@ module auriga_soc_wrapper #(
     tl_d2h_t device_host_i [NUM_DEVICES];
     tl_h2d_t dma_request;
     tl_d2h_t dma_control_rsp;
+    logic system_reset_ni;
 
     always_comb begin
         device_base[0] = ROM_BASE;
@@ -85,6 +87,7 @@ module auriga_soc_wrapper #(
         .jtag_tdo_o(jtag_tdo_o),
         .jtag_tdo_oe_o(jtag_tdo_oe_o),
         .debug_halted_o(debug_halted_o),
+        .system_reset_ni_o(system_reset_ni),
         .core_reset_ni_o(core_reset_ni_o),
         .peripheral_reset_ni_o(peripheral_reset_ni_o),
         .peripheral_clock_enable_o(peripheral_clock_enable_o),
@@ -104,7 +107,7 @@ module auriga_soc_wrapper #(
         .INIT_FILE(BOOT_ROM_INIT_FILE)
     ) u_boot_rom (
         .clk_i(clk_i),
-        .arst_ni(arst_ni),
+        .arst_ni(system_reset_ni),
         .host_i(device_host_o[0]),
         .device_o(device_host_i[0])
     );
@@ -114,7 +117,7 @@ module auriga_soc_wrapper #(
         .BASE_ADDR(RAM_BASE)
     ) u_main_ram (
         .clk_i(clk_i),
-        .arst_ni(arst_ni),
+        .arst_ni(system_reset_ni),
         .host_i(device_host_o[1]),
         .device_o(device_host_i[1])
     );
@@ -124,7 +127,7 @@ module auriga_soc_wrapper #(
         .BASE_ADDR(TCM_BASE)
     ) u_tcm (
         .clk_i(clk_i),
-        .arst_ni(arst_ni),
+        .arst_ni(system_reset_ni),
         .host_i(device_host_o[2]),
         .device_o(device_host_i[2])
     );
@@ -134,7 +137,8 @@ module auriga_soc_wrapper #(
         .arst_ni(peripheral_reset_ni_o),
         .host_i(device_host_o[3]),
         .device_o(device_host_i[3]),
-        .gpio_out(gpio_out_o)
+        .gpio_out(gpio_out_o),
+        .gpio_altfunc_o(gpio_altfunc_o)
     );
 
     timer u_timer (
@@ -170,7 +174,7 @@ module auriga_soc_wrapper #(
 
     tlul_dma u_dma (
         .clk_i(clk_i),
-        .arst_ni(arst_ni),
+        .arst_ni(system_reset_ni),
         .control_host_i(device_host_o[7]),
         .control_device_o(dma_control_rsp),
         .dma_host_o(dma_request),

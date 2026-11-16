@@ -17,6 +17,7 @@ module tb_tlul_peripherals;
     tl_d2h_t spi_device;
     tl_d2h_t response;
     logic [31:0] gpio_out;
+    logic gpio_altfunc;
     logic timer_irq;
     logic uart_tx;
     logic uart_irq_tx;
@@ -52,7 +53,8 @@ module tb_tlul_peripherals;
 
     gpio u_gpio (
         .clk_i(clk), .arst_ni(rst_n),
-        .host_i(gpio_host), .device_o(gpio_device), .gpio_out(gpio_out)
+        .host_i(gpio_host), .device_o(gpio_device), .gpio_out(gpio_out),
+        .gpio_altfunc_o(gpio_altfunc)
     );
     timer u_timer (
         .clk_i(clk), .arst_ni(rst_n),
@@ -107,6 +109,21 @@ module tb_tlul_peripherals;
         #1 rst_n = 1'b0;
         repeat (2) @(posedge clk);
         rst_n = 1'b1;
+
+        if (!gpio_altfunc)
+            $fatal(1, "GPIO alternate functions must be enabled after reset");
+        access_register(0, TL_A_PUT_FULL, 32'h4, 32'h0, 4'h1, result);
+        if (result.denied || gpio_altfunc)
+            $fatal(1, "GPIO alternate-function disable failed");
+        access_register(0, TL_A_GET, 32'h4, '0, 4'hf, result);
+        if (result.denied || result.data[0] != 1'b0)
+            $fatal(1, "GPIO alternate-function register read failed");
+        access_register(0, TL_A_PUT_FULL, 32'h4, 32'h1, 4'h1, result);
+        if (result.denied || !gpio_altfunc)
+            $fatal(1, "GPIO alternate-function enable failed");
+        access_register(0, TL_A_PUT_FULL, 32'h4, 32'h0, 4'h1, result);
+        if (result.denied || gpio_altfunc)
+            $fatal(1, "GPIO mode restore failed");
 
         access_register(0, TL_A_PUT_FULL, 32'h0, 32'h1234_abcd, 4'hf, result);
         if (result.denied || gpio_out != 32'h1234_abcd)

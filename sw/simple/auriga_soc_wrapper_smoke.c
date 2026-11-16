@@ -8,6 +8,7 @@ int main(void)
     const uint32_t tcm_destination = 0x00002000;
 
     MMIO32(ram_source) = 0x0000005a;
+    MMIO32(0x40000004) = 0;
     MMIO32(0x40000000) = 0x0000005a;
 
     MMIO32(0x40001004) = 64;

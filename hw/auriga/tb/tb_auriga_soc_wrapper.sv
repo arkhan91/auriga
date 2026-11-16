@@ -15,6 +15,7 @@ module tb_auriga_soc_wrapper;
     logic instruction_access_error;
     logic data_access_error;
     logic [31:0] gpio_out;
+    logic gpio_altfunc;
     logic uart_tx;
     logic uart_tx_irq;
     logic uart_rx_irq;
@@ -44,6 +45,7 @@ module tb_auriga_soc_wrapper;
         .instruction_access_error_o(instruction_access_error),
         .data_access_error_o(data_access_error),
         .gpio_out_o(gpio_out),
+        .gpio_altfunc_o(gpio_altfunc),
         .uart_rx_i(1'b1),
         .uart_tx_o(uart_tx),
         .uart_tx_irq_o(uart_tx_irq),
@@ -63,8 +65,14 @@ module tb_auriga_soc_wrapper;
         $readmemh(firmware_file, u_dut.u_boot_rom.u_rom.mem);
 
         repeat (5) @(posedge clk);
+        if (u_dut.system_reset_ni)
+            $fatal(1, "System reset released while the external reset was asserted");
         @(negedge clk);
         arst_n = 1'b1;
+        repeat (2) @(posedge clk);
+        #1;
+        if (!u_dut.system_reset_ni)
+            $fatal(1, "System reset did not release after two clock edges");
     end
 
     always @(posedge clk) begin

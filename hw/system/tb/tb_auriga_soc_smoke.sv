@@ -9,6 +9,7 @@ module tb_auriga_soc_smoke;
 
     logic clk = 1'b0;
     logic arst_n = 1'b0;
+    logic system_reset_n;
     logic core_reset_n;
     logic peripheral_reset_n;
     logic peripheral_clock_enable;
@@ -37,6 +38,7 @@ module tb_auriga_soc_smoke;
         .jtag_tdo_o(),
         .jtag_tdo_oe_o(),
         .debug_halted_o(),
+        .system_reset_ni_o(system_reset_n),
         .core_reset_ni_o(core_reset_n),
         .peripheral_reset_ni_o(peripheral_reset_n),
         .peripheral_clock_enable_o(peripheral_clock_enable),
@@ -55,7 +57,7 @@ module tb_auriga_soc_smoke;
         .BASE_ADDR(32'h0000_0000)
     ) u_ram (
         .clk_i(clk),
-        .arst_ni(arst_n),
+        .arst_ni(system_reset_n),
         .host_i(device_host_o[0]),
         .device_o(device_host_i[0])
     );
@@ -70,8 +72,14 @@ module tb_auriga_soc_smoke;
         $readmemh(firmware_file, u_ram.mem);
 
         repeat (5) @(posedge clk);
+        if (system_reset_n)
+            $fatal(1, "SoC system reset released while external reset was asserted");
         @(negedge clk);
         arst_n = 1'b1;
+        repeat (2) @(posedge clk);
+        #1;
+        if (!system_reset_n)
+            $fatal(1, "SoC system reset did not release after two clock edges");
     end
 
     always @(posedge clk) begin

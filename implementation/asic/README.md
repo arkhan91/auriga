@@ -1,7 +1,7 @@
 # ASIC RTL-to-GDS with LibreLane
 
-This directory configures the `Classic` LibreLane flow for the
-[`auriga_soc_wrapper`](../../hw/auriga/auriga_soc_wrapper.sv), targeting the
+This directory configures the `Chip` LibreLane flow for the
+[`auriga_asic_wrapper`](../../hw/auriga/auriga_asic_wrapper.sv), targeting the
 SkyWater SKY130A process and `sky130_fd_sc_hd` standard-cell library. The
 configuration is a physical-design bring-up baseline, not a tapeout-ready
 chip, verified timing target, or area estimate.
@@ -38,7 +38,7 @@ Ciel cache or another user's home under `/home`, which also supports invoking
 
 ## 2. Check the RTL and configuration
 
-From the repository root, first verify all 31 declared RTL sources and both
+From the repository root, first verify all declared RTL sources and both
 SDC paths:
 
 ```sh
@@ -48,12 +48,17 @@ make -C implementation/asic check-config
 Run the integrated wrapper test before physical implementation:
 
 ```sh
+make -C implementation/asic sim
 make -C hw/system/verilator_tb wrapper-smoke
+make -C hw/system/verilator_tb asic-wrapper-smoke
+make -C hw/peripherals/verilator_tb test
 ```
 
 The test uses generated firmware to exercise RAM, GPIO, timer, UART, SPI, and
-DMA/TCM integration. It is an RTL simulation check, not a physical-design
-signoff test.
+DMA/TCM integration. The ASIC wrapper smoke also exercises the GPIO-multiplexed
+JTAG/UART pads. These are RTL simulation checks, not physical-design signoff
+tests. `make -C implementation/asic sim-all` runs the full system Verilator
+test target.
 
 ## 3. Run RTL checks and synthesis
 
@@ -64,7 +69,7 @@ make -C implementation/asic lint
 make -C implementation/asic synth
 ```
 
-`lint` runs the Classic flow's Verilator and RTL checker steps. `synth` runs
+`lint` runs the Chip flow's Verilator and RTL checker steps. `synth` runs
 those checks plus Yosys/Slang synthesis and synthesis consistency checks.
 These commands stop early and do not produce a routed layout.
 
@@ -74,15 +79,40 @@ These commands stop early and do not produce a routed layout.
 make -C implementation/asic rtl2gds
 ```
 
-The flow runs the configured SKY130A/HD library and executes the Classic
+For incremental bring-up, use the stage targets:
+
+```sh
+make -C implementation/asic floorplan RUN_TAG=auriga-bringup
+make -C implementation/asic pdn RUN_TAG=auriga-bringup
+make -C implementation/asic cts RUN_TAG=auriga-bringup
+make -C implementation/asic route RUN_TAG=auriga-bringup
+make -C implementation/asic timing RUN_TAG=auriga-bringup
+```
+
+Each target runs from the beginning of the Chip flow through its named
+checkpoint. To resume an existing run, use the same `RUN_TAG` and explicit
+LibreLane step IDs, for example:
+
+```sh
+make -C implementation/asic resume \
+  RUN_TAG=auriga-bringup \
+  FROM_STEP=OpenROAD.CTS \
+  TO_STEP=OpenROAD.GlobalRouting
+```
+
+`make -C implementation/asic stage TO_STEP=<step-id>` exposes any other
+LibreLane checkpoint. Keep the run directory to preserve the state required
+for resuming.
+
+The flow runs the configured SKY130A/HD library and executes the Chip
 sequence, including:
 
 1. Verilator lint and RTL timing-construct checks.
 2. Slang-based SystemVerilog elaboration, Yosys synthesis, and unmapped-cell
    and synthesis checks.
 3. SDC and SRAM macro checks, then pre-placement static timing analysis.
-4. Floorplanning, tap/endcap insertion, power-grid generation, I/O placement,
-   and global/detailed placement.
+4. Floorplanning, SKY130 I/O pad-ring placement, tap/endcap insertion,
+   power-grid generation, and global/detailed placement.
 5. Clock-tree synthesis, global routing, antenna checks/repair, and detailed
    routing.
 6. Fill insertion, parasitic extraction, post-route timing, and IR-drop
@@ -137,21 +167,47 @@ tool/PDK versions with any reported PPA.
 - Before each run, the Makefile writes a run-local config and normalizes the
   SRAM LEF's `m3`/`m4` pin-layer names to the `met3`/`met4` routing layers used
   by the Sky130A technology LEF. The PDK's original files are left untouched.
-- [`constraints/auriga.sdc`](constraints/auriga.sdc) constrains `clk_i` to
-  25 ns, uses a provisional 100 ns JTAG clock, marks those clocks
+- The PDN macro hookup regex is scoped to the SRAM `u_macro` instances rather
+  than every synthesized instance, keeping power-pin connection logs bounded.
+- [`constraints/auriga.sdc`](constraints/auriga.sdc) constrains `clk_pad_io` to
+  25 ns, uses a provisional 100 ns JTAG clock on `gpio_pad_io[0]`, marks those clocks
   asynchronous, and applies placeholder interface delays. Replace these
   assumptions with requirements for the actual chip and interface protocol.
   The asynchronous clock grouping is not a CDC verification result.
+- `clk_i` and active-low asynchronous `arst_ni` are external integration pins.
+  Reset deassertion is synchronized to `clk_i` in the CRU; the RTL does not
+  generate an internal oscillator, PLL, DLL, or gated clock. See the
+  [clock/reset specification](../../hw/system/README.md) for reset sequencing
+  and the current clock-enable limitations.
 - `CLOCK_PERIOD=25` ns and the fixed initial floorplan are bring-up values only. The
   input/output delay values and JTAG rate in the SDC are also placeholders.
   Do not cite timing or area from this configuration as a product guarantee.
+- [`constraints/pin_order.cfg`](constraints/pin_order.cfg) documents a stable
+  signal-edge ordering and is checked for complete top-level pin coverage.
+  The Chip flow places the pad instances using the `PAD_NORTH`, `PAD_EAST`,
+  `PAD_SOUTH`, and `PAD_WEST` assignments in `config.json`; those assignments,
+  rather than the pin-order file, determine the physical pad-ring order.
+- [`auriga_asic_wrapper`](../../hw/auriga/auriga_asic_wrapper.sv) is the ASIC
+  top and directly instantiates SKY130 I/O cells. [`auriga_pinpads`](../../hw/auriga/auriga_pinpads.sv)
+  maps SoC signals to GPIO, flash-SPI, clock/reset, and six supply pads. JTAG
+  and UART share GPIO[6:0], selected by GPIO register bit 0 at offset `0x04`;
+  that bit resets to 1 (JTAG/UART mode). GPIO remains output-only in GPIO mode.
+  Auriga is the SPI master for an external flash slave.
+- The Sky130 I/O black-box model and `AURIGA_USE_SKY130_IO` define are included
+  for ASIC lint/synthesis. The Chip flow includes SKY130 pad-ring, corner, and
+  filler placement. Package bond mapping, multi-domain power-ring signoff,
+  ESD qualification, and package-specific verification are still required;
+  passing this flow alone does not establish tapeout readiness.
 - The main RAM and TCM each use four 256 x 32 SRAM macros; the ROM is
   synthesized from the supplied image. The macro timing views are characterized
   at a limited set of corners and voltage/temperature conditions, so the
   resulting timing reports are for implementation bring-up, not signoff.
-- The wrapper is a core-level digital top: there is no pad ring, ESD network,
-  package/pin assignment, or foundry I/O-cell integration. Add and verify
-  these in a chip-level integration before fabrication.
+- The wrapper is a standalone digital die top, not a Caravel user project or
+  TinyTapeout submission. The flow places pad-ring cells, but the intended
+  package, bond map, power-distribution strategy, ESD qualification, and
+  package pinout still require independent verification before fabrication.
+  GPIO remains output-only in GPIO mode; the shared JTAG/UART functions use
+  input pads where required.
 - Validate the production ROM image, SRAM behavior, macro power integrity,
   placement, routing, DRC, and LVS before any implementation release.
 - Interrupt outputs are exposed, but the current core does not consume

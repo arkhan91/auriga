@@ -1,32 +1,36 @@
-create_clock -name clk_i -period 25.000 [get_ports clk_i]
-create_clock -name jtag_tck_i -period 100.000 [get_ports jtag_tck_i]
+create_clock -name clk_pad_io -period 25.000 [get_ports clk_pad_io]
+create_clock -name jtag_gpio_pad -period 100.000 [get_ports {gpio_pad_io[0]}]
 
 set_clock_groups -asynchronous \
-    -group [get_clocks clk_i] \
-    -group [get_clocks jtag_tck_i]
+    -group [get_clocks clk_pad_io] \
+    -group [get_clocks jtag_gpio_pad]
 
-set_clock_uncertainty 0.200 [get_clocks clk_i]
-set_clock_uncertainty 1.000 [get_clocks jtag_tck_i]
+set_clock_uncertainty 0.200 [get_clocks clk_pad_io]
+set_clock_uncertainty 1.000 [get_clocks jtag_gpio_pad]
 
-set_input_delay -clock [get_clocks clk_i] -max 2.000 \
-    [get_ports {uart_rx_i spi_miso_i}]
-set_input_delay -clock [get_clocks clk_i] -min 0.000 \
-    [get_ports {uart_rx_i spi_miso_i}]
-set_input_transition 0.100 [get_ports {uart_rx_i spi_miso_i}]
+set_input_delay -clock [get_clocks clk_pad_io] -max 2.000 \
+    [get_ports {gpio_pad_io[5] flash_miso_pad_io}]
+set_input_delay -clock [get_clocks clk_pad_io] -min 0.000 \
+    [get_ports {gpio_pad_io[5] flash_miso_pad_io}]
+set_input_transition 0.100 \
+    [get_ports {gpio_pad_io[5] flash_miso_pad_io}]
 
-set_input_delay -clock [get_clocks jtag_tck_i] -max 10.000 \
-    [get_ports {jtag_tms_i jtag_tdi_i}]
-set_input_delay -clock [get_clocks jtag_tck_i] -min 0.000 \
-    [get_ports {jtag_tms_i jtag_tdi_i}]
-set_input_transition 0.100 [get_ports {jtag_tms_i jtag_tdi_i}]
+set_input_delay -clock [get_clocks jtag_gpio_pad] -max 10.000 \
+    [get_ports {gpio_pad_io[1] gpio_pad_io[2]}]
+set_input_delay -clock [get_clocks jtag_gpio_pad] -min 0.000 \
+    [get_ports {gpio_pad_io[1] gpio_pad_io[2]}]
+set_input_transition 0.100 \
+    [get_ports {gpio_pad_io[1] gpio_pad_io[2]}]
 
-set_false_path -from [get_ports {arst_ni jtag_trst_ni}]
+set_false_path -from [get_ports {reset_n_pad_io gpio_pad_io[3]}]
 
-set_output_delay -clock [get_clocks clk_i] -max 2.000 \
-    [get_ports {debug_halted_o core_reset_ni_o peripheral_reset_ni_o peripheral_clock_enable_o instruction_access_error_o data_access_error_o gpio_out_o[*] uart_tx_o uart_tx_irq_o uart_rx_irq_o timer_irq_o spi_irq_o spi_sclk_o spi_mosi_o spi_ss_n_o dma_irq_o}]
-set_output_delay -clock [get_clocks clk_i] -min 0.000 \
-    [get_ports {debug_halted_o core_reset_ni_o peripheral_reset_ni_o peripheral_clock_enable_o instruction_access_error_o data_access_error_o gpio_out_o[*] uart_tx_o uart_tx_irq_o uart_rx_irq_o timer_irq_o spi_irq_o spi_sclk_o spi_mosi_o spi_ss_n_o dma_irq_o}]
-set_output_delay -clock [get_clocks jtag_tck_i] -max 10.000 \
-    [get_ports {jtag_tdo_o jtag_tdo_oe_o}]
-set_output_delay -clock [get_clocks jtag_tck_i] -min 0.000 \
-    [get_ports {jtag_tdo_o jtag_tdo_oe_o}]
+set_output_delay -clock [get_clocks clk_pad_io] -max 2.000 \
+    [get_ports {gpio_pad_io[*] flash_sck_pad_io flash_mosi_pad_io \
+        flash_cs_n_pad_io}]
+set_output_delay -clock [get_clocks clk_pad_io] -min 0.000 \
+    [get_ports {gpio_pad_io[*] flash_sck_pad_io flash_mosi_pad_io \
+        flash_cs_n_pad_io}]
+set_output_delay -clock [get_clocks jtag_gpio_pad] -max 10.000 \
+    [get_ports {gpio_pad_io[4]}]
+set_output_delay -clock [get_clocks jtag_gpio_pad] -min 0.000 \
+    [get_ports {gpio_pad_io[4]}]
