@@ -39,7 +39,7 @@ endif
 all: run
 
 check-config: check-rom-image
-	python3 scripts/check_config.py
+	python3 scripts/preflight/check_config.py
 
 ifneq ($(strip $(BOOT_ROM_INIT_FILE)),)
 check-rom-image:
@@ -51,7 +51,7 @@ endif
 
 prepare-run-dir:
 	mkdir -p "$(ASIC_RUN_DIR)"
-	python3 scripts/prepare_config.py --config "$(CONFIG)" --output-dir "$(ASIC_RUN_DIR)" $(if $(strip $(PDK_ROOT)),--pdk-root "$(PDK_ROOT)")
+	python3 scripts/configuration/prepare_config.py --config "$(CONFIG)" --output-dir "$(ASIC_RUN_DIR)" $(if $(strip $(PDK_ROOT)),--pdk-root "$(PDK_ROOT)")
 
 lint: check-config prepare-run-dir
 	$(LIBRELANE) $(ASIC_ARGS) --to Checker.LintWarnings "$(ASIC_CONFIG)"

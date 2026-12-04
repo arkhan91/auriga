@@ -36,7 +36,100 @@ selection is used. The run setup locates the SRAM LEF in the current user's
 Ciel cache or another user's home under `/home`, which also supports invoking
 `make` as root when the PDK was installed by a non-root user.
 
-## 2. Check the RTL and configuration
+## 2. Systematic implementation gates
+
+The flow follows the staged, reproducible hardening approach used by
+[Efabless Caravel](https://github.com/efabless/caravel): keep design inputs,
+constraints, hard macros, implementation stages, and signoff outputs explicit;
+advance only after checking each stage's reports. Auriga is a standalone
+pad-ring ASIC, not a Caravel user project, so this borrows the workflow
+discipline rather than Caravel's harness or user-area interface.
+
+| Gate | What is checked or produced | Make target / acceptance note |
+| --- | --- | --- |
+| 0. Define the die interface | ASIC top, pad instances, power pins, pin-edge assignments, macro list, and floorplan in `config.json` | Review the wrapper and package/pad mapping before implementation; this project's package bond map is not yet qualified. |
+| 1. Establish tools and PDK | LibreLane version, Docker/Ciel or manual PDK root, Sky130 standard-cell and I/O libraries, SRAM views | `check-config`; use the same tool/PDK versions for comparable runs. PDK-dependent files are resolved by LibreLane, not this local preflight. |
+| 2. Validate RTL and constraints | Declared RTL and workspace-local `dir::` inputs exist, top-level ports are assigned once, and the clock period agrees with the PnR SDC | `check-config`, then `sim` and `asic-wrapper-smoke`. This does not replace CDC/RDC analysis. |
+| 3. Lint and synthesize | Verilator/RTL checks, elaboration, synthesis, macro mapping, and synthesis consistency | `lint`, then `synth`; review warnings and confirm the intended SRAM macros are present. |
+| 4. Floorplan and pad ring | Die/core geometry, macro locations, I/O pad placement, tap/endcap and placement legality | `floorplan`; the latest diagnostic run passes pad-ring placement and reaches CTS. |
+| 5. Power delivery | Core ring, standard-cell rails, macro power connections, and power-grid checks | `pdn`; current diagnostic reports 3,575,924 PSM grid violations and failed connectivity checks on all six rails. |
+| 6. Clock tree and routing | CTS, global/detailed routing, antenna handling, and route completion | `cts`, `route`; default global routing fails on residual congestion (8 overflow tracks); an override-only diagnostic reaches detailed routing with 4 route DRC errors. |
+| 7. Physical signoff | Extracted parasitics, setup/hold, IR drop, DRC, LVS, XOR, and GDS stream-out | Not reached; no signoff DRC/LVS, XOR, or final GDS has been verified. |
+| 8. Review and archive | Final GDS/DEF, reports, run config, source revision, ROM image, tool versions, and PDK revision | Preserve the complete run directory and record open waivers and unresolved risks. |
+
+The helper scripts are grouped by their role; the stage implementation itself
+is defined declaratively in LibreLane's `Chip` flow:
+
+```text
+implementation/asic/
+├── constraints/                 SDC and I/O ordering
+├── macros/                      SRAM and Sky130 EF I/O macro models
+├── scripts/
+│   ├── preflight/                RTL/config/constraint checks
+│   ├── configuration/            run-local config and SRAM LEF preparation
+│   └── padring/                  multi-domain pad-filler rail hookup
+├── config.json                   design, macros, pad ring, floorplan, flow settings
+└── Makefile                      named gates and full-flow entry point
+```
+
+Do not treat the table as signoff evidence. Replace provisional SDC values,
+review macro timing/power views, and obtain package, ESD, power-integrity,
+multi-corner, and foundry signoff appropriate to the intended fabrication.
+
+### Power-domain mapping and current physical status
+
+The `pad-edge-spacing-test` run passes lint, synthesis, floorplanning, pad-ring
+placement, PDN generation, placement, and CTS. The GPIO pad placement hook
+keeps pad pins inside the die; the previous `PAD-0002` abutment and out-of-die
+pin failures no longer reproduce. `PDN-0179` is also absent after the core
+area and SRAM placement changes.
+
+The run is not signoff-clean. LibreLane's power-grid checker reports 3,575,924
+PSM violations, including `PSM-0069` connectivity failures on `VPWR`, `VGND`,
+`vdda`, `vssa`, `vddio`, and `vssio`. `ERROR_ON_PDN_VIOLATIONS=false` was used
+only as a command-line diagnostic override; these power-grid failures remain
+visible and unresolved. The flow checker notes these may be ignored only if
+LVS passes, but LVS has not been run or verified.
+
+Default global routing fails with `GRT-0116`: 8 overflow tracks remain after
+50 iterations (3 on met2, 3 on met3, and 2 on met4). A separate diagnostic
+continuation used the command-line-only `GRT_ALLOW_CONGESTION=true` override;
+it completed detailed routing but recorded 4 remaining route DRC errors.
+All four are `met4` shorts between `VPWR`/`VGND` and
+`u_soc.device_host_o[536]`/`u_soc.device_host_o[537]`, around
+`(855.47–886.78, 730.07–733.29)` µm. This override does not clear the
+congestion and is not an acceptance setting.
+No signoff DRC/LVS, XOR, or final GDS has been produced. Continue from the
+latest run reports and resolve these failures before calling `rtl2gds`
+complete.
+
+An earlier run using raw FD pad cells reported `PDN-0179` (96 unresolved
+`met1` channels) and 60 unconnected I/O supply pins (`PDN-0189`); those results
+predate the EF macro mapping and do not validate the current configuration.
+
+The wrapper keeps core (`VCCD`/`VSSD`), I/O (`VDDIO`/`VSSIO`), and analog
+(`VDDA`/`VSSA`) domains separate. Its core pad pins and standard-cell/SRAM grid
+use `VPWR`/`VGND`; these are the primary entries in `VDD_NETS` and `GND_NETS`.
+The analog and I/O rail pairs are listed as secondary domains. The custom
+`PAD_CFG` maps the EF filler-cell pins to their corresponding domain nets before
+pad abutment is checked. Following Caravel's `pads.v` and the Sky130 EF I/O
+wrappers, the top-level uses `sky130_ef_io__gpiov2_pad_wrapped` for GPIO and
+the EF clamped-pad macros for each supply bond pad. Synthesis black-box
+declarations preserve these macro instances for physical implementation. The
+two AMUXBUS pins are shared across the pad cells, following Caravel's pad
+connections. The auxiliary rail connections are:
+
+- `VDDIO_Q` / `VSSIO_Q` follow `VDDIO` / `VSSIO`.
+- `VSWITCH` follows `VDDIO`; `VCCHIB` follows core `VCCD` (`VPWR`).
+- HVC clamp pins reference the matching high/low pair (`VDDIO`/`VSSIO` or
+  `VDDA`/`VSSA`); the core pads use the Sky130 low-voltage clamp pad cells and
+  their corresponding Caravel clamp connections.
+
+These are pad-cell wiring conventions, not package or ESD signoff. Keep the
+three supply domains isolated and resolve the remaining PDN and routing
+failures. Do not claim a final GDS until the complete flow succeeds.
+
+## 3. Check the RTL and configuration
 
 From the repository root, first verify all declared RTL sources and both
 SDC paths:
@@ -60,7 +153,7 @@ JTAG/UART pads. These are RTL simulation checks, not physical-design signoff
 tests. `make -C implementation/asic sim-all` runs the full system Verilator
 test target.
 
-## 3. Run RTL checks and synthesis
+## 4. Run RTL checks and synthesis
 
 With the LibreLane Python environment active:
 
@@ -73,7 +166,7 @@ make -C implementation/asic synth
 those checks plus Yosys/Slang synthesis and synthesis consistency checks.
 These commands stop early and do not produce a routed layout.
 
-## 4. Run the complete RTL-to-GDS flow
+## 5. Run the complete RTL-to-GDS flow
 
 ```sh
 make -C implementation/asic rtl2gds
@@ -89,9 +182,10 @@ make -C implementation/asic route RUN_TAG=auriga-bringup
 make -C implementation/asic timing RUN_TAG=auriga-bringup
 ```
 
-Each target runs from the beginning of the Chip flow through its named
-checkpoint. To resume an existing run, use the same `RUN_TAG` and explicit
-LibreLane step IDs, for example:
+The first stage target starts a run; subsequent stage targets with the same
+`RUN_TAG` continue from the latest completed step and stop at their named
+checkpoint. Keep that tag while advancing through the flow. To resume at an
+explicit LibreLane step range, use:
 
 ```sh
 make -C implementation/asic resume \
@@ -146,10 +240,11 @@ only defined after software writes them. The macro path is selected for
 Each run's database, logs, intermediate results, reports, and final views are
 written under `implementation/asic/runs/<RUN_TAG>/` by default. Set `RUNS_DIR`
 to choose a different parent directory. Preserve the run directory when
-debugging or comparing results. `RUN_TAG` defaults to a timestamp; provide a
-unique value unless you intentionally manage an existing run through LibreLane.
+debugging or comparing results. `RUN_TAG` defaults to a timestamp; provide one
+explicit tag when advancing through staged targets, and a new unique tag for
+an independent run.
 
-## 5. Inspect and qualify the results
+## 6. Inspect and qualify the results
 
 Review the run summary, synthesis statistics, floorplan and placement
 reports, setup and hold reports, DRC/LVS results, and final GDS/DEF views.
@@ -162,11 +257,19 @@ tool/PDK versions with any reported PPA.
 
 - [`config.json`](config.json) defines the top, package-first RTL list, SKY130A
   run settings, the SRAM macro timing/physical views and placements, Slang
-  frontend, absolute floorplan, and explicit PnR/signoff SDC files. The SCL is
-  `sky130_fd_sc_hd`.
+  frontend, absolute floorplan, explicit PnR/signoff SDC files, and the custom
+  PDN configuration. The SCL is `sky130_fd_sc_hd`.
 - Before each run, the Makefile writes a run-local config and normalizes the
   SRAM LEF's `m3`/`m4` pin-layer names to the `met3`/`met4` routing layers used
   by the Sky130A technology LEF. The PDK's original files are left untouched.
+- `PDN_CFG` points to `pdn_cfg.tcl`, a local attempt to reorder the core ring
+  and standard-cell rails. The latest diagnostic run executes this step and
+  avoids the earlier `PDN-0179` channel failure, but still reports the PSM
+  connectivity violations described above; the PDN is not signoff-verified.
+- `scripts/preflight/check_config.py` validates every workspace-local `dir::`
+  file reference, top-level pin assignment, and the clock-period/SDC match.
+  `scripts/configuration/prepare_config.py` copies the config into the run and
+  normalizes only the copied SRAM LEF.
 - The PDN macro hookup regex is scoped to the SRAM `u_macro` instances rather
   than every synthesized instance, keeping power-pin connection logs bounded.
 - [`constraints/auriga.sdc`](constraints/auriga.sdc) constrains `clk_pad_io` to
@@ -188,7 +291,7 @@ tool/PDK versions with any reported PPA.
   `PAD_SOUTH`, and `PAD_WEST` assignments in `config.json`; those assignments,
   rather than the pin-order file, determine the physical pad-ring order.
 - [`auriga_asic_wrapper`](../../hw/auriga/auriga_asic_wrapper.sv) is the ASIC
-  top and directly instantiates SKY130 I/O cells. [`auriga_pinpads`](../../hw/auriga/auriga_pinpads.sv)
+  top and directly instantiates SKY130 EF I/O macros. [`auriga_pinpads`](../../hw/auriga/auriga_pinpads.sv)
   maps SoC signals to GPIO, flash-SPI, clock/reset, and six supply pads. JTAG
   and UART share GPIO[6:0], selected by GPIO register bit 0 at offset `0x04`;
   that bit resets to 1 (JTAG/UART mode). GPIO remains output-only in GPIO mode.

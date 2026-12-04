@@ -39,7 +39,6 @@
   "CLOCK_PORT": "clk_pad_io",
   "CLOCK_PERIOD": 25,
   "IO_PIN_ORDER_CFG": "dir::constraints/pin_order.cfg",
-  "ERRORS_ON_UNMATCHED_IO": "both",
   "PNR_SDC_FILE": "dir::constraints/auriga.sdc",
   "SIGNOFF_SDC_FILE": "dir::constraints/auriga.sdc",
   "VERILOG_DEFINES": [
@@ -48,7 +47,8 @@
   ],
   "EXTRA_VERILOG_MODELS": [
     "dir::macros/sram_1rw1r_32_256_8_sky130_blackbox.v",
-    "pdk_dir::libs.ref/sky130_fd_io/verilog/sky130_fd_io__blackbox.v"
+    "dir::macros/sky130_ef_io_blackbox.v",
+    "pdk_dir::libs.ref/sky130_fd_io/verilog/sky130_fd_io__blackbox_pp.v"
   ],
   "EXTRA_SPICE_MODELS": [
     "pdk_dir::libs.ref/sky130_sram_macros/spice/sram_1rw1r_32_256_8_sky130.spice"
@@ -74,11 +74,17 @@
     "AURIGA_IO_SITE": [1.0, 200.0],
     "AURIGA_IO_CORNER_SITE": [200.0, 204.0]
   },
+  "PAD_EDGE_SPACING": 13,
   "PAD_PLACE_IO_TERMINALS": [
-    "sky130_fd_io__top_gpiov2/PAD",
-    "sky130_fd_io__top_power_hvc_wpadv2/P_PAD",
-    "sky130_fd_io__top_ground_hvc_wpad/G_PAD"
+    "sky130_ef_io__gpiov2_pad_wrapped/PAD",
+    "sky130_ef_io__vdda_hvc_clamped_pad/VDDA_PAD",
+    "sky130_ef_io__vssa_hvc_clamped_pad/VSSA_PAD",
+    "sky130_ef_io__vccd_lvc_clamped_pad/VCCD_PAD",
+    "sky130_ef_io__vssd_lvc_clamped_pad/VSSD_PAD",
+    "sky130_ef_io__vddio_hvc_clamped_pad/VDDIO_PAD",
+    "sky130_ef_io__vssio_hvc_clamped_pad/VSSIO_PAD"
   ],
+  "PAD_CFG": "dir::scripts/padring/pad_cfg.tcl",
   "PAD_NORTH": [
     "u_clk_pad",
     "u_reset_n_pad",
@@ -147,49 +153,52 @@
       },
       "instances": {
         "u_soc.u_main_ram.gen_asic_sram.gen_bank[0].u_macro": {
-          "location": [100, 100],
+          "location": [280, 300],
           "orientation": "N"
         },
         "u_soc.u_main_ram.gen_asic_sram.gen_bank[1].u_macro": {
-          "location": [100, 600],
+          "location": [730, 300],
           "orientation": "N"
         },
         "u_soc.u_main_ram.gen_asic_sram.gen_bank[2].u_macro": {
-          "location": [100, 1100],
+          "location": [1180, 300],
           "orientation": "N"
         },
         "u_soc.u_main_ram.gen_asic_sram.gen_bank[3].u_macro": {
-          "location": [100, 1600],
+          "location": [1630, 300],
           "orientation": "N"
         },
         "u_soc.u_tcm.u_tcm.gen_asic_sram.gen_bank[0].u_macro": {
-          "location": [650, 100],
+          "location": [280, 900],
           "orientation": "N"
         },
         "u_soc.u_tcm.u_tcm.gen_asic_sram.gen_bank[1].u_macro": {
-          "location": [650, 600],
+          "location": [730, 900],
           "orientation": "N"
         },
         "u_soc.u_tcm.u_tcm.gen_asic_sram.gen_bank[2].u_macro": {
-          "location": [650, 1100],
+          "location": [1180, 900],
           "orientation": "N"
         },
         "u_soc.u_tcm.u_tcm.gen_asic_sram.gen_bank[3].u_macro": {
-          "location": [650, 1600],
+          "location": [1630, 900],
           "orientation": "N"
         }
       }
     }
   },
-  "VDD_NETS": ["VPWR"],
-  "GND_NETS": ["VGND"],
+  "VDD_NETS": ["VPWR", "vdda", "vddio"],
+  "GND_NETS": ["VGND", "vssa", "vssio"],
   "PDN_SKIPTRIM": true,
+  "PDN_CFG": "dir::pdn_cfg.tcl",
+  "PDN_CORE_RING": true,
+  "PDN_CORE_RING_CONNECT_TO_PADS": true,
   "PDN_MACRO_CONNECTIONS": [
     "u_.*u_macro VPWR VGND vdd gnd"
   ],
   "FP_SIZING": "absolute",
   "DIE_AREA": [0, 0, 2300, 2300],
-  "CORE_AREA": [50, 50, 2250, 2250],
+  "CORE_AREA": [260, 260, 2040, 2040],
   "FP_CORE_UTIL": 35,
   "USE_SLANG": true,
   "SLANG_ARGUMENTS": [

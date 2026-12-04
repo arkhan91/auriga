@@ -58,8 +58,17 @@ module auriga_asic_wrapper #(
     );
 
 `ifdef AURIGA_USE_SKY130_IO
+    wire VPWR;
+    wire VGND;
+    wire vdda;
+    wire vssa;
+    wire vddio;
+    wire vssio;
+    wire pad_analog_a;
+    wire pad_analog_b;
+
 `define AURIGA_SKY130_IO_PAD(NAME, PADNET, INDEX) \
-    sky130_fd_io__top_gpiov2 NAME ( \
+    sky130_ef_io__gpiov2_pad_wrapped NAME ( \
         .OUT(pad_out[INDEX]), \
         .OE_N(pad_oe_n[INDEX]), \
         .HLD_H_N(1'b1), \
@@ -81,8 +90,18 @@ module auriga_asic_wrapper #(
         .PAD_A_NOESD_H(), \
         .PAD_A_ESD_0_H(), \
         .PAD_A_ESD_1_H(), \
-        .AMUXBUS_A(), \
-        .AMUXBUS_B(), \
+        .AMUXBUS_A(pad_analog_a), \
+        .AMUXBUS_B(pad_analog_b), \
+        .VDDIO(vddio), \
+        .VDDIO_Q(vddio), \
+        .VDDA(vdda), \
+        .VCCD(VPWR), \
+        .VSWITCH(vddio), \
+        .VCCHIB(VPWR), \
+        .VSSA(vssa), \
+        .VSSD(VGND), \
+        .VSSIO_Q(vssio), \
+        .VSSIO(vssio), \
         .IN(pad_in[INDEX]), \
         .IN_H(), \
         .TIE_HI_ESD(), \
@@ -123,35 +142,95 @@ module auriga_asic_wrapper #(
 
 `undef AURIGA_SKY130_IO_PAD
 
-    sky130_fd_io__top_power_hvc_wpadv2 u_vdda_pad (
-        .P_PAD(vdda_pad_io),
-        .AMUXBUS_A(),
-        .AMUXBUS_B()
+    sky130_ef_io__vdda_hvc_clamped_pad u_vdda_pad (
+        .VDDA_PAD(vdda_pad_io),
+        .AMUXBUS_A(pad_analog_a),
+        .AMUXBUS_B(pad_analog_b),
+        .VDDIO(vddio),
+        .VDDIO_Q(vddio),
+        .VDDA(vdda),
+        .VSWITCH(vddio),
+        .VCCHIB(VPWR),
+        .VSSA(vssa),
+        .VCCD(VPWR),
+        .VSSD(VGND),
+        .VSSIO(vssio),
+        .VSSIO_Q(vssio)
     );
-    sky130_fd_io__top_ground_hvc_wpad u_vssa_pad (
-        .G_PAD(vssa_pad_io),
-        .AMUXBUS_A(),
-        .AMUXBUS_B()
+    sky130_ef_io__vssa_hvc_clamped_pad u_vssa_pad (
+        .VSSA_PAD(vssa_pad_io),
+        .AMUXBUS_A(pad_analog_a),
+        .AMUXBUS_B(pad_analog_b),
+        .VDDIO(vddio),
+        .VDDIO_Q(vddio),
+        .VDDA(vdda),
+        .VSWITCH(vddio),
+        .VCCHIB(VPWR),
+        .VSSA(vssa),
+        .VCCD(VPWR),
+        .VSSD(VGND),
+        .VSSIO(vssio),
+        .VSSIO_Q(vssio)
     );
-    sky130_fd_io__top_power_hvc_wpadv2 u_vccd_pad (
-        .P_PAD(vccd_pad_io),
-        .AMUXBUS_A(),
-        .AMUXBUS_B()
+    sky130_ef_io__vccd_lvc_clamped_pad u_vccd_pad (
+        .VCCD_PAD(vccd_pad_io),
+        .AMUXBUS_A(pad_analog_a),
+        .AMUXBUS_B(pad_analog_b),
+        .VDDIO(vddio),
+        .VDDIO_Q(vddio),
+        .VDDA(vdda),
+        .VCCD(VPWR),
+        .VSWITCH(vddio),
+        .VCCHIB(VPWR),
+        .VSSA(vssa),
+        .VSSD(VGND),
+        .VSSIO(vssio),
+        .VSSIO_Q(vssio)
     );
-    sky130_fd_io__top_ground_hvc_wpad u_vssd_pad (
-        .G_PAD(vssd_pad_io),
-        .AMUXBUS_A(),
-        .AMUXBUS_B()
+    sky130_ef_io__vssd_lvc_clamped_pad u_vssd_pad (
+        .VSSD_PAD(vssd_pad_io),
+        .AMUXBUS_A(pad_analog_a),
+        .AMUXBUS_B(pad_analog_b),
+        .VDDIO(vddio),
+        .VDDIO_Q(vddio),
+        .VDDA(vdda),
+        .VCCD(VPWR),
+        .VSWITCH(vddio),
+        .VCCHIB(VPWR),
+        .VSSA(vssa),
+        .VSSD(VGND),
+        .VSSIO(vssio),
+        .VSSIO_Q(vssio)
     );
-    sky130_fd_io__top_power_hvc_wpadv2 u_vddio_pad (
-        .P_PAD(vddio_pad_io),
-        .AMUXBUS_A(),
-        .AMUXBUS_B()
+    sky130_ef_io__vddio_hvc_clamped_pad u_vddio_pad (
+        .VDDIO_PAD(vddio_pad_io),
+        .AMUXBUS_A(pad_analog_a),
+        .AMUXBUS_B(pad_analog_b),
+        .VDDIO(vddio),
+        .VDDIO_Q(vddio),
+        .VDDA(vdda),
+        .VSWITCH(vddio),
+        .VCCHIB(VPWR),
+        .VSSA(vssa),
+        .VCCD(VPWR),
+        .VSSD(VGND),
+        .VSSIO(vssio),
+        .VSSIO_Q(vssio)
     );
-    sky130_fd_io__top_ground_hvc_wpad u_vssio_pad (
-        .G_PAD(vssio_pad_io),
-        .AMUXBUS_A(),
-        .AMUXBUS_B()
+    sky130_ef_io__vssio_hvc_clamped_pad u_vssio_pad (
+        .VSSIO_PAD(vssio_pad_io),
+        .AMUXBUS_A(pad_analog_a),
+        .AMUXBUS_B(pad_analog_b),
+        .VDDIO(vddio),
+        .VDDIO_Q(vddio),
+        .VDDA(vdda),
+        .VSWITCH(vddio),
+        .VCCHIB(VPWR),
+        .VSSA(vssa),
+        .VCCD(VPWR),
+        .VSSD(VGND),
+        .VSSIO(vssio),
+        .VSSIO_Q(vssio)
     );
 `else
     for (genvar pin = 0; pin < 24; pin++) begin : gen_gpio_pad_model

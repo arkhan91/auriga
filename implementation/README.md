@@ -6,7 +6,7 @@ not modify or fork the functional design.
 
 ```text
 implementation/
-├── asic/              LibreLane RTL-to-GDS setup (SKY130A starter)
+├── asic/              LibreLane RTL-to-GDS setup (SKY130A starter; see [ASIC implementation gates](asic/README.md))
 ├── fpga/xilinx/       Vivado project generator and clock constraint template
 ├── rtl_quality/       Verible lint setup and CDC/RDC guidance
 └── legacy_genus/      Preserved, inactive files moved from the old syn/
