@@ -24,6 +24,10 @@ make -C implementation/rtl_quality check-sources
 make -C implementation/rtl_quality lint
 ```
 
+`make -C implementation/rtl_quality all` runs the source-list check and the
+Slang elaboration/synthesis checks below; it does not require Verible. Run
+`lint` explicitly when Verible is installed and you also want style checks.
+
 If Verible is not on `PATH`, pass its executable path:
 
 ```sh
@@ -46,6 +50,22 @@ line length, missing `default` cases, EOF newlines, unpacked array ordering,
 and explicit function lifetime. The lint target therefore currently exits
 nonzero until those findings are addressed or narrowly waived; it does not
 silently treat the existing baseline as clean.
+
+## Slang elaboration and synthesis checks
+
+Run the same Slang frontend used by Auriga's ASIC implementation:
+
+```sh
+make -C implementation/rtl_quality slang-check
+```
+
+This delegates to the ASIC `synth` target, which uses `USE_SLANG=true`, the
+ordered `VERILOG_FILES` list, and the configured ASIC top, then runs the
+Yosys unmapped-cell and synthesis-consistency checks. It is an elaboration and
+synthesis check—not a style linter, simulation, CDC/RDC analysis, or physical
+signoff. The run is stored under
+`implementation/asic/runs/auriga-slang-check/`; use a different
+`RUN_TAG` when invoking the ASIC target directly to keep independent reports.
 
 ## CDC and RDC analysis
 
