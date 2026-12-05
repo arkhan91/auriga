@@ -131,7 +131,7 @@ Priority Order:
 
 ### 6. **Comprehensive Documentation** ✅
 
-**New File:** `DESIGN_GUIDE_RV32IMC.md` (2000+ lines)
+**New File:** `RV32IMCSR_SPEC.md` (2000+ lines)
 - Complete architecture overview
 - Instruction set reference (all extensions)
 - Pipeline hazard analysis
@@ -206,7 +206,7 @@ core.sv (top)
 3. **`mul_div_unit.sv`** - M-extension multiply/divide (150 lines)
 4. **`core_decoder_rv32m.sv`** - Enhanced decoder with M-support (400 lines)
 5. **`forwarding_hazard_enhanced.sv`** - Better hazard/forwarding (200 lines)
-6. **`DESIGN_GUIDE_RV32IMC.md`** - Complete design documentation (2000 lines)
+6. **`RV32IMCSR_SPEC.md`** - Complete design documentation (2000 lines)
 7. **`rv32imc_tb.sv`** - Comprehensive testbenches (500 lines)
 8. **`IMPLEMENTATION_SUMMARY.md`** - This file
 
@@ -301,7 +301,7 @@ iverilog -g2009 *.sv mul_div_unit_tb.sv -o mul_div_tb.vvp
 vvp mul_div_tb.vvp
 
 # Full core (with proper testbench)
-# (See DESIGN_GUIDE_RV32IMC.md for integration test setup)
+# (See RV32IMCSR_SPEC.md for integration test setup)
 ```
 
 ---
@@ -354,7 +354,7 @@ vvp mul_div_tb.vvp
 
 ## Documentation Files
 
-1. **DESIGN_GUIDE_RV32IMC.md** (Primary reference)
+1. **RV32IMCSR_SPEC.md** (Primary reference)
    - Complete architecture walkthrough
    - Instruction set manual
    - Pipeline hazard analysis
@@ -450,7 +450,7 @@ With RVC code compression:
 4. Single-core only (no atomic operations)
 
 ### Future Enhancements
-- See DESIGN_GUIDE_RV32IMC.md Section 9.2
+- See RV32IMCSR_SPEC.md Section 9.2
 
 ---
 

@@ -100,5 +100,5 @@ Edit `build.sh` to add new build targets or options.
 
 ## See Also
 - `../Makefile` - Top-level build system
-- `../docs/BUILD.md` - Detailed build documentation
-- `../docs/STRUCTURE.md` - Project organization
+- `../doc/BUILD.md` - Detailed build documentation
+- `../doc/STRUCTURE.md` - Project organization

@@ -1,7 +1,7 @@
 # FPGA implementation
 
 The FPGA flow shares the same SystemVerilog RTL and the
-[`auriga_soc_wrapper`](../../hw/auriga/auriga_soc_wrapper.sv) top as the
+[`auriga_soc_wrapper`](../../hw/auriga/rtl/auriga_soc_wrapper.sv) top as the
 ASIC flow. FPGA project files and constraints belong under this directory;
 they must not be mixed with LibreLane runs or ASIC PDK configuration.
 

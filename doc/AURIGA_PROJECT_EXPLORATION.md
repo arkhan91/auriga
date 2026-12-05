@@ -73,7 +73,7 @@ hardware/auriga/
 │
 ├── README.md                     # Project overview
 ├── QUICKSTART.md                 # Quick start guide
-├── DESIGN_GUIDE_RV32IMC.md      # Detailed architecture (2000+ lines)
+├── RV32IMCSR_SPEC.md      # Detailed architecture (2000+ lines)
 ├── IMPLEMENTATION_SUMMARY.md     # Implementation details
 ├── DELIVERABLES.md              # Completion report
 └── config.json                  # Project metadata
@@ -653,7 +653,7 @@ Supervisor-mode: `sstatus`, `sie`, `stvec`, `sscratch`, `sepc`, `scause`, `stval
 |------|---------|-------|
 | `README.md` | Project overview | ~80 |
 | `QUICKSTART.md` | Quick start guide | ~200 |
-| `DESIGN_GUIDE_RV32IMC.md` | Architecture details | 2000+ |
+| `RV32IMCSR_SPEC.md` | Architecture details | 2000+ |
 | `IMPLEMENTATION_SUMMARY.md` | What was implemented | ~400 |
 | `DELIVERABLES.md` | Project completion | ~150 |
 

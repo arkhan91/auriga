@@ -88,7 +88,7 @@ Guidelines for contributing to the Auriga RISC-V core project.
 1. **Edit markdown files**
    ```bash
    vim README.md
-   vim docs/BUILD.md
+   vim doc/BUILD.md
    ```
 
 2. **Verify formatting**
@@ -99,7 +99,7 @@ Guidelines for contributing to the Auriga RISC-V core project.
 
 3. **Commit changes**
    ```bash
-   git add *.md docs/*.md
+   git add *.md doc/*.md
    git commit -m "Improve documentation: [topic]"
    ```
 

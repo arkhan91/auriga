@@ -1,9 +1,9 @@
 # Auriga ASIC Wrapper
 
-[`auriga_asic_wrapper`](auriga_asic_wrapper.sv) is the Sky130 ASIC-facing top
-module. It wraps the existing [`auriga_soc_wrapper`](auriga_soc_wrapper.sv)
+[`auriga_asic_wrapper`](../rtl/auriga_asic_wrapper.sv) is the Sky130 ASIC-facing top
+module. It wraps the existing [`auriga_soc_wrapper`](../rtl/auriga_soc_wrapper.sv)
 and connects its clock, active-low reset, GPIO, and SPI-flash signals through
-[`auriga_pinpads`](auriga_pinpads.sv). JTAG and UART are multiplexed onto
+[`auriga_pinpads`](../rtl/auriga_pinpads.sv). JTAG and UART are multiplexed onto
 GPIO[6:0]. The Sky130 pad-cell instances reside directly in
 `auriga_asic_wrapper` so the bidirectional package pads remain at the ASIC
 top-level boundary.

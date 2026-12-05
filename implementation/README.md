@@ -13,7 +13,7 @@ implementation/
 ```
 
 The integration top is
-[`auriga_soc_wrapper`](../hw/auriga/auriga_soc_wrapper.sv). It connects the
+[`auriga_soc_wrapper`](../hw/auriga/rtl/auriga_soc_wrapper.sv). It connects the
 core, TileLink-UL fabric, 4 KiB boot ROM, 4 KiB main RAM, 4 KiB TCM, GPIO,
 timer, UART, SPI master, DMA, JTAG debug, and the clock/reset controller.
 

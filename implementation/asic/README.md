@@ -1,7 +1,7 @@
 # ASIC RTL-to-GDS with LibreLane
 
 This directory configures the `Chip` LibreLane flow for the
-[`auriga_asic_wrapper`](../../hw/auriga/auriga_asic_wrapper.sv), targeting the
+[`auriga_asic_wrapper`](../../hw/auriga/rtl/auriga_asic_wrapper.sv), targeting the
 SkyWater SKY130A process and `sky130_fd_sc_hd` standard-cell library. The
 configuration is a physical-design bring-up baseline, not a tapeout-ready
 chip, verified timing target, or area estimate.
@@ -297,7 +297,7 @@ tool/PDK versions with any reported PPA.
 - `clk_i` and active-low asynchronous `arst_ni` are external integration pins.
   Reset deassertion is synchronized to `clk_i` in the CRU; the RTL does not
   generate an internal oscillator, PLL, DLL, or gated clock. See the
-  [clock/reset specification](../../hw/system/README.md) for reset sequencing
+  [clock/reset specification](../../hw/system/doc/README.md) for reset sequencing
   and the current clock-enable limitations.
 - `CLOCK_PERIOD=25` ns and the fixed initial floorplan are bring-up values only. The
   input/output delay values and JTAG rate in the SDC are also placeholders.
@@ -307,8 +307,8 @@ tool/PDK versions with any reported PPA.
   The Chip flow places the pad instances using the `PAD_NORTH`, `PAD_EAST`,
   `PAD_SOUTH`, and `PAD_WEST` assignments in `config.json`; those assignments,
   rather than the pin-order file, determine the physical pad-ring order.
-- [`auriga_asic_wrapper`](../../hw/auriga/auriga_asic_wrapper.sv) is the ASIC
-  top and directly instantiates SKY130 EF I/O macros. [`auriga_pinpads`](../../hw/auriga/auriga_pinpads.sv)
+- [`auriga_asic_wrapper`](../../hw/auriga/rtl/auriga_asic_wrapper.sv) is the ASIC
+  top and directly instantiates SKY130 EF I/O macros. [`auriga_pinpads`](../../hw/auriga/rtl/auriga_pinpads.sv)
   maps SoC signals to GPIO, flash-SPI, clock/reset, and six supply pads. JTAG
   and UART share GPIO[6:0], selected by GPIO register bit 0 at offset `0x04`;
   that bit resets to 1 (JTAG/UART mode). GPIO remains output-only in GPIO mode.
@@ -335,4 +335,4 @@ tool/PDK versions with any reported PPA.
   generated or gated clock.
 
 For the address map and subsystem composition, see
-[`../../docs/TILELINK_SOC_GUIDE.md`](../../docs/TILELINK_SOC_GUIDE.md).
+[`../../doc/TILELINK_SOC_GUIDE.md`](../../doc/TILELINK_SOC_GUIDE.md).

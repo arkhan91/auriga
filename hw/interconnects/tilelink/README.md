@@ -64,7 +64,7 @@ For a processor-based system, include `rtl/tlul_core_bridge.sv` and connect its
 instruction and data TileLink ports as separate hosts to the fabric. For the
 complete core, cache, CRU, and device-port wiring, see
 [`hw/system/rtl/auriga_tlul_soc.sv`](../../system/rtl/auriga_tlul_soc.sv) and
-the [SoC integration guide](../../../docs/TILELINK_SOC_GUIDE.md).
+the [SoC integration guide](../../../doc/TILELINK_SOC_GUIDE.md).
 
 ## Verification
 

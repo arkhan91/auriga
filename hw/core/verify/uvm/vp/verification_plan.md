@@ -66,12 +66,11 @@ structural/toggle coverage is merged separately by the Makefile.
 5. Keep simulator logs, merged coverage, and the plan's closure status together
    for each sign-off run. Generated result files are ignored by version control.
 
-## 6. Current status / open issue
+## 6. Status ownership
 
-**Blocked pending diagnosis:** the supplied `core_smoke_test.log` reports
-`CORE_DRV: Core did not drain and halt before timeout` at 200830 ns. The current
-changes make halt checking four-state-safe and improve the fatal message with
-cycle count, requested-halt state, and PC, but do not assume the DUT-side cause
-is fixed. Re-run smoke and capture the new diagnostic before closing CORE-001.
-The UVM DPI warnings in that log are informational and are not the cause of the
-failure.
+This file is the UVM test-level coverage matrix, not the project-level
+verification status record. The current workspace result logs show halt
+timeouts across the six directed UVM tests. See
+[`doc/CORE_VERIFICATION_SPEC.md`](../../../../../doc/CORE_VERIFICATION_SPEC.md)
+for the status summary, acceptance rules, and required follow-up. Update that
+specification when regression evidence changes.

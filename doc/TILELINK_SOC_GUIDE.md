@@ -34,7 +34,7 @@ DMI features, current limitations, and SoC pin wiring.
 
 For a complete RTL integration that instantiates memories, GPIO, timer, UART,
 SPI master, DMA, JTAG, and the CRU, see
-[`auriga_soc_wrapper.sv`](../hw/auriga/auriga_soc_wrapper.sv). The wrapper
+[`auriga_soc_wrapper.sv`](../hw/auriga/rtl/auriga_soc_wrapper.sv). The wrapper
 uses the following 4 KiB windows:
 
 | Block | Base address |

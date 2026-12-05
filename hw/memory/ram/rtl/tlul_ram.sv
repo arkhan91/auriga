@@ -97,7 +97,10 @@ module tlul_ram #(
         if (READ_ONLY && host_i.a.opcode != TL_A_GET)
             request_bad = 1'b1;
 
-        if (request_in_range)
+        // The behavioral array is intentionally absent from the ASIC SRAM
+        // implementation. Avoid reading its undriven placeholder in that
+        // configuration; requests are served by the selected SRAM macro.
+        if (request_in_range && !UseSky130Sram)
             request_word = mem[request_index];
     end
 
@@ -111,7 +114,7 @@ module tlul_ram #(
             always_comb begin
                 response_data = 32'b0;
                 for (int bank = 0; bank < MacroBanks; bank++) begin
-                    if (response_bank_q == bank)
+                    if (response_bank_q == bank[1:0])
                         response_data = macro_data[bank];
                 end
 

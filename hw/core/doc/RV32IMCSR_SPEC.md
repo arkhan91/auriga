@@ -397,27 +397,19 @@ The core does not provide external error responses, bus protection, cache
 coherence, translation, or memory initialization. These are responsibilities
 of the SoC/interconnect and memory implementation.
 
-## 11. Verification and known limitations
+## 11. Verification boundary
 
-Core-level verification is focused and is not an ISA-compliance suite:
+This document defines the implemented design contract, not verification
+closure. Verification scope, required regressions, acceptance criteria, and
+current evidence are maintained separately in
+[`CORE_VERIFICATION_SPEC.md`](../../../doc/CORE_VERIFICATION_SPEC.md).
 
-- `hw/core/tb/core_tb.sv` checks selected arithmetic, LUI/AUIPC, byte/word
-  memory operations, and taken-branch flushing.
-- `hw/core/tb/core_perf_tb.sv` checks a bounded arithmetic, multiply, and
-  memory workload and reports workload-specific cycle/IPC/CPI metrics.
-- `hw/core/tb/rv32imc_tb.sv` is present in the tree, but its existence alone
-  does not establish that the integrated core passes an RV32IMC compliance
-  suite.
-
-To run focused core tests, use the commands in
-[`hw/core/README.md`](../README.md#running-testbenches) from the repository
-root. Testbench workloads and reported metrics are not general performance
-guarantees.
-
-The following are outside the verified contract: complete ISA or privileged
-architecture compliance, integrated compressed instructions, complete
-JAL/JALR behavior, interrupt delivery, instruction/data fault reporting,
-alignment exception handling, and general performance guarantees.
+The focused tests do not establish complete ISA or privileged-architecture
+compliance, integrated compressed instructions, complete JAL/JALR behavior,
+interrupt delivery, instruction/data fault reporting, alignment exception
+handling, or general performance guarantees. Do not treat module presence or
+an instruction decode entry as evidence that a feature is integrated or
+verified.
 
 ## 12. Related RTL and documentation
 
@@ -432,8 +424,9 @@ The RTL paths below are relative to `hw/core/`:
 - [`core_writeback.sv`](../rtl/core_writeback.sv), [`core_regfile.sv`](../rtl/core_regfile.sv) - writeback and GPRs
 - [`csr_unit.sv`](../rtl/csr_unit.sv) - CSR and trap state
 - [`forwarding_unit.sv`](../rtl/forwarding_unit.sv), [`hazard_detection_unit.sv`](../rtl/hazard_detection_unit.sv) - dependency handling
-- [`README.md`](../README.md) - core overview and focused Verilator test commands
+- [`README.md`](../README.md) - core integration guide
 
-Project-wide architecture and setup guides remain in the repository's top-level
-`doc/` folder. Update this specification when the RTL contract or verification
-evidence changes.
+Verification requirements and status are kept in the project-wide
+[`CORE_VERIFICATION_SPEC.md`](../../../doc/CORE_VERIFICATION_SPEC.md). Update
+this specification when the RTL contract changes; update verification
+documentation when test scope or evidence changes.

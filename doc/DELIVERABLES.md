@@ -43,7 +43,7 @@
 
 | Document | Lines | Content | Audience |
 |----------|-------|---------|----------|
-| `DESIGN_GUIDE_RV32IMC.md` | 2,000 | Complete architecture guide | Architects, Implementers |
+| `RV32IMCSR_SPEC.md` | 2,000 | Complete architecture guide | Architects, Implementers |
 | `IMPLEMENTATION_SUMMARY.md` | 800 | What was implemented | Managers, Reviewers |
 | `QUICKSTART.md` | 500 | Quick integration guide | Developers |
 
@@ -245,7 +245,7 @@ hw/core/tb/
 ### Documentation
 ```
 ./ root
-├── DESIGN_GUIDE_RV32IMC.md     (NEW - 2000 lines)
+├── RV32IMCSR_SPEC.md     (NEW - 2000 lines)
 ├── IMPLEMENTATION_SUMMARY.md   (NEW - 800 lines)
 └── QUICKSTART.md               (NEW - 500 lines)
 ```
@@ -431,7 +431,7 @@ riscv32-none-elf-gcc -march=rv32imc -O2 program.c -o program.elf
 2. **IMPLEMENTATION_SUMMARY.md** (20 min read)
    - Detailed what/why/how
 
-3. **DESIGN_GUIDE_RV32IMC.md** (1 hour read)
+3. **RV32IMCSR_SPEC.md** (1 hour read)
    - Complete reference, every detail
 
 ### Code References

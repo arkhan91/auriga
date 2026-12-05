@@ -1,15 +1,16 @@
 # RV32IMC Implementation - Quick Start Guide
 
-> This document contains historical implementation/setup notes. For current
-> core RTL interfaces and runnable focused regressions, use
-> [`hw/core/README.md`](../hw/core/README.md) and
-> [`hw/core/doc/RV32IMCSR_SPEC.md`](../hw/core/doc/RV32IMCSR_SPEC.md). The described
-> features are not a claim of full ISA compliance.
+> **Historical snapshot — do not use its RVC claims or commands as current
+> implementation guidance.** For actual core integration, use
+> [`hw/core/README.md`](../hw/core/README.md); the canonical design contract is
+> [`hw/core/doc/RV32IMCSR_SPEC.md`](../hw/core/doc/RV32IMCSR_SPEC.md), and
+> current verification scope/status is in
+> [`CORE_VERIFICATION_SPEC.md`](CORE_VERIFICATION_SPEC.md).
 
 ## Quick Navigation
 
 📖 **Read First:** [IMPLEMENTATION_SUMMARY.md](./IMPLEMENTATION_SUMMARY.md)  
-📚 **Detailed Reference:** [DESIGN_GUIDE_RV32IMC.md](./DESIGN_GUIDE_RV32IMC.md)  
+📚 **Detailed Reference:** [Core design specification](../hw/core/doc/RV32IMCSR_SPEC.md)  
 🧪 **Tests:** [rv32imc_tb.sv](../hw/core/tb/rv32imc_tb.sv)
 
 ---
@@ -32,7 +33,7 @@
 
 | File | Content |
 |------|---------|
-| `DESIGN_GUIDE_RV32IMC.md` | 2000+ lines - Complete architecture guide |
+| `hw/core/doc/RV32IMCSR_SPEC.md` | Core architecture and implementation notes |
 | `IMPLEMENTATION_SUMMARY.md` | Detailed summary of all changes |
 
 **Total: ~4,200 lines of new/modified code + documentation**
@@ -78,7 +79,7 @@ c.add x2, x3, x4        # 2 bytes
 ```
 auriga/
 ├── README.md
-├── DESIGN_GUIDE_RV32IMC.md          ← NEW: Comprehensive design guide
+└── hw/core/doc/RV32IMCSR_SPEC.md          # Core design guide
 ├── IMPLEMENTATION_SUMMARY.md        ← NEW: What was added
 ├── QUICKSTART.md                    ← NEW: This file
 │
@@ -112,7 +113,7 @@ auriga/
 Read order:
 1. This file (5 min)
 2. IMPLEMENTATION_SUMMARY.md (20 min)
-3. DESIGN_GUIDE_RV32IMC.md sections 1-3 (30 min)
+3. hw/core/doc/RV32IMCSR_SPEC.md sections 1-3 (30 min)
 ```
 
 ### Step 2: Understand RVC Decoding
@@ -368,12 +369,12 @@ Total supported:   100+ instructions
 
 ### For Understanding RVC:
 1. `rvc_decoder.sv` - How decompression works
-2. Section 3.3 of `DESIGN_GUIDE_RV32IMC.md` - RVC spec
+2. Section 3.3 of `hw/core/doc/RV32IMCSR_SPEC.md` - RVC spec
 3. `rv32imc_tb.sv` (RVC section) - Test examples
 
 ### For Understanding M-Extension:
 1. `mul_div_unit.sv` - Hardware implementation  
-2. Section 3.2 of `DESIGN_GUIDE_RV32IMC.md` - M-ext spec
+2. Section 3.2 of `hw/core/doc/RV32IMCSR_SPEC.md` - M-ext spec
 3. `rv32imc_tb.sv` (M-ext section) - Test examples
 
 ### For Pipeline Integration:
@@ -398,7 +399,7 @@ Total supported:   100+ instructions
 ## Contact & Support
 
 For questions about this implementation:
-1. Check `DESIGN_GUIDE_RV32IMC.md` (most detailed)
+1. Check `hw/core/doc/RV32IMCSR_SPEC.md` (most detailed)
 2. Review code comments in RTL files
 3. Study testbenches for usage examples
 4. Examine related documentation in `doc/` folder

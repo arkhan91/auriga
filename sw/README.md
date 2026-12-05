@@ -244,6 +244,6 @@ riscv64-unknown-elf-site -d hello_world_ld.elf
 
 ## See Also
 - [README.md](../README.md) - Main project README
-- [docs/BUILD.md](../docs/BUILD.md) - Build documentation
+- [doc/BUILD.md](../doc/BUILD.md) - Build documentation
 - [simple/LINKER_SCRIPT_GUIDE.md](simple/LINKER_SCRIPT_GUIDE.md) - Linker script explanation
 - [../doc/QUICKSTART.md](../doc/QUICKSTART.md) - Quick start guide

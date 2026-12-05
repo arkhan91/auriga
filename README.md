@@ -40,7 +40,7 @@ establish complete ISA compliance.
 - ✅ **Testing Framework** - Functional and performance tests
 
 ### Documentation
-- ✅ **Design Guide** (2,300 lines) - Complete architecture documentation
+- **Core design guide** - Architecture notes are maintained with the core RTL in `hw/core/doc/`
 - ✅ **ISA Specification** - Full instruction encoding and operation
 - ✅ **Quick Start** - Get running in minutes
 - ✅ **Build Guide** - Detailed compilation instructions
@@ -91,7 +91,7 @@ Verilator harness, and checks for `RISCV_SMOKE_PASS`.
 ### 5. View Documentation
 ```bash
 open doc/QUICKSTART.md      # Quick reference
-open doc/DESIGN_GUIDE_RV32IMC.md  # Full architecture
+open hw/core/doc/RV32IMCSR_SPEC.md  # Core architecture
 ```
 
 ---
@@ -100,16 +100,18 @@ open doc/DESIGN_GUIDE_RV32IMC.md  # Full architecture
 
 | Document | Purpose |
 |----------|---------|
-| [QUICKSTART.md](doc/QUICKSTART.md) | Get running in 5 minutes |
-| [DESIGN_GUIDE_RV32IMC.md](doc/DESIGN_GUIDE_RV32IMC.md) | Complete architecture (2,300 lines) |
+| [QUICKSTART.md](doc/QUICKSTART.md) | Historical setup notes (see warning in document) |
+| [Core integration guide](hw/core/README.md) | Core port wiring, memory contract, and debug integration |
+| [Core design specification](hw/core/doc/RV32IMCSR_SPEC.md) | Authoritative core behavior and interface contract |
+| [Core verification specification](doc/CORE_VERIFICATION_SPEC.md) | Verification scope, commands, requirements, and current evidence |
 | [IMPLEMENTATION_SUMMARY.md](doc/IMPLEMENTATION_SUMMARY.md) | Feature summary & status |
-| [docs/BUILD.md](docs/BUILD.md) | Detailed build instructions |
-| [docs/PROJECT_GRAPH.md](docs/PROJECT_GRAPH.md) | RTL, SoC, and firmware verification graph |
+| [doc/BUILD.md](doc/BUILD.md) | Detailed build instructions |
+| [doc/PROJECT_GRAPH.md](doc/PROJECT_GRAPH.md) | RTL, SoC, and firmware verification graph |
 | [implementation/README.md](implementation/README.md) | ASIC LibreLane and FPGA implementation setup |
 | [implementation/asic/README.md](implementation/asic/README.md) | SKY130A RTL-to-GDS flow and limitations |
 | [implementation/fpga/README.md](implementation/fpga/README.md) | Xilinx Vivado project setup |
-| [docs/TILELINK_SOC_GUIDE.md](docs/TILELINK_SOC_GUIDE.md) | Configurable TileLink-UL SoC integration |
-| [docs/STRUCTURE.md](docs/STRUCTURE.md) | Project organization |
+| [doc/TILELINK_SOC_GUIDE.md](doc/TILELINK_SOC_GUIDE.md) | Configurable TileLink-UL SoC integration |
+| [doc/STRUCTURE.md](doc/STRUCTURE.md) | Project organization |
 | [sw/simple/LINKER_SCRIPT_GUIDE.md](sw/simple/LINKER_SCRIPT_GUIDE.md) | Linker script explanation |
 
 ---
@@ -143,8 +145,7 @@ auriga/
 ├── README.md             # This file
 ├── .gitignore            # Git ignore rules
 │
-├── doc/                  # Main documentation (2,500+ lines)
-├── docs/                 # Meta documentation (build, structure, etc.)
+├── doc/                  # Project-wide documentation and navigation
 │
 ├── hw/                   # Hardware RTL
 │   ├── auriga/           # Integrated Auriga SoC wrapper
@@ -178,7 +179,7 @@ auriga/
 └── build/                # Global build outputs
 ```
 
-See [docs/STRUCTURE.md](docs/STRUCTURE.md) for complete organization.
+See [doc/STRUCTURE.md](doc/STRUCTURE.md) for repository organization.
 
 ---
 
@@ -244,7 +245,7 @@ make -C hw/dma/verilator_tb test
 
 The supported protocol profile, configurable address map, register maps, and
 SoC composition are documented in
-[docs/TILELINK_SOC_GUIDE.md](docs/TILELINK_SOC_GUIDE.md).
+[doc/TILELINK_SOC_GUIDE.md](doc/TILELINK_SOC_GUIDE.md).
 For TileLink module interfaces, source ordering, and the implemented protocol
 profile, see [hw/interconnects/tilelink/README.md](hw/interconnects/tilelink/README.md)
 and its [local specification](hw/interconnects/tilelink/doc/TILELINK_UL_PROFILE.md).
@@ -364,7 +365,7 @@ This project is licensed under the MIT License - see [LICENSE](LICENSE) file for
 
 ## 👥 Contributing
 
-Contributions welcome! Please see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for:
+Contributions welcome! Please see [doc/CONTRIBUTING.md](doc/CONTRIBUTING.md) for:
 - Code style guidelines
 - Testing requirements
 - Pull request process
@@ -376,8 +377,8 @@ Contributions welcome! Please see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) f
 
 For issues, questions, or suggestions:
 1. Check [doc/QUICKSTART.md](doc/QUICKSTART.md) for common issues
-2. Review [docs/BUILD.md](docs/BUILD.md) for build problems
-3. See [docs/STRUCTURE.md](docs/STRUCTURE.md) for project organization
+2. Review [doc/BUILD.md](doc/BUILD.md) for build problems
+3. See [doc/STRUCTURE.md](doc/STRUCTURE.md) for project organization
 
 ---
 

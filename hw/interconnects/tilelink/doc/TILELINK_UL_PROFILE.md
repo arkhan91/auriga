@@ -101,4 +101,4 @@ instruction or data error output.
 
 For the integrated SoC's host/device ordering, CRU address map, peripheral
 examples, and cache limitations, see the
-[SoC integration guide](../../../../docs/TILELINK_SOC_GUIDE.md).
+[SoC integration guide](../../../../doc/TILELINK_SOC_GUIDE.md).

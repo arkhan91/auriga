@@ -31,7 +31,7 @@ Instruction Memory (0x0000_0000)
 | Benchmarks | `sw/simple/` | C programs: core_benchmark.c, drystone_nostd.c, etc. |
 | Verilator Sim | `emulator/` | Primary simulator; Makefile runs compile/build/run |
 | ModelSim Sim | `build/` | Alternative simulator setup |
-| Docs | root/ | README.md, QUICKSTART.md, DESIGN_GUIDE_RV32IMC.md |
+| Docs | root/ | README.md, QUICKSTART.md, RV32IMCSR_SPEC.md |
 
 ## Memory Layout
 

@@ -1,8 +1,8 @@
 # Auriga DMA
 
-`rtl/tlul_dma.sv` implements a TileLink-UL memory-to-memory DMA master with a
+[`../rtl/tlul_dma.sv`](../rtl/tlul_dma.sv) implements a TileLink-UL memory-to-memory DMA master with a
 TileLink-UL register interface. The transfer contract and register map are
-defined in [`doc/TLUL_DMA_SPEC.md`](doc/TLUL_DMA_SPEC.md).
+defined in [`TLUL_DMA_SPEC.md`](TLUL_DMA_SPEC.md).
 
 The controller performs word-aligned copies. Software writes SRC, DST, and
 LENGTH, then writes CTRL.START. STATUS reports busy/done/error and CTRL can

@@ -9,7 +9,7 @@ SoC does not synthesize a clock internally. The SKY130 physical flow builds the
 clock tree from `clk_i`; RTL does not create gated or divided clocks.
 
 The top-level pins are `clk_i` and `arst_ni` on
-[`auriga_soc_wrapper`](../auriga/auriga_soc_wrapper.sv). The current ASIC SDC
+[`auriga_soc_wrapper`](../../auriga/rtl/auriga_soc_wrapper.sv). The current ASIC SDC
 uses a 25 ns (40 MHz) clock period as a bring-up constraint only. It is not a
 characterized maximum-frequency or product guarantee. The external source must
 be running and stable before reset is released.
@@ -39,7 +39,7 @@ baseline instead requires the external clock source.
 ## Reset behavior
 
 `arst_ni` asserts reset asynchronously. Its deassertion passes through the
-two-stage synchronizer in [`auriga_cru`](rtl/auriga_cru.sv), clocked by
+two-stage synchronizer in [`auriga_cru`](../rtl/auriga_cru.sv), clocked by
 `clk_i`. Reset release therefore takes two rising edges after `arst_ni` goes
 high. The synchronized `system_reset_ni_o` drives the SoC interconnect,
 system-side JTAG logic, ROM, RAM, TCM, and DMA. Core and peripheral resets are

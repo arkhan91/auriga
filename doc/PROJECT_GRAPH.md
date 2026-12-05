@@ -68,7 +68,7 @@ modules that a system integrator connects through the external device ports;
 they are not instantiated by this SoC top. The fabric serializes transactions
 to one outstanding request. Its internal CRU consumes one device slot.
 
-The integrated [`auriga_soc_wrapper`](../hw/auriga/auriga_soc_wrapper.sv)
+The integrated [`auriga_soc_wrapper`](../hw/auriga/rtl/auriga_soc_wrapper.sv)
 connects the core to a 4 KiB boot ROM, 4 KiB main RAM, 4 KiB TCM, GPIO, timer,
 UART, SPI master, DMA, JTAG, and CRU. Its DMA master and control-register
 device interfaces are connected internally. The cache remains disabled
