@@ -32,9 +32,9 @@
     "dir::../../hw/dma/rtl/tlul_dma.sv",
     "dir::../../hw/system/rtl/auriga_cru.sv",
     "dir::../../hw/system/rtl/auriga_tlul_soc.sv",
-    "dir::../../hw/auriga/auriga_soc_wrapper.sv",
-    "dir::../../hw/auriga/auriga_pinpads.sv",
-    "dir::../../hw/auriga/auriga_asic_wrapper.sv"
+    "dir::../../hw/auriga/rtl/auriga_soc_wrapper.sv",
+    "dir::../../hw/auriga/rtl/auriga_pinpads.sv",
+    "dir::../../hw/auriga/rtl/auriga_asic_wrapper.sv"
   ],
   "CLOCK_PORT": "clk_pad_io",
   "CLOCK_PERIOD": 25,

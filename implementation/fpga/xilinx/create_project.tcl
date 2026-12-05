@@ -44,7 +44,7 @@ set rtl_sources [list \
     [file join $repo_root hw dma rtl tlul_dma.sv] \
     [file join $repo_root hw system rtl auriga_cru.sv] \
     [file join $repo_root hw system rtl auriga_tlul_soc.sv] \
-    [file join $repo_root hw auriga auriga_soc_wrapper.sv] \
+    [file join $repo_root hw auriga rtl auriga_soc_wrapper.sv] \
 ]
 
 foreach source $rtl_sources {
