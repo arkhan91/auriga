@@ -6,8 +6,8 @@
 #  - Simulator (ModelSim)  
 #  - Software (C programs, benchmarks)
 #
-# See docs/BUILD.md for detailed information
-# See docs/STRUCTURE.md for project organization
+# See doc/BUILD.md for detailed information
+# See doc/STRUCTURE.md for project organization
 
 .PHONY: all help info clean \
         emulator emulator-build emulator-run emulator-clean \
@@ -170,9 +170,8 @@ software-clean:
 
 docs:
 	@echo "$(YELLOW)Documentation structure:$(NC)"
-	@echo "  Main:     doc/"
-	@echo "  Meta:     docs/"
-	@echo "  By topic: hw/*/doc/"
+	@echo "  Project:  doc/"
+	@echo "  Modules:  hw/*/doc/"
 	@echo ""
 	@echo "$(GREEN)Documentation is ready for viewing$(NC)"
 	@echo "  Start with: $(BLUE)doc/README.md$(NC)"
@@ -189,7 +188,7 @@ status:
 	@echo "$(YELLOW)Emulator:$(NC)"
 	@if [ -f "$(EMULATOR_DIR)/Vauriga" ]; then \
 		echo "  $(GREEN)✓ Executable exists$(NC)"; \
-		echo "  Size: $$(stat -f%z $(EMULATOR_DIR)/Vauriga 2>/dev/null || stat -c%s $(EMULATOR_DIR)/Vauriga 2>/dev/null) bytes"; \
+		echo "  Size: $$(stat -f%z '$(EMULATOR_DIR)/Vauriga' 2>/dev/null || stat -c%s '$(EMULATOR_DIR)/Vauriga' 2>/dev/null) bytes"; \
 	else \
 		echo "  $(RED)✗ Not built (run: make emulator-build)$(NC)"; \
 	fi
