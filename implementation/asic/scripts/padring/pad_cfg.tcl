@@ -10,8 +10,19 @@
 # current OpenROAD global-connection API.
 rename connect_by_abutment auriga_connect_by_abutment_openroad
 proc connect_by_abutment {} {
-    # Power connections are applied by the following LibreLane write_views
-    # step.  Do not invoke the incompatible OpenROAD abutment command here.
+    # EF bus-slice fillers carry six separate supply rails. LibreLane's generic
+    # standard-cell hookup assigns every matching pin to the primary core rail,
+    # which shorts the domains and breaks PSM connectivity. Override only the
+    # generated ring fillers with their documented rail mapping before the
+    # physical abutment pass validates/propagates the ring connections.
+    add_global_connection -net vssa  -inst_pattern {^IO_FILL_.*} -pin_pattern {^VSSA$}     -ground
+    add_global_connection -net vdda  -inst_pattern {^IO_FILL_.*} -pin_pattern {^VDDA$}     -power
+    add_global_connection -net vddio -inst_pattern {^IO_FILL_.*} -pin_pattern {^(VDDIO|VDDIO_Q|VSWITCH)$} -power
+    add_global_connection -net vssio -inst_pattern {^IO_FILL_.*} -pin_pattern {^(VSSIO|VSSIO_Q)$} -ground
+    add_global_connection -net VPWR  -inst_pattern {^IO_FILL_.*} -pin_pattern {^(VCCD|VCCHIB)$} -power
+    add_global_connection -net VGND  -inst_pattern {^IO_FILL_.*} -pin_pattern {^VSSD$}     -ground
+    global_connect -force -verbose
+    auriga_connect_by_abutment_openroad
 }
 
 rename place_pad auriga_place_pad_original

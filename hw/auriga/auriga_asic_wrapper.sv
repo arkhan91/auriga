@@ -64,6 +64,8 @@ module auriga_asic_wrapper #(
     wire vssa;
     wire vddio;
     wire vssio;
+    // Keep the two Sky130 analog buses distinct. Shorting them changes the
+    // pad-ring netlist and is not required for the digital Auriga wrapper.
     wire pad_analog_a;
     wire pad_analog_b;
 

@@ -51,8 +51,8 @@ discipline rather than Caravel's harness or user-area interface.
 | 1. Establish tools and PDK | LibreLane version, Docker/Ciel or manual PDK root, Sky130 standard-cell and I/O libraries, SRAM views | `check-config`; use the same tool/PDK versions for comparable runs. PDK-dependent files are resolved by LibreLane, not this local preflight. |
 | 2. Validate RTL and constraints | Declared RTL and workspace-local `dir::` inputs exist, top-level ports are assigned once, and the clock period agrees with the PnR SDC | `check-config`, then `sim` and `asic-wrapper-smoke`. This does not replace CDC/RDC analysis. |
 | 3. Lint and synthesize | Verilator/RTL checks, elaboration, synthesis, macro mapping, and synthesis consistency | `lint`, then `synth`; review warnings and confirm the intended SRAM macros are present. |
-| 4. Floorplan and pad ring | Die/core geometry, macro locations, I/O pad placement, tap/endcap and placement legality | `floorplan`; the latest diagnostic run passes pad-ring placement and reaches CTS. |
-| 5. Power delivery | Core ring, standard-cell rails, macro power connections, and power-grid checks | `pdn`; current diagnostic reports 3,575,924 PSM grid violations and failed connectivity checks on all six rails. |
+| 4. Floorplan and pad ring | Die/core geometry, macro locations, I/O pad placement, tap/endcap and placement legality | `floorplan`; run `auriga-padring-rail-order-fix` passes pad-ring generation. |
+| 5. Power delivery | Core ring, standard-cell rails, macro power connections, and power-grid checks | `pdn`; current run still reports 3,550,489 PSM grid violations and failed connectivity checks on all six rails. |
 | 6. Clock tree and routing | CTS, global/detailed routing, antenna handling, and route completion | `cts`, `route`; default global routing fails on residual congestion (8 overflow tracks); an override-only diagnostic reaches detailed routing with 4 route DRC errors. |
 | 7. Physical signoff | Extracted parasitics, setup/hold, IR drop, DRC, LVS, XOR, and GDS stream-out | Not reached; no signoff DRC/LVS, XOR, or final GDS has been verified. |
 | 8. Review and archive | Final GDS/DEF, reports, run config, source revision, ROM image, tool versions, and PDK revision | Preserve the complete run directory and record open waivers and unresolved risks. |
@@ -78,20 +78,21 @@ multi-corner, and foundry signoff appropriate to the intended fabrication.
 
 ### Power-domain mapping and current physical status
 
-The `pad-edge-spacing-test` run passes lint, synthesis, floorplanning, pad-ring
-placement, PDN generation, placement, and CTS. The GPIO pad placement hook
-keeps pad pins inside the die; the previous `PAD-0002` abutment and out-of-die
-pin failures no longer reproduce. `PDN-0179` is also absent after the core
-area and SRAM placement changes.
+The `auriga-padring-rail-order-fix` run passes lint, synthesis, floorplanning,
+pad-ring placement, manual macro placement, tap/endcap insertion, PDN
+generation, and global placement. The GPIO pad placement hook keeps pad pins
+inside the die. The wrapper keeps the two Sky130 AMUXBUS nets separate and
+preserves independent core, I/O, and analog supply domains.
 
-The run is not signoff-clean. LibreLane's power-grid checker reports 3,575,924
+The run is not signoff-clean. LibreLane's power-grid checker reports 3,550,489
 PSM violations, including `PSM-0069` connectivity failures on `VPWR`, `VGND`,
 `vdda`, `vssa`, `vddio`, and `vssio`. `ERROR_ON_PDN_VIOLATIONS=false` was used
 only as a command-line diagnostic override; these power-grid failures remain
 visible and unresolved. The flow checker notes these may be ignored only if
 LVS passes, but LVS has not been run or verified.
 
-Default global routing fails with `GRT-0116`: 8 overflow tracks remain after
+Default global routing has not been accepted because PDN fails first. The prior
+diagnostic continuation failed global routing with `GRT-0116`: 8 overflow tracks remain after
 50 iterations (3 on met2, 3 on met3, and 2 on met4). A separate diagnostic
 continuation used the command-line-only `GRT_ALLOW_CONGESTION=true` override;
 it completed detailed routing but recorded 4 remaining route DRC errors.
@@ -111,8 +112,10 @@ The wrapper keeps core (`VCCD`/`VSSD`), I/O (`VDDIO`/`VSSIO`), and analog
 (`VDDA`/`VSSA`) domains separate. Its core pad pins and standard-cell/SRAM grid
 use `VPWR`/`VGND`; these are the primary entries in `VDD_NETS` and `GND_NETS`.
 The analog and I/O rail pairs are listed as secondary domains. The custom
-`PAD_CFG` maps the EF filler-cell pins to their corresponding domain nets before
-pad abutment is checked. Following Caravel's `pads.v` and the Sky130 EF I/O
+`PAD_CFG` retains the project-specific GPIO placement offset and leaves global
+power registration to LibreLane's version-matched implementation. The current
+LibreLane/OpenROAD combination does not provide a validated multi-rail
+filler-abutment solution for this pad order. Following Caravel's `pads.v` and the Sky130 EF I/O
 wrappers, the top-level uses `sky130_ef_io__gpiov2_pad_wrapped` for GPIO and
 the EF clamped-pad macros for each supply bond pad. Synthesis black-box
 declarations preserve these macro instances for physical implementation. The
