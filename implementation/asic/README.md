@@ -172,15 +172,30 @@ These commands stop early and do not produce a routed layout.
 make -C implementation/asic rtl2gds
 ```
 
-For incremental bring-up, use the stage targets:
+For incremental bring-up, use the named stage targets. Each target runs the
+flow through its checkpoint and keeps all generated databases, netlists,
+reports, and logs in `runs/<RUN_TAG>/`:
 
 ```sh
-make -C implementation/asic floorplan RUN_TAG=auriga-bringup
-make -C implementation/asic pdn RUN_TAG=auriga-bringup
-make -C implementation/asic cts RUN_TAG=auriga-bringup
-make -C implementation/asic route RUN_TAG=auriga-bringup
-make -C implementation/asic timing RUN_TAG=auriga-bringup
+make -C implementation/asic rtl_lint       RUN_TAG=auriga-bringup
+make -C implementation/asic synthesis      RUN_TAG=auriga-bringup
+make -C implementation/asic pre_pnr        RUN_TAG=auriga-bringup
+make -C implementation/asic padring        RUN_TAG=auriga-bringup
+make -C implementation/asic macro_place    RUN_TAG=auriga-bringup
+make -C implementation/asic pdn            RUN_TAG=auriga-bringup
+make -C implementation/asic placement      RUN_TAG=auriga-bringup
+make -C implementation/asic cts            RUN_TAG=auriga-bringup
+make -C implementation/asic global_route   RUN_TAG=auriga-bringup
+make -C implementation/asic detailed_route RUN_TAG=auriga-bringup
+make -C implementation/asic post_route_timing RUN_TAG=auriga-bringup
 ```
+
+`route` is an alias for `detailed_route`; `timing` is an alias for
+`post_route_timing`. `signoff` is equivalent to `rtl2gds` and runs the full
+LibreLane flow, including extraction, antenna checks, timing, DRC/LVS, XOR,
+and Magic/KLayout GDS stream-out when the selected flow version enables them.
+The flow stops at the first failing gate; a generated intermediate DEF or GDS
+must not be treated as signoff.
 
 The first stage target starts a run; subsequent stage targets with the same
 `RUN_TAG` continue from the latest completed step and stop at their named
@@ -262,10 +277,9 @@ tool/PDK versions with any reported PPA.
 - Before each run, the Makefile writes a run-local config and normalizes the
   SRAM LEF's `m3`/`m4` pin-layer names to the `met3`/`met4` routing layers used
   by the Sky130A technology LEF. The PDK's original files are left untouched.
-- `PDN_CFG` points to `pdn_cfg.tcl`, a local attempt to reorder the core ring
-  and standard-cell rails. The latest diagnostic run executes this step and
-  avoids the earlier `PDN-0179` channel failure, but still reports the PSM
-  connectivity violations described above; the PDN is not signoff-verified.
+- `PDN_CFG` points to `pdn_cfg.tcl`, which delegates to LibreLane's maintained
+  Sky130 PDN implementation so its OpenROAD API and ring/rail ordering stay
+  version-matched.
 - `scripts/preflight/check_config.py` validates every workspace-local `dir::`
   file reference, top-level pin assignment, and the clock-period/SDC match.
   `scripts/configuration/prepare_config.py` copies the config into the run and

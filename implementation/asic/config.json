@@ -38,6 +38,18 @@
   ],
   "CLOCK_PORT": "clk_pad_io",
   "CLOCK_PERIOD": 25,
+  "DEFAULT_CORNER": "nom_tt_025C_1v80",
+  "STA_CORNERS": [
+    "nom_tt_025C_1v80",
+    "nom_ss_100C_1v60",
+    "nom_ff_n40C_1v95",
+    "min_tt_025C_1v80",
+    "min_ss_100C_1v60",
+    "min_ff_n40C_1v95",
+    "max_tt_025C_1v80",
+    "max_ss_100C_1v60",
+    "max_ff_n40C_1v95"
+  ],
   "IO_PIN_ORDER_CFG": "dir::constraints/pin_order.cfg",
   "PNR_SDC_FILE": "dir::constraints/auriga.sdc",
   "SIGNOFF_SDC_FILE": "dir::constraints/auriga.sdc",
@@ -45,6 +57,17 @@
     "ASIC_SKY130_SRAM",
     "AURIGA_USE_SKY130_IO"
   ],
+  "LIB": {
+    "*_tt_025C_1v80": [
+      "pdk_dir::libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib"
+    ],
+    "*_ss_100C_1v60": [
+      "pdk_dir::libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ss_100C_1v60.lib"
+    ],
+    "*_ff_n40C_1v95": [
+      "pdk_dir::libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ff_n40C_1v95.lib"
+    ]
+  },
   "EXTRA_VERILOG_MODELS": [
     "dir::macros/sram_1rw1r_32_256_8_sky130_blackbox.v",
     "dir::macros/sky130_ef_io_blackbox.v",
