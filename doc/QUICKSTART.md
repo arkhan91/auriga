@@ -5,7 +5,7 @@
 > [`hw/core/README.md`](../hw/core/README.md); the canonical design contract is
 > [`hw/core/doc/RV32IMCSR_SPEC.md`](../hw/core/doc/RV32IMCSR_SPEC.md), and
 > current verification scope/status is in
-> [`CORE_VERIFICATION_SPEC.md`](CORE_VERIFICATION_SPEC.md).
+> [`hw/core/doc/CORE_VERIFICATION_SPEC.md`](../hw/core/doc/CORE_VERIFICATION_SPEC.md).
 
 ## Quick Navigation
 

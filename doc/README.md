@@ -13,7 +13,7 @@ remain the authoritative interface and behavior references for those blocks.
 | Full build commands and prerequisites | [Build guide](BUILD.md) |
 | Core integration instructions | [Core README](../hw/core/README.md) |
 | Core architecture and implementation contract | [Core design specification](../hw/core/doc/RV32IMCSR_SPEC.md) |
-| Core verification scope and evidence | [Core verification specification](CORE_VERIFICATION_SPEC.md) |
+| Core verification scope and evidence | [Core verification specification](../hw/core/doc/CORE_VERIFICATION_SPEC.md) |
 | Historical implementation snapshot | [Implementation summary](IMPLEMENTATION_SUMMARY.md) |
 | SoC integration, address map, and bus profile | [TileLink SoC guide](TILELINK_SOC_GUIDE.md) |
 | Clock and reset behavior | [System/CRU guide](../hw/system/doc/README.md) |

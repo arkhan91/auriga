@@ -4,7 +4,7 @@ This README is the practical guide for integrating the `core` RTL. The
 authoritative behavioral/design specification is
 [`doc/RV32IMCSR_SPEC.md`](doc/RV32IMCSR_SPEC.md). Verification scope, test
 commands, and evidence status are in the shared
-[`doc/CORE_VERIFICATION_SPEC.md`](../../doc/CORE_VERIFICATION_SPEC.md).
+[`doc/CORE_VERIFICATION_SPEC.md`](doc/CORE_VERIFICATION_SPEC.md).
 
 ## Integration summary
 
@@ -54,7 +54,7 @@ reported by the core interface.
 - TileLink adapter used by the SoC: [`hw/interconnects/tilelink/rtl/tlul_core_bridge.sv`](../interconnects/tilelink/rtl/tlul_core_bridge.sv)
 - SoC integration and address map: [`doc/TILELINK_SOC_GUIDE.md`](../../doc/TILELINK_SOC_GUIDE.md)
 - Complete port semantics and current limitations: [`doc/RV32IMCSR_SPEC.md`](doc/RV32IMCSR_SPEC.md)
-- Verification requirements and regression status: [`doc/CORE_VERIFICATION_SPEC.md`](../../doc/CORE_VERIFICATION_SPEC.md)
+- Verification requirements and regression status: [`doc/CORE_VERIFICATION_SPEC.md`](doc/CORE_VERIFICATION_SPEC.md)
 
 When changing ports or timing behavior, update the design specification and
 the verification specification together. Do not use module count, decoder

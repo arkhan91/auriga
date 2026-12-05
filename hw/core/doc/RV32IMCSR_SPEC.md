@@ -402,7 +402,7 @@ of the SoC/interconnect and memory implementation.
 This document defines the implemented design contract, not verification
 closure. Verification scope, required regressions, acceptance criteria, and
 current evidence are maintained separately in
-[`CORE_VERIFICATION_SPEC.md`](../../../doc/CORE_VERIFICATION_SPEC.md).
+[`CORE_VERIFICATION_SPEC.md`](CORE_VERIFICATION_SPEC.md).
 
 The focused tests do not establish complete ISA or privileged-architecture
 compliance, integrated compressed instructions, complete JAL/JALR behavior,
@@ -427,6 +427,6 @@ The RTL paths below are relative to `hw/core/`:
 - [`README.md`](../README.md) - core integration guide
 
 Verification requirements and status are kept in the project-wide
-[`CORE_VERIFICATION_SPEC.md`](../../../doc/CORE_VERIFICATION_SPEC.md). Update
+[`CORE_VERIFICATION_SPEC.md`](CORE_VERIFICATION_SPEC.md). Update
 this specification when the RTL contract changes; update verification
 documentation when test scope or evidence changes.

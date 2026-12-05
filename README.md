@@ -103,7 +103,7 @@ open hw/core/doc/RV32IMCSR_SPEC.md  # Core architecture
 | [QUICKSTART.md](doc/QUICKSTART.md) | Historical setup notes (see warning in document) |
 | [Core integration guide](hw/core/README.md) | Core port wiring, memory contract, and debug integration |
 | [Core design specification](hw/core/doc/RV32IMCSR_SPEC.md) | Authoritative core behavior and interface contract |
-| [Core verification specification](doc/CORE_VERIFICATION_SPEC.md) | Verification scope, commands, requirements, and current evidence |
+| [Core verification specification](hw/core/doc/CORE_VERIFICATION_SPEC.md) | Verification scope, commands, requirements, and current evidence |
 | [IMPLEMENTATION_SUMMARY.md](doc/IMPLEMENTATION_SUMMARY.md) | Feature summary & status |
 | [doc/BUILD.md](doc/BUILD.md) | Detailed build instructions |
 | [doc/PROJECT_GRAPH.md](doc/PROJECT_GRAPH.md) | RTL, SoC, and firmware verification graph |
