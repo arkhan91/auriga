@@ -1,8 +1,7 @@
 # Auriga RV32IMC RISC-V Core
 
-![Status](https://img.shields.io/badge/Status-Production%20Ready-brightgreen)
-![License](https://img.shields.io/badge/License-MIT-blue)
-![HDL](https://img.shields.io/badge/HDL-SystemVerilog-red)
+![Status](https://img.shields.io/badge/Status-Work%20in%20Progress-orange)
+
 
 An in-progress SystemVerilog RISC-V processor project targeting RV32IMC, with
 software-toolchain and simulation support. The focused core regressions do not
