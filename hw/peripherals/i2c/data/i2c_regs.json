@@ -1,0 +1,75 @@
+{
+  "peripheral": "i2c",
+  "description": "TileLink-UL I2C master controller with quarter-bit clock divider, clock stretching, and IRQ.",
+  "bus": "tlul",
+  "reg_width": 32,
+  "registers": [
+    {
+      "name": "CMD",
+      "offset": "0x00",
+      "access": "WO",
+      "reset": "0x00000000",
+      "description": "Command trigger register; writing 1 to EXEC runs OP when idle and enabled.",
+      "fields": [
+        { "name": "EXEC", "bits": "0:0", "access": "WO", "reset": "0", "description": "Execute command encoded in OP." },
+        { "name": "OP", "bits": "3:1", "access": "WO", "reset": "0", "description": "1=START, 2=WRITE, 3=READ, 4=STOP, 5=REP_START." },
+        { "name": "RX_NACK", "bits": "4:4", "access": "WO", "reset": "0", "description": "For READ: 0=send ACK, 1=send NACK." }
+      ]
+    },
+    {
+      "name": "TX",
+      "offset": "0x04",
+      "access": "RW",
+      "reset": "0x00000000",
+      "description": "Transmit byte shifted out MSB-first during OP=WRITE.",
+      "fields": [
+        { "name": "DATA", "bits": "7:0", "access": "RW", "reset": "0x00", "description": "Outbound 8-bit I2C data/address byte." }
+      ]
+    },
+    {
+      "name": "RX",
+      "offset": "0x08",
+      "access": "RO",
+      "reset": "0x00000000",
+      "description": "Received byte captured MSB-first during OP=READ.",
+      "fields": [
+        { "name": "DATA", "bits": "7:0", "access": "RO", "reset": "0x00", "description": "Inbound 8-bit I2C receive byte." }
+      ]
+    },
+    {
+      "name": "STATUS",
+      "offset": "0x0C",
+      "access": "RO",
+      "reset": "0x00000000",
+      "description": "Read-only controller status flags.",
+      "fields": [
+        { "name": "DONE", "bits": "0:0", "access": "RO", "reset": "0", "description": "Last command completed." },
+        { "name": "BUSY", "bits": "1:1", "access": "RO", "reset": "0", "description": "I2C transfer sequence in progress." },
+        { "name": "NACK", "bits": "2:2", "access": "RO", "reset": "0", "description": "Target returned NACK during WRITE." },
+        { "name": "BUS_ACTIVE", "bits": "3:3", "access": "RO", "reset": "0", "description": "Bus held between START and STOP." }
+      ]
+    },
+    {
+      "name": "CONTROL",
+      "offset": "0x10",
+      "access": "RW",
+      "reset": "0x00000000",
+      "description": "Control flags for IRQ enable, core enable, and clock stretching.",
+      "fields": [
+        { "name": "IRQ_EN", "bits": "0:0", "access": "RW", "reset": "0", "description": "Assert IRQ when DONE is set." },
+        { "name": "EN", "bits": "1:1", "access": "RW", "reset": "0", "description": "Enable I2C engine; 0 releases SCL/SDA." },
+        { "name": "CLK_STRETCH_EN", "bits": "2:2", "access": "RW", "reset": "0", "description": "Pause SCL high while target holds SCL low." }
+      ]
+    },
+    {
+      "name": "BAUD",
+      "offset": "0x14",
+      "access": "RW",
+      "reset": "0x000000F9",
+      "description": "Quarter-SCL clock divider (default 249 -> 100 kHz at 100 MHz clk_i).",
+      "fields": [
+        { "name": "DIV", "bits": "15:0", "access": "RW", "reset": "0x00F9", "description": "16-bit quarter-bit clock divisor." }
+      ]
+    }
+  ]
+}

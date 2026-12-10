@@ -1,0 +1,69 @@
+{
+  "peripheral": "spi_master",
+  "description": "TileLink-UL SPI master controller with configurable clock divider and IRQ.",
+  "bus": "tlul",
+  "reg_width": 32,
+  "registers": [
+    {
+      "name": "CMD",
+      "offset": "0x00",
+      "access": "WO",
+      "reset": "0x00000000",
+      "description": "Command trigger register; writing 1 to START initiates a transfer when idle.",
+      "fields": [
+        { "name": "START", "bits": "0:0", "access": "WO", "reset": "0", "description": "Trigger SPI transfer when not busy." }
+      ]
+    },
+    {
+      "name": "TX",
+      "offset": "0x04",
+      "access": "RW",
+      "reset": "0x00000000",
+      "description": "Transmit data byte shifted out on MOSI.",
+      "fields": [
+        { "name": "DATA", "bits": "7:0", "access": "RW", "reset": "0x00", "description": "Outbound 8-bit TX payload." }
+      ]
+    },
+    {
+      "name": "RX",
+      "offset": "0x08",
+      "access": "RO",
+      "reset": "0x00000000",
+      "description": "Received data byte captured from MISO.",
+      "fields": [
+        { "name": "DATA", "bits": "7:0", "access": "RO", "reset": "0x00", "description": "Inbound 8-bit RX payload." }
+      ]
+    },
+    {
+      "name": "STATUS",
+      "offset": "0x0C",
+      "access": "RO",
+      "reset": "0x00000000",
+      "description": "Read-only transfer state flags.",
+      "fields": [
+        { "name": "DONE", "bits": "0:0", "access": "RO", "reset": "0", "description": "Set when last transfer completes." },
+        { "name": "BUSY", "bits": "1:1", "access": "RO", "reset": "0", "description": "Asserted while SPI transfer is active." }
+      ]
+    },
+    {
+      "name": "CONTROL",
+      "offset": "0x10",
+      "access": "RW",
+      "reset": "0x00000000",
+      "description": "Interrupt and controller configuration.",
+      "fields": [
+        { "name": "IRQ_EN", "bits": "0:0", "access": "RW", "reset": "0", "description": "Enable IRQ assertion on DONE." }
+      ]
+    },
+    {
+      "name": "BAUD",
+      "offset": "0x14",
+      "access": "RW",
+      "reset": "0x00000010",
+      "description": "Clock divider controlling SCLK frequency.",
+      "fields": [
+        { "name": "DIV", "bits": "15:0", "access": "RW", "reset": "0x0010", "description": "16-bit baud rate divisor." }
+      ]
+    }
+  ]
+}
