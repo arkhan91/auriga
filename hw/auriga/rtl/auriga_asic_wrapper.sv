@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 module auriga_asic_wrapper #(
     parameter string BOOT_ROM_INIT_FILE = ""
 ) (

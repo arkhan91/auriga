@@ -1,5 +1,5 @@
-
-// LICENSE
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 // *****************************************************************************
 // Module: dp_memory
 // Description:

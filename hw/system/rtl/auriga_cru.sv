@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 module auriga_cru #(
     parameter logic [31:0] BASE_ADDR = 32'hF000_0000
 ) (

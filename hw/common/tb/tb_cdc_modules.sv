@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 // Self-checking tests for pointer, pulse, handshake, and stable-data CDC paths.
 `timescale 1ns/1ps
 

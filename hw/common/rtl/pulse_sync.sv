@@ -1,4 +1,5 @@
-
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 
 module pulse_sync (
     input  logic                wclk_i,

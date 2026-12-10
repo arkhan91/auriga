@@ -1,4 +1,5 @@
-// LICENSE
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 // *****************************************************************************
 // Testbench: tb_memory_modules
 // Description: Comprehensive tests for memory modules

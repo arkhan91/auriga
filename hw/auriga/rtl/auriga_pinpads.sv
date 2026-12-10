@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 module auriga_pinpads (
     input  logic [23:0] gpio_out_i,
     input  logic        gpio_altfunc_i,

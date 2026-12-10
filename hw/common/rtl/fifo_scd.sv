@@ -1,4 +1,5 @@
-// LICENSE
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 /*
 FIRST in FIRST OUT.
 SAME CLK DOMAIN

@@ -1,4 +1,5 @@
-// LICENSE
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 // *****************************************************************************
 // Testbench: tb_soc_modules
 // Description: Address decoder regression; TileLink fabric tests are maintained

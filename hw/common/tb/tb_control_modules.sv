@@ -1,4 +1,5 @@
-// LICENSE
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 // *****************************************************************************
 // Testbench: tb_control_modules
 // Description: Comprehensive tests for control and arbitration modules

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 module core_debug_control (
     input  logic        clk_i,
     input  logic        arst_ni,

@@ -1,8 +1,5 @@
-
-// LICENSE
-// *****************************************************************************
-
-
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 module async_ff_en  #(
     parameter int unsigned LEVELS = 2,
     parameter int unsigned WIDTH  = 2

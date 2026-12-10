@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 module sync_fifo_formal #(
     parameter int DATA_WIDTH   = 8,
     parameter int DEPTH        = 16,

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 package tlul_pkg;
     localparam logic [2:0] TL_A_PUT_FULL    = 3'b000;
     localparam logic [2:0] TL_A_PUT_PARTIAL = 3'b001;

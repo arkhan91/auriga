@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 module auriga_soc_wrapper #(
     parameter int unsigned ROM_WORDS = 1024,
     parameter int unsigned RAM_WORDS = 1024,

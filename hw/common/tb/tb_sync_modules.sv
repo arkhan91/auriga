@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 `timescale 1ns/1ps
 
 module tb_sync_modules;

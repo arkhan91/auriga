@@ -1,5 +1,6 @@
 
-// LICENSE
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 // *****************************************************************************
 // Module: counter
 // Description:

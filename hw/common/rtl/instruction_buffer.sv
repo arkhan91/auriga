@@ -1,8 +1,5 @@
-/*
-MIT License
-
-Copyright (c) 2020 arkhan91
-*/
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 /***************************************************************************************
 File name     : instruction_buffer.sv
 Project       : Auriga

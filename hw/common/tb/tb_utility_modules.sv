@@ -1,4 +1,5 @@
-// LICENSE
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 // *****************************************************************************
 // Testbench: tb_utility_modules
 // Description: Tests for encoding and utility modules

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 module tlul_interconnect #(
     parameter int unsigned NUM_MASTERS = 2,
     parameter int unsigned NUM_SLAVES = 4

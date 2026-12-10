@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 // Static not-taken predictor. A taken branch redirects and flushes fetch/decode.
 module BranchPredictionUnit (
     input  logic        clk_i,

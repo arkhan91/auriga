@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 module auriga_tlul_soc #(
     parameter int unsigned NUM_DMA_MASTERS = 1,
     parameter int unsigned NUM_DEVICES = 4,

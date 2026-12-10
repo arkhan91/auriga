@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 // Gray to Binary Converter
 // Converts a Gray-coded input to its Binary equivalent
 // **************************************************************************************
