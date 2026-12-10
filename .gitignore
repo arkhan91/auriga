@@ -62,7 +62,6 @@ sw/**/build/
 sw/**/*.elf
 sw/**/*.bin
 sw/**/*.mem
-
 # C/C++ compilation
 *.o
 *.obj
@@ -252,3 +251,8 @@ emulator/obj_dir/
 emulator/build/
 obj_dir/
 hw/common/tb/modelsim_build/
+**/build/
+**/run/ 
+**/temp/
+/implementation/asic/runs/
+/implementation/asic/tmp/
