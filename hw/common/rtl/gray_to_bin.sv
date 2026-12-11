@@ -1,54 +1,43 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 arkhan91
-// Gray to Binary Converter
-// Converts a Gray-coded input to its Binary equivalent
+
 // **************************************************************************************
 // Module: gray_to_bin
 // Description:
-//     This module converts a Gray-coded input vector to its Binary equivalent.
-//     A Gray code is a binary numeral system where two successive values differ 
-//     in only one bit. This module uses the XOR operation to calculate each bit 
-//     of the Binary equivalent from the Gray-coded input.
+//     Combinational Gray-code to binary converter. For each bit index `i` from
+//     `WIDTH-1` down to `0`, binary bit `i` is computed as the reduction XOR of
+//     `gray_data_i[WIDTH-1:i]`:
+//       bin[WIDTH-1] = gray[WIDTH-1]
+//       bin[i]       = bin[i+1] ^ gray[i] = ^gray[WIDTH-1:i]
 //
-// Parameter:
-//     WIDTH - Specifies the width of the input and output vectors. Default is 4.
+// Parameters:
+//     WIDTH - Vector width in bits (must be >= 1; default: 4).
 //
 // Ports:
-//     gray_data_i [INPUT]  - The input vector in Gray code format.
-//     bin_data_o  [OUTPUT] - The output vector in Binary format.
-//
-// Functionality:
-//     The Binary equivalent is calculated as follows:
-//     - The most significant bit (MSB) of the Binary output is the same as the MSB of the Gray input.
-//     - Each subsequent bit of the Binary output is the XOR of the previous Binary bit and the corresponding Gray bit.
-//     - This process is performed using a generate loop for all bits of the input vector.
-//
-// Usage Example:
-//     gray_to_bin #(.WIDTH(4)) u_gray_to_bin (
-//         .gray_data_i(gray_input),
-//         .bin_data_o(binary_output)
-//     );
+//     gray_data_i [INPUT]  - Gray-coded input vector.
+//     bin_data_o  [OUTPUT] - Converted binary output vector.
 //
 // Notes:
-//     - Ensure the input Gray code follows the correct format for accurate conversion.
-//     - This module is fully parameterized to support varying vector widths.
-//
+//     - Purely combinational; no clock or reset is used.
+//     - For wide vectors, the reduction XOR tree adds combinational delay across
+//       lower bit indices.
 // **************************************************************************************
 
 module gray_to_bin #(
-    parameter int unsigned WIDTH = 4 // Width of the input/output data
-)(
-    input  logic [WIDTH-1:0] gray_data_i, // Gray-coded input
-    output logic [WIDTH-1:0] bin_data_o   // Binary output
+    parameter int unsigned WIDTH = 4
+) (
+    input  logic [WIDTH-1:0] gray_data_i,
+    output logic [WIDTH-1:0] bin_data_o
 );
 
-    // Generate loop for Gray-to-Binary conversion
-    generate
-        genvar i;
-        for (i = 0; i < WIDTH; i++) begin : gen_gray_to_bin
-            // Each binary bit is the XOR of all higher-order Gray bits
-            assign bin_data_o[i] = ^gray_data_i[WIDTH-1:i];
+    initial begin : p_param_check
+        if (WIDTH < 1) begin
+            $fatal(1, "gray_to_bin: WIDTH must be >= 1 (got %0d)", WIDTH);
         end
-    endgenerate
+    end
 
-endmodule
+    for (genvar i = 0; i < WIDTH; i++) begin : gen_gray_to_bin
+        assign bin_data_o[i] = ^gray_data_i[WIDTH-1:i];
+    end
+
+endmodule : gray_to_bin
