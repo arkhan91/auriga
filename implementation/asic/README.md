@@ -38,12 +38,10 @@ Ciel cache or another user's home under `/home`, which also supports invoking
 
 ## 2. Systematic implementation gates
 
-The flow follows the staged, reproducible hardening approach used by
-[Efabless Caravel](https://github.com/efabless/caravel): keep design inputs,
+The flow follows the staged: keep design inputs,
 constraints, hard macros, implementation stages, and signoff outputs explicit;
 advance only after checking each stage's reports. Auriga is a standalone
-pad-ring ASIC, not a Caravel user project, so this borrows the workflow
-discipline rather than Caravel's harness or user-area interface.
+harness and inspire by Opensource Implementation Strategies.
 
 | Gate | What is checked or produced | Make target / acceptance note |
 | --- | --- | --- |
@@ -115,18 +113,17 @@ The analog and I/O rail pairs are listed as secondary domains. The custom
 `PAD_CFG` retains the project-specific GPIO placement offset and leaves global
 power registration to LibreLane's version-matched implementation. The current
 LibreLane/OpenROAD combination does not provide a validated multi-rail
-filler-abutment solution for this pad order. Following Caravel's `pads.v` and the Sky130 EF I/O
+filler-abutment solution for this pad order. Following the Sky130 EF I/O
 wrappers, the top-level uses `sky130_ef_io__gpiov2_pad_wrapped` for GPIO and
 the EF clamped-pad macros for each supply bond pad. Synthesis black-box
 declarations preserve these macro instances for physical implementation. The
-two AMUXBUS pins are shared across the pad cells, following Caravel's pad
-connections. The auxiliary rail connections are:
+two AMUXBUS pins are shared across the pad cells. The auxiliary rail connections are:
 
 - `VDDIO_Q` / `VSSIO_Q` follow `VDDIO` / `VSSIO`.
 - `VSWITCH` follows `VDDIO`; `VCCHIB` follows core `VCCD` (`VPWR`).
 - HVC clamp pins reference the matching high/low pair (`VDDIO`/`VSSIO` or
   `VDDA`/`VSSA`); the core pads use the Sky130 low-voltage clamp pad cells and
-  their corresponding Caravel clamp connections.
+  their corresponding clamp connections.
 
 These are pad-cell wiring conventions, not package or ESD signoff. Keep the
 three supply domains isolated and resolve the remaining PDN and routing
@@ -322,8 +319,7 @@ tool/PDK versions with any reported PPA.
   synthesized from the supplied image. The macro timing views are characterized
   at a limited set of corners and voltage/temperature conditions, so the
   resulting timing reports are for implementation bring-up, not signoff.
-- The wrapper is a standalone digital die top, not a Caravel user project or
-  TinyTapeout submission. The flow places pad-ring cells, but the intended
+- The wrapper is a standalone digital die top. The flow places pad-ring cells, but the intended
   package, bond map, power-distribution strategy, ESD qualification, and
   package pinout still require independent verification before fabrication.
   GPIO remains output-only in GPIO mode; the shared JTAG/UART functions use

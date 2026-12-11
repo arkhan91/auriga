@@ -3,8 +3,7 @@
 ## Scope and design choice
 
 Auriga uses an externally supplied system clock and active-low asynchronous
-reset, following a Caravel-style integration boundary: the enclosing board,
-Caravel harness, or testbench owns clock generation and reset sequencing. The
+reset: the enclosing board, harness, or testbench owns clock generation and reset sequencing. The
 SoC does not synthesize a clock internally. The SKY130 physical flow builds the
 clock tree from `clk_i`; RTL does not create gated or divided clocks.
 
