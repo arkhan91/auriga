@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-    echo "Usage: run_test.sh <uvm-test-name> <simulator> [plusargs...]" >&2
+    echo "Usage: run_core_uvm_test.sh <uvm-test-name> <simulator> [plusargs...]" >&2
     exit 2
 fi
 

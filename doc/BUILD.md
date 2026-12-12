@@ -178,7 +178,7 @@ make hello_world_ld.bin
 
 #### Step 2.4: Generate Memory File
 ```bash
-make mem_ld           # Runs: python3 hex_to_mem.py ...
+make mem_ld           # Runs: python3 scripts/hex_to_mem.py ...
 ```
 
 **What happens:**
@@ -475,8 +475,8 @@ emulator/Vauriga 2>&1 | head -20
 # Check binary exists
 ls -lh sw/simple/hello_world_ld.bin
 
-# Check hex_to_mem.py
-python3 ../../hex_to_mem.py sw/simple/hello_world_ld.bin sw/simple/hello_world_ld.mem
+# Check scripts/hex_to_mem.py
+python3 scripts/hex_to_mem.py sw/simple/hello_world_ld.bin sw/simple/hello_world_ld.mem
 
 # Verify .mem created
 ls -lh sw/simple/hello_world_ld.mem

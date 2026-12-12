@@ -10,6 +10,7 @@
 
 VERILATOR ?= verilator
 PYTHON    ?= python3
+REPO      ?= $(abspath ../../..)
 BUILD     ?= build
 CORE_LIST := ../core.f
 DEBUG_WAITS ?= 0 1 4 9
@@ -34,10 +35,10 @@ unit:
 	done
 
 isa:
-	$(PYTHON) compliance/isa/run_isa_tests.py --dut core --waits 0:0,3:3,7:5
+	$(PYTHON) $(REPO)/scripts/run_core_isa_tests.py --dut core --waits 0:0,3:3,7:5
 
 isa-soc:
-	$(PYTHON) compliance/isa/run_isa_tests.py --dut soc
+	$(PYTHON) $(REPO)/scripts/run_core_isa_tests.py --dut soc
 
 uvm:
 	$(MAKE) -C uvm test

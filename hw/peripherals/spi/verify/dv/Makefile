@@ -16,7 +16,7 @@ UVM_SRC := $(UVM_HOME)/src
 UVM_PKG := $(UVM_SRC)/uvm_pkg.sv
 RTL := ../../rtl/spi.sv
 TLUL_PKG := ../../../../interconnects/tilelink/rtl/tlul_pkg.sv
-RUNNER := scripts/run_test.sh
+RUNNER := $(abspath ../../../../../scripts/run_spi_uvm_test.sh)
 
 .PHONY: all check-uvm build test smoke coverage wave view-wave clean clean-results
 

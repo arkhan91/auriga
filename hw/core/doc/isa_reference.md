@@ -1270,17 +1270,17 @@ operation in custom-0 is added by extending `xaur_op_t` in
 [`core_pkg.sv`](../rtl/core_pkg.sv), the result multiplexer in [`alu.sv`](../rtl/alu.sv)
 and the legality check in the decoder, then a directed test (see
 [`xauriga.S`](../verify/compliance/isa/directed/xauriga.S)) and an entry in
-[`gen_reference.py`](gen_reference.py), which generates the boxes in Section 5.
+[`gen_reference.py`](../../../tools/core_docs/gen_reference.py), which generates the boxes in Section 5.
 
 ## 9. Maintaining this page
 
 The boxes in Section 5 are generated from the instruction table in
-[`gen_reference.py`](gen_reference.py):
+[`gen_reference.py`](../../../tools/core_docs/gen_reference.py):
 
 ```sh
-python3 hw/core/doc/gen_reference.py            # rewrite the generated blocks
-python3 hw/core/doc/gen_reference.py --check    # fail if a page is out of date
-python3 hw/core/doc/gen_reference.py --verify   # assemble every example and compare
+python3 tools/core_docs/gen_reference.py          # rewrite the generated blocks
+python3 tools/core_docs/gen_reference.py --check  # fail if a page is out of date
+python3 tools/core_docs/gen_reference.py --verify # assemble every example and compare
                                                 # the fixed fields with the box
 ```
 

@@ -15,13 +15,13 @@ make -C .. isa                  # core, wait-state profiles 0:0, 3:3, 7:5
 make -C .. isa-soc              # core behind tlul_core_bridge in auriga_tlul_soc
 ```
 
-Direct use of the runner (`isa/run_isa_tests.py`):
+Direct use of the runner ([`scripts/run_core_isa_tests.py`](../../../../scripts/run_core_isa_tests.py), run from the repository root):
 
 ```sh
-python3 isa/run_isa_tests.py --suites ui,um,au --waits 0:0,3:3,7:5
-python3 isa/run_isa_tests.py --only add,lw --waits 0:0 --trace --itrace
-python3 isa/run_isa_tests.py --dut soc --suites au
-python3 isa/run_isa_tests.py --list-asm      # disassemble the built tests
+python3 scripts/run_core_isa_tests.py --suites ui,um,au --waits 0:0,3:3,7:5
+python3 scripts/run_core_isa_tests.py --only add,lw --waits 0:0 --trace --itrace
+python3 scripts/run_core_isa_tests.py --dut soc --suites au
+python3 scripts/run_core_isa_tests.py --list-asm      # disassemble the built tests
 ```
 
 | Option | Meaning |
@@ -68,7 +68,7 @@ for a per-cycle print of both ports.
 
 Results are written to `isa/work/` (git-ignored), including `results.json`.
 
-## 2. ACT4 (`Makefile`, `run_act.py`)
+## 2. ACT4 (`Makefile`, [`scripts/run_core_act.py`](../../../../scripts/run_core_act.py))
 
 The ACT4 adapter targets the same RV32IM profile (`auriga-rv32im.yaml`,
 `test_config.yaml`, `sail.json`). ACT4, its Python/Ruby/UDB tools, the RISC-V

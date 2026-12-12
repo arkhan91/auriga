@@ -59,7 +59,7 @@ gcc -Tlink.ld -o hello_world_ld.elf hello_world_ld.c
 objcopy -O binary hello_world_ld.elf hello_world_ld.bin
 
 # 3. Convert to .mem format (hex, little-endian)
-python3 hex_to_mem.py hello_world_ld.bin hello_world_ld.mem
+python3 ../../scripts/hex_to_mem.py hello_world_ld.bin hello_world_ld.mem
 
 # 4. Update harness to load .mem file
 # Then rebuild emulator and run

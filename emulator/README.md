@@ -150,7 +150,7 @@ $readmemh("../sw/simple/hello_world_ld.mem", instruction_memory);
 
 ```bash
 # From sw/simple directory
-python3 ../../hex_to_mem.py my_program.bin my_program.mem
+python3 ../scripts/hex_to_mem.py my_program.bin my_program.mem
 
 # Then update harness.sv to load it
 ```

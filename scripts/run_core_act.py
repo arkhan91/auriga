@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+REPO = Path(__file__).resolve().parents[1]
+DEFAULT_RESULTS = REPO / "hw" / "core" / "verify" / "uvm" / "results" / "act"
 RAM_BYTES = 0x40000
 
 
@@ -37,7 +39,7 @@ def main() -> int:
     parser.add_argument("--sim", required=True)
     parser.add_argument("--objcopy", default="riscv64-unknown-elf-objcopy")
     parser.add_argument("--nm", default="riscv64-unknown-elf-nm")
-    parser.add_argument("--results-dir", type=Path, default=Path("../uvm/results/act"))
+    parser.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS)
     args = parser.parse_args()
 
     elf_dir = args.elf_dir.resolve()

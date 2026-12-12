@@ -72,7 +72,7 @@ flowchart LR
 | Debug regression | `hw/core/tb/core_debug_tb.sv` | Halt at many moments behind random fetch latency; resume at the same PC; GPR write while halted; PC redirect; halt inside a jump loop | Instruction stream is synthetic |
 | UVM directed suite | `hw/core/verify/uvm/` | Functional scenarios with scoreboard and coverage | Six fixed programs |
 | ISA compliance | `hw/core/verify/compliance/isa/` | riscv-tests + Auriga directed tests; core and SoC DUTs | See Section 5 |
-| ACT4 adapter | `hw/core/verify/compliance/` (`run_act.py`) | External architectural certification flow | **Not run**: ACT4, Sail and tools are not installed here |
+| ACT4 adapter | `hw/core/verify/compliance/` (runner: `scripts/run_core_act.py`) | External architectural certification flow | **Not run**: ACT4, Sail and tools are not installed here |
 | SoC debug/smoke | `hw/system/verilator_tb/` | JTAG halt/resume, SoC and wrapper smoke | SoC-level only |
 
 ## 4. Commands
@@ -92,10 +92,10 @@ make -C hw/core/verify clean
 Parameter variants and a non-zero boot address (bare core only):
 
 ```sh
-cd hw/core/verify
-python3 compliance/isa/run_isa_tests.py --dut core --suites au --only config \
+# from the repository root
+python3 scripts/run_core_isa_tests.py --dut core --suites au --only config \
         --core-param M_EXT_EN=0 --core-param XAURIGA_EN=0 --core-param HPM_COUNTERS=2
-python3 compliance/isa/run_isa_tests.py --dut core --suites ui,au --only add,lw,jal,config \
+python3 scripts/run_core_isa_tests.py --dut core --suites ui,au --only add,lw,jal,config \
         --boot-addr 0x2000
 ```
 

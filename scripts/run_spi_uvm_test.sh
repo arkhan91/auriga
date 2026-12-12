@@ -10,7 +10,7 @@ set -euo pipefail
 
 # Require at least <uvm-test-name> and <simulator>; exit with usage error (2) otherwise
 if [[ $# -lt 2 ]]; then
-    echo "Usage: run_test.sh <uvm-test-name> <simulator> [plusargs...]" >&2
+    echo "Usage: run_spi_uvm_test.sh <uvm-test-name> <simulator> [plusargs...]" >&2
     exit 2
 fi
 

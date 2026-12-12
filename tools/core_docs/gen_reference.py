@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the instruction and CSR boxes of the core reference documents.
 
-The reference pages ``isa_reference.md`` and ``csr_reference.md`` keep their prose by
+The reference pages ``hw/core/doc/isa_reference.md`` and ``csr_reference.md`` keep their prose by
 hand and take the per-instruction and per-register boxes from the tables in this
 file, between the markers::
 
@@ -10,9 +10,9 @@ file, between the markers::
 
 Usage::
 
-    python3 hw/core/doc/gen_reference.py            # rewrite the generated blocks
-    python3 hw/core/doc/gen_reference.py --check    # fail if a page is out of date
-    python3 hw/core/doc/gen_reference.py --verify   # also assemble every example with
+    python3 tools/core_docs/gen_reference.py          # rewrite the generated blocks
+    python3 tools/core_docs/gen_reference.py --check  # fail if a page is out of date
+    python3 tools/core_docs/gen_reference.py --verify # also assemble every example with
                                                     # riscv64-unknown-elf-gcc and compare
                                                     # the encoding with the box
 
@@ -27,7 +27,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+REPO = Path(__file__).resolve().parents[2]
+DOCS = REPO / "hw" / "core" / "doc"
 
 # ---------------------------------------------------------------------------
 # Instruction formats: (bit range, field name) from bit 31 down to bit 0
@@ -642,7 +643,7 @@ def main():
     args = parser.parse_args()
     stale = False
     for fname, blocks in BLOCKS.items():
-        path = HERE / fname
+        path = DOCS / fname
         text = path.read_text()
         for name, fn in blocks.items():
             new, old = apply(path, name, fn())

@@ -323,7 +323,7 @@ PC=0x...      : Continue through program
 | `hello_world_ld.elf` | Linker ELF binary | `sw/simple/hello_world_ld.elf` |
 | `hello_world_ld.mem` | Linker memory file | `sw/simple/hello_world_ld.mem` |
 | `Makefile` | Build system | `sw/simple/Makefile` |
-| `hex_to_mem.py` | Conversion tool | `hardware/auriga/hex_to_mem.py` |
+| `hex_to_mem.py` | Conversion tool | `scripts/hex_to_mem.py` |
 
 ---
 

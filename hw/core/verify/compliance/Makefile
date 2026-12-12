@@ -1,4 +1,5 @@
 PYTHON ?= python3
+REPO ?= $(abspath ../../../..)
 ACT_REPO ?=
 ACT_WORKDIR ?= work
 ACT_EXTENSIONS ?= I,M
@@ -22,7 +23,7 @@ generate:
 
 run:
 	@test -x "$(UVM_SIM)" || { echo "Build the UVM simulator first (make -C ../uvm build)."; exit 1; }
-	$(PYTHON) run_act.py --elf-dir "$(ACT_ELF_DIR)" --sim "$(UVM_SIM)" \
+	$(PYTHON) $(REPO)/scripts/run_core_act.py --elf-dir "$(ACT_ELF_DIR)" --sim "$(UVM_SIM)" \
 		--objcopy "$(OBJCOPY)" --nm "$(NM)" --results-dir "../uvm/results/act"
 
 clean:

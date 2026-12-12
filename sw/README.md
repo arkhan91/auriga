@@ -121,7 +121,7 @@ riscv64-unknown-elf-objcopy -O binary \
     hello_world_ld.elf hello_world_ld.bin
 
 # Step 3: Convert to .mem (hex, little-endian)
-python3 ../../hex_to_mem.py hello_world_ld.bin hello_world_ld.mem
+python3 ../../scripts/hex_to_mem.py hello_world_ld.bin hello_world_ld.mem
 
 # Step 4: Update emulator harness and run
 # Edit: emulator/harness.sv

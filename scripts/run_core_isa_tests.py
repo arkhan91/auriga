@@ -6,11 +6,11 @@ with the Auriga bare-metal environment in ``env/riscv_test.h`` (no CSR or ecall
 bootstrap) and run in ``tb_core_isa.sv``, which models the core's memory ports
 with optional random wait states.
 
-Example (from this directory, inside a Linux/WSL shell with Verilator and a
+Example (from the repository root, inside a Linux/WSL shell with Verilator and a
 riscv64-unknown-elf toolchain installed)::
 
-    python3 run_isa_tests.py
-    python3 run_isa_tests.py --only add,lw --waits 0:0 --trace
+    python3 scripts/run_core_isa_tests.py
+    python3 scripts/run_core_isa_tests.py --only add,lw --waits 0:0 --trace
 """
 
 import argparse
@@ -21,9 +21,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-CORE = HERE.parents[2]
-HW = CORE.parent
+REPO = Path(__file__).resolve().parents[1]
+HW = REPO / "hw"
+CORE = HW / "core"
+# Testbench sources, directed tests, environment and linker script of the ISA flow.
+HERE = CORE / "verify" / "compliance" / "isa"
 
 # RTL comes from the filelists next to each design. The core list is read for the
 # bare-core run (so --rtl-dir can point at a modified copy); the SoC run builds the

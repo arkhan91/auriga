@@ -10,6 +10,7 @@
 #   make clean          - Remove generated files
 
 CROSS_COMPILE ?= riscv64-unknown-elf-
+HEX2MEM ?= ../../scripts/hex_to_mem.py
 CC = $(CROSS_COMPILE)gcc
 OBJCOPY = $(CROSS_COMPILE)objcopy
 OBJDUMP = $(CROSS_COMPILE)objdump
@@ -73,9 +74,9 @@ hello_world.bin: hello_world.elf
 	@echo "[SIMPLE] Converting to binary..."
 	$(OBJCOPY) -O binary $< $@
 
-hello_world.mem: hello_world.bin hex_to_mem.py
+hello_world.mem: hello_world.bin $(HEX2MEM)
 	@echo "[SIMPLE] Generating .mem file..."
-	python3 hex_to_mem.py $< $@
+	python3 $(HEX2MEM) $< $@
 
 mem_simple: check_toolchain hello_world.mem
 	@echo "✓ Memory file: $<"
@@ -105,9 +106,9 @@ hello_world_ld.bin: hello_world_ld.elf
 	@echo "[LINKER] Converting to binary..."
 	$(OBJCOPY) -O binary $< $@
 
-hello_world_ld.mem: hello_world_ld.bin hex_to_mem.py
+hello_world_ld.mem: hello_world_ld.bin $(HEX2MEM)
 	@echo "[LINKER] Generating .mem file..."
-	python3 hex_to_mem.py $< $@
+	python3 $(HEX2MEM) $< $@
 
 mem_ld: check_toolchain hello_world_ld.mem
 	@echo "✓ Memory file: $<"
@@ -119,8 +120,8 @@ core_smoke.elf: core_smoke.c core_smoke.S link.ld | check_toolchain
 core_smoke.bin: core_smoke.elf
 	$(OBJCOPY) -O binary $< $@
 
-core_smoke.mem: core_smoke.bin hex_to_mem.py
-	python3 hex_to_mem.py $< $@
+core_smoke.mem: core_smoke.bin $(HEX2MEM)
+	python3 $(HEX2MEM) $< $@
 
 soc_smoke.elf: core_smoke.S auriga_soc_smoke.c link.ld ../include/auriga_soc_regs.h | check_toolchain
 	@echo "[SMOKE] Building integrated SoC test..."
@@ -129,8 +130,8 @@ soc_smoke.elf: core_smoke.S auriga_soc_smoke.c link.ld ../include/auriga_soc_reg
 soc_smoke.bin: soc_smoke.elf
 	$(OBJCOPY) -O binary $< $@
 
-soc_smoke.mem: soc_smoke.bin hex_to_mem.py
-	python3 hex_to_mem.py $< $@
+soc_smoke.mem: soc_smoke.bin $(HEX2MEM)
+	python3 $(HEX2MEM) $< $@
 
 # Interrupt firmware: needs the CSR instructions (Zicsr) and the M extension; the
 # core has no compressed instructions, so -march must not include C.
@@ -141,8 +142,8 @@ soc_irq.elf: core_smoke.S auriga_soc_irq.c link.ld ../include/auriga_soc_regs.h 
 soc_irq.bin: soc_irq.elf
 	$(OBJCOPY) -O binary $< $@
 
-soc_irq.mem: soc_irq.bin hex_to_mem.py
-	python3 hex_to_mem.py $< $@
+soc_irq.mem: soc_irq.bin $(HEX2MEM)
+	python3 $(HEX2MEM) $< $@
 
 run_soc_smoke: check_toolchain soc_smoke.mem
 	$(MAKE) -C ../../hw/system/verilator_tb soc-smoke

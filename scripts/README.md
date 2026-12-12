@@ -41,11 +41,11 @@ Deep clean script for removing build artifacts.
 ### `hex_to_mem.py`
 Convert binary files to `.mem` format for simulation.
 
-**Location:** `../hex_to_mem.py` (in project root)
+**Location:** `scripts/hex_to_mem.py`
 
 **Usage:**
 ```bash
-python3 hex_to_mem.py input.bin output.mem
+python3 scripts/hex_to_mem.py input.bin output.mem
 ```
 
 **Features:**
@@ -97,6 +97,22 @@ Scripts use standard shell conventions and can be easily extended for:
 - Remote deployment
 
 Edit `build.sh` to add new build targets or options.
+
+## Verification runners
+
+Runners that drive module verification live here, not inside the module they test. Each
+works on paths relative to the repository root, so it can be called from any directory
+(the module Makefiles call them).
+
+| Script | Purpose | Called by |
+|---|---|---|
+| `run_core_isa_tests.py` | Builds and runs riscv-tests and the Auriga directed tests on the core or the SoC, with wait-state profiles, parameter variants (`--core-param`) and a non-zero boot address (`--boot-addr`) | `make -C hw/core/verify isa` / `isa-soc` |
+| `run_core_act.py` | Runs ACT4 ELF images in the core UVM testbench | `hw/core/verify/compliance/Makefile` |
+| `run_core_uvm_test.sh` | Runs one core UVM test and keeps its log and coverage file | `hw/core/verify/uvm/Makefile` |
+| `run_spi_uvm_test.sh` | Runs one SPI UVM test | `hw/peripherals/spi/verify/dv/Makefile` |
+| `hex_to_mem.py` | Converts a raw binary to a `.mem` image | `sw/simple/Makefile` |
+
+Documentation and SoC-wide generators are in [`../tools/`](../tools/README.md).
 
 ## See Also
 - `../Makefile` - Top-level build system

@@ -10,7 +10,7 @@
 #   HPM_COUNTERS  exactly mhpmcounter3..(2+n), their upper halves and selectors exist,
 #                 and mcountinhibit implements one bit per counter
 #
-# Run it with run_isa_tests.py --only config and any combination of
+# Run it with scripts/run_core_isa_tests.py --only config and any combination of
 #   --core-param HART_ID=5 --core-param M_EXT_EN=0 --core-param XAURIGA_EN=0
 #   --core-param HPM_COUNTERS=0|1|29  --boot-addr 0x2000
 #

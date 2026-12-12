@@ -20,7 +20,7 @@ RTL := ../../rtl/core_pkg.sv \
        ../../rtl/core.sv
 UVM_SRC := $(UVM_HOME)/src
 UVM_PKG := $(UVM_SRC)/uvm_pkg.sv
-RUNNER := scripts/run_test.sh
+RUNNER := $(abspath ../../../../scripts/run_core_uvm_test.sh)
 
 .PHONY: all build check-uvm test coverage smoke memory-stall load-use subword-memory m-extension debug act clean clean-results
 
