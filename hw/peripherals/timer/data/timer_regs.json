@@ -1,0 +1,11 @@
+{
+  "peripheral": "timer",
+  "description": "32-bit TileLink-UL count, compare, and interrupt timer.",
+  "bus": "tlul",
+  "reg_width": 32,
+  "registers": [
+    {"name": "COUNT", "offset": "0x00", "access": "RW", "reset": "0x00000000", "fields": [{"name": "VALUE", "bits": "31:0", "access": "RW", "reset": "0"}]},
+    {"name": "COMPARE", "offset": "0x04", "access": "RW", "reset": "0x00000000", "fields": [{"name": "VALUE", "bits": "31:0", "access": "RW", "reset": "0"}]},
+    {"name": "CONTROL", "offset": "0x08", "access": "RW", "reset": "0x00000000", "fields": [{"name": "ENABLE", "bits": "0:0", "access": "RW", "reset": "0"}]}
+  ]
+}

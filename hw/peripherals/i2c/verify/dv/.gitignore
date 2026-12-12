@@ -1,5 +1,0 @@
-/build/
-/.deps/
-/results/*.log
-/results/*.coverage.dat
-/results/*.vcd

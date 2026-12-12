@@ -53,7 +53,9 @@ module uart_tlul (
                        (host_i.a.address[1:0] == 2'b00);
     assign tx_start = host_i.a_valid && device_o.a_ready &&
                       a_is_write && !host_i.a.corrupt && a_aligned &&
-                      (host_i.a.address[7:0] == ADDR_TX) && !tx_busy_q;
+                      host_i.a.mask[0] &&
+                      (host_i.a.address[7:0] == ADDR_TX) &&
+                      !tx_busy_q;
     assign rx_clear = host_i.a_valid && device_o.a_ready &&
                       host_i.a.opcode == TL_A_GET &&
                       host_i.a.address[7:0] == ADDR_RX;

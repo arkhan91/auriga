@@ -144,7 +144,6 @@ Run the integrated wrapper test before physical implementation:
 make -C implementation/asic sim
 make -C hw/system/verilator_tb wrapper-smoke
 make -C hw/system/verilator_tb asic-wrapper-smoke
-make -C hw/peripherals/verilator_tb test
 ```
 
 The test uses generated firmware to exercise RAM, GPIO, timer, UART, SPI, and

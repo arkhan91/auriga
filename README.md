@@ -237,7 +237,6 @@ These focused tests are not a complete ISA-compliance suite.
 
 ```bash
 make -C hw/memory/verilator_tb test
-make -C hw/peripherals/verilator_tb test
 make -C hw/dma/verilator_tb test
 ```
 

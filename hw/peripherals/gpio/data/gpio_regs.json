@@ -1,0 +1,26 @@
+{
+  "peripheral": "gpio",
+  "description": "32-bit TileLink-UL GPIO output and alternate-function controls.",
+  "bus": "tlul",
+  "reg_width": 32,
+  "registers": [
+    {
+      "name": "OUT",
+      "offset": "0x00",
+      "access": "RW",
+      "reset": "0x00000000",
+      "fields": [
+        {"name": "DATA", "bits": "31:0", "access": "RW", "reset": "0"}
+      ]
+    },
+    {
+      "name": "ALT_FUNC",
+      "offset": "0x04",
+      "access": "RW",
+      "reset": "0x00000001",
+      "fields": [
+        {"name": "ENABLE", "bits": "0:0", "access": "RW", "reset": "1"}
+      ]
+    }
+  ]
+}

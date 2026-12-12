@@ -1,0 +1,13 @@
+{
+  "peripheral": "uart",
+  "description": "32-bit TileLink-UL UART controller.",
+  "bus": "tlul",
+  "reg_width": 32,
+  "registers": [
+    {"name": "TX", "offset": "0x00", "access": "RW", "reset": "0x00000000", "fields": [{"name": "DATA", "bits": "7:0", "access": "RW", "reset": "0"}]},
+    {"name": "RX", "offset": "0x04", "access": "RO", "reset": "0x00000000", "fields": [{"name": "DATA", "bits": "7:0", "access": "RO", "reset": "0"}]},
+    {"name": "STATUS", "offset": "0x08", "access": "RO", "reset": "0x00000000", "fields": [{"name": "RX_READY", "bits": "0:0", "access": "RO", "reset": "0"}, {"name": "TX_BUSY", "bits": "1:1", "access": "RO", "reset": "0"}]},
+    {"name": "CONTROL", "offset": "0x0C", "access": "RW", "reset": "0x00000000", "fields": [{"name": "IRQ_TX_EN", "bits": "0:0", "access": "RW", "reset": "0"}, {"name": "IRQ_RX_EN", "bits": "1:1", "access": "RW", "reset": "0"}]},
+    {"name": "BAUD", "offset": "0x10", "access": "RW", "reset": "0x00000010", "fields": [{"name": "DIV", "bits": "15:0", "access": "RW", "reset": "16"}]}
+  ]
+}

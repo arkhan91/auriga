@@ -202,7 +202,6 @@ Run the self-checking Verilator suites from the repository root:
 
 ```sh
 make -C hw/memory/verilator_tb test
-make -C hw/peripherals/verilator_tb test
 make -C hw/system/verilator_tb test
 ```
 

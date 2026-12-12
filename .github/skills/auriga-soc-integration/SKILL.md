@@ -108,7 +108,6 @@ Use exact repository targets:
 
 ```sh
 make -C hw/memory/verilator_tb test
-make -C hw/peripherals/verilator_tb test
 make -C hw/system/verilator_tb test
 make -C hw/dma/verilator_tb test
 ```
