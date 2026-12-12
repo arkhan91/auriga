@@ -13,7 +13,7 @@ remain the authoritative references for RTL behavior, interfaces, and verificati
 | Understand the integrated SoC | [TileLink SoC guide](TILELINK_SOC_GUIDE.md) |
 | Trace RTL, firmware, and test relationships | [Project graph](PROJECT_GRAPH.md) |
 | Integrate or modify hardware | [Core README](../hw/core/README.md), [system README](../hw/system/doc/README.md), or [subsystem index](../hw/) |
-| Review verification scope | [Core verification specification](../hw/core/doc/CORE_VERIFICATION_SPEC.md) |
+| Review verification scope | [Core verification specification](../hw/core/doc/verify_spec.md) |
 | Run software or firmware | [Software README](../sw/README.md) and [emulator README](../emulator/README.md) |
 | Prepare ASIC or FPGA implementation | [Implementation README](../implementation/README.md) |
 | Contribute changes | [Contributing guide](CONTRIBUTING.md) |
@@ -21,8 +21,8 @@ remain the authoritative references for RTL behavior, interfaces, and verificati
 ## Core and SoC references
 
 - Core: [integration README](../hw/core/README.md),
-  [design specification](../hw/core/doc/RV32IMCSR_SPEC.md),
-  and [verification specification](../hw/core/doc/CORE_VERIFICATION_SPEC.md)
+  [design specification](../hw/core/doc/riscv_spec.md),
+  and [verification specification](../hw/core/doc/verify_spec.md)
 - Integrated wrapper: [wrapper README](../hw/auriga/doc/README.md)
 - TileLink: [implementation README](../hw/interconnects/tilelink/README.md),
   [protocol profile](../hw/interconnects/tilelink/doc/TILELINK_UL_PROFILE.md),

@@ -42,9 +42,12 @@ module riscv_debug_module (
 
     assign hart_halt_req_o = dmactive_q && haltreq_q;
     assign hart_resume_pc_o = dpc_q;
+    // The register number of a GPR command is presented in the cycle the command
+    // arrives. A read samples hart_gpr_rdata_i in that same cycle, so the address
+    // must switch for reads as well as writes.
     assign hart_gpr_addr_o =
         (dmi_req_i && dmi_addr_i == DMI_COMMAND &&
-         dmi_op_i == 2'b10 && dmi_data_i[16] &&
+         dmi_op_i == 2'b10 &&
          dmi_data_i[15:0] >= REGNO_GPR0 &&
          dmi_data_i[15:0] <= REGNO_GPR31) ?
         dmi_data_i[4:0] : gpr_addr_q;

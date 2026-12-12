@@ -1,26 +1,41 @@
 # Core verification
 
-The verification tree contains two complementary flows:
+Results, requirements and the full flow are in
+[`../doc/verify_spec.md`](../doc/verify_spec.md). This directory holds the
+runnable pieces:
 
-- [`uvm/`](uvm/) is a Verilator-compatible UVM testbench for directed functional,
-  backpressure, load-use, M-extension, and debug scenarios.
-- [`compliance/`](compliance/) adapts RISC-V ACT4 self-checking ELF tests to the
-  core testbench memory and completion mechanism. ACT4 and Sail are external
-  prerequisites.
+| Path | Flow |
+|---|---|
+| [`compliance/isa/`](compliance/isa/) | riscv-tests `rv32ui`/`rv32um` plus Auriga directed tests, on the bare core and through the TileLink bridge |
+| [`uvm/`](uvm/) | Verilator-compatible UVM directed suite with scoreboard and functional coverage |
+| [`compliance/`](compliance/) | ACT4 adapter (external ACT4/Sail prerequisites; not run here) |
+| [`../tb/`](../tb/) | Standalone testbenches: `core_tb`, `core_perf_tb`, `core_debug_tb` |
 
-Build and run the UVM regressions with an Accellera UVM source checkout:
+Run everything from this directory, inside Linux/WSL with Verilator 5 and a
+`riscv64-unknown-elf` toolchain:
 
 ```sh
-make -C hw/core/verify/uvm UVM_HOME=/path/to/uvm
+make unit                      # standalone testbenches
+make isa                       # ISA tests on the core, 3 wait-state profiles
+make isa-soc                   # ISA tests through tlul_core_bridge
+make uvm UVM_HOME=/path/to/uvm
+make regress UVM_HOME=/path/to/uvm
+make clean
 ```
 
-The configured architectural profile is RV32IM only. Compressed-instruction
-and privileged-mode certification are not claimed. Refer to each subdirectory's
-README for setup and run instructions.
-
-To generate ACT4 ELFs and run them after installing the ACT4 dependencies:
+The SoC-level JTAG debug and smoke tests live in `hw/system/verilator_tb`:
 
 ```sh
-make -C hw/core/verify compliance \
-  ACT_REPO=/path/to/riscv-arch-test UVM_HOME=/path/to/uvm
+make -C hw/system/verilator_tb jtag-debug-test soc-smoke wrapper-smoke
+```
+
+Build output goes to git-ignored `build/` and `compliance/isa/work/`.
+
+The ISA claim is RV32I + RV32M only. Compressed, privileged and trap behavior
+are not covered; see the exclusions in the specification.
+
+ACT4 certification (needs an ACT4 checkout):
+
+```sh
+make compliance ACT_REPO=/path/to/riscv-arch-test UVM_HOME=/path/to/uvm
 ```

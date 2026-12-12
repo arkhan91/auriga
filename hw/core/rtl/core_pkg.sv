@@ -61,7 +61,7 @@ package core_pkg;
         OP_TYPE           = 7'b011_0011,  // Register-register operations
         AUIPC_TYPE        = 7'b001_0111,  // Add upper immediate to PC
         LUI_TYPE          = 7'b011_0111,  // Load upper immediate
-        FENCE             = 7'b001_1111   // Fence Instruction
+        FENCE             = 7'b000_1111   // MISC-MEM (FENCE / FENCE.I)
     } opcode_t;
 
 
@@ -282,7 +282,9 @@ package core_pkg;
     // ---------------------------------
     typedef struct packed {
         branch_op_t           branch_op; // Branch operation
-        logic                 branch_sel;// Branch enable
+        logic                 branch_sel;// Control-transfer instruction (branch, JAL, JALR)
+        logic                 jump;      // Unconditional: JAL/JALR (always redirects, links pc+4)
+        logic                 jalr;      // Target is (rs1 + imm) & ~1 instead of pc + imm
     } branch_ctrl_t;
 
     // ---------------------------------

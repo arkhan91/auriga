@@ -92,7 +92,6 @@ VFILES	=	$(RTLDIR)/core/rtl/core_pkg.sv \
 			$(RTLDIR)/core/rtl/core_decoder_rv32m.sv \
 			$(RTLDIR)/core/rtl/core_execution.sv \
 			$(RTLDIR)/core/rtl/core_fetch.sv \
-			$(RTLDIR)/core/rtl/BranchPredictionUnit.sv \
 			$(RTLDIR)/core/rtl/core_mem.sv \
 			$(RTLDIR)/core/rtl/core_writeback.sv \
 			$(RTLDIR)/core/rtl/forwarding_unit.sv \

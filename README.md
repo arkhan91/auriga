@@ -1,23 +1,25 @@
-# Auriga RV32IMC RISC-V Core
+# Auriga RV32IM RISC-V Core
 
 ![Status](https://img.shields.io/badge/Status-Work%20in%20Progress-orange)
 
 
-An in-progress SystemVerilog RISC-V processor project targeting RV32IMC, with
-software-toolchain and simulation support. The focused core regressions do not
-establish complete ISA compliance.
+A SystemVerilog RISC-V processor project (RV32IM) with software-toolchain and
+simulation support. The core passes the riscv-tests `rv32ui` and `rv32um` suites
+(see [`hw/core/doc/verify_spec.md`](hw/core/doc/verify_spec.md)); traps,
+interrupts and the compressed extension are not implemented, so full ISA
+compliance is not claimed.
 
 ## 🎯 Features
 
 ### Architecture
-- ✅ **RV32I** - 32-bit integer base ISA (~100 instructions)
-- ✅ **M-Extension** - Hardware multiply and divide (8 operations)
-- **C-Extension** - Compressed-instruction support is not verified through the current core top-level
+- ✅ **RV32I** - 32-bit integer base ISA (riscv-tests `rv32ui` passing)
+- ✅ **M-Extension** - Hardware multiply and divide (riscv-tests `rv32um` passing)
+- **C-Extension** - Not implemented
 - ✅ **5-Stage Pipeline** - Fetch → Decode → Execute → Memory → Writeback
 - ✅ **32 x 32-bit Register File** - $x0-$x31, + PC tracking
-- ✅ **Branch Handling** - Taken branches redirect fetch and flush younger pipeline work (static not-taken policy)
+- ✅ **Branch Handling** - Taken branches and jumps redirect fetch and flush younger pipeline work (static not-taken policy)
 - ✅ **Advanced Forwarding** - 3-level data forwarding (EX→EX, MEM→EX, WB→EX)
-- ✅ **Hazard Detection** - RAW dependencies, load-use detection
+- ✅ **Hazard Detection** - RAW dependencies, one-bubble load-use handling
 - **Configurable SoC fabric** - TileLink-UL with RAM, ROM, TCM, optional cache, DMA host slots, TileLink peripherals, and a programmable clock/reset controller
 
 ### Performance
@@ -26,7 +28,7 @@ establish complete ISA compliance.
 
 ### Hardware Verification
 - **RTL inventory:** See `hw/core/rtl/`; module count is not a verification claim
-- ✅ **Focused Core Testbenches** - Arithmetic, byte/word memory, branch-flush, and benchmark workload checks
+- ✅ **Core Verification** - Standalone testbenches, riscv-tests ISA compliance, UVM suite, JTAG debug regression
 - **Simulation:** Verilator emulator/harness and standalone Verilator core tests
 - ✅ **Timing Analysis** - FST trace format for detailed inspection
 - **Coverage Tracking** - Coverage instrumentation is available in supported simulator flows; the focused core tests are not full ISA coverage
@@ -90,7 +92,7 @@ Verilator harness, and checks for `RISCV_SMOKE_PASS`.
 ### 5. View Documentation
 ```bash
 open doc/BUILD.md           # Build and run guide
-open hw/core/doc/RV32IMCSR_SPEC.md  # Core architecture
+open hw/core/doc/riscv_spec.md  # Core architecture
 ```
 
 ---
@@ -101,8 +103,8 @@ open hw/core/doc/RV32IMCSR_SPEC.md  # Core architecture
 |----------|---------|
 | [Build guide](doc/BUILD.md) | Prerequisites and reproducible build commands |
 | [Core integration guide](hw/core/README.md) | Core port wiring, memory contract, and debug integration |
-| [Core design specification](hw/core/doc/RV32IMCSR_SPEC.md) | Authoritative core behavior and interface contract |
-| [Core verification specification](hw/core/doc/CORE_VERIFICATION_SPEC.md) | Verification scope, commands, requirements, and current evidence |
+| [Core design specification](hw/core/doc/riscv_spec.md) | Authoritative core behavior, interface contract and pipeline figures |
+| [Core verification specification](hw/core/doc/verify_spec.md) | Verification flow, ISA compliance evidence, requirements and results |
 | [doc/BUILD.md](doc/BUILD.md) | Detailed build instructions |
 | [doc/PROJECT_GRAPH.md](doc/PROJECT_GRAPH.md) | RTL, SoC, and firmware verification graph |
 | [implementation/README.md](implementation/README.md) | ASIC LibreLane and FPGA implementation setup |
@@ -228,10 +230,11 @@ cd emulator
 make compile_rtl
 ```
 
-The standalone `hw/core/tb/core_tb.sv` checks arithmetic, byte/word memory
-operations, and taken-branch flushing. `core_perf_tb.sv` checks its RV32IM
-arithmetic and memory workload and reports measured cycles, IPC, and CPI.
-These focused tests are not a complete ISA-compliance suite.
+The core regressions (standalone testbenches, riscv-tests ISA compliance on the
+core and through the TileLink bridge, UVM, debug) run with
+`make -C hw/core/verify regress UVM_HOME=/path/to/uvm`; see
+[`hw/core/verify/README.md`](hw/core/verify/README.md). They do not establish
+complete ISA compliance (no trap, interrupt, RV32C or Zifencei coverage).
 
 ### TileLink SoC tests
 

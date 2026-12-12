@@ -1,23 +1,34 @@
 # Auriga core integration guide
 
 This README is the practical guide for integrating the `core` RTL. The
-authoritative behavioral/design specification is
-[`doc/RV32IMCSR_SPEC.md`](doc/RV32IMCSR_SPEC.md). Verification scope, test
-commands, and evidence status are in the shared
-[`doc/CORE_VERIFICATION_SPEC.md`](doc/CORE_VERIFICATION_SPEC.md).
+authoritative behavioral/design specification, with pipeline, hazard, memory
+handshake and debug figures, is [`doc/riscv_spec.md`](doc/riscv_spec.md).
+Verification flow, results and the ISA compliance evidence are in
+[`doc/verify_spec.md`](doc/verify_spec.md).
 
 ## Integration summary
 
-`rtl/core.sv` is a fixed-width, five-stage, single-hart processor with separate
-instruction and data memory ports. It expects one rising-edge clock and an
-active-low asynchronous reset. Reset deassertion should be synchronized to the
-core clock by the system reset controller. The core does not instantiate
+`rtl/core.sv` is a fixed-width, five-stage, single-hart RV32IM processor with
+separate instruction and data memory ports. It expects one rising-edge clock and
+an active-low asynchronous reset. Reset deassertion should be synchronized to
+the core clock by the system reset controller. The core does not instantiate
 memories, a bus fabric, clock generation, or reset synchronization.
 
-The current integrated instruction path is 32-bit only and increments the
-fetch PC by four. `rvc_decoder.sv` exists as a standalone module but is not
-connected to the `core` top level. Do not configure firmware or memory as if
-compressed instructions were supported by this integration.
+The instruction path is 32-bit only and increments the fetch PC by four; there
+is no compressed-instruction support. `misa` reads `0x40001100` (RV32 I and M).
+
+## Status
+
+The core passes the pinned riscv-tests `rv32ui` and `rv32um` suites and the
+Auriga directed tests (54 tests, 3 wait-state profiles, plus through the
+TileLink bridge), and the UVM and debug regressions. It is not certified fully
+RISC-V compliant: traps, interrupts, illegal-instruction exceptions,
+misaligned accesses and Zifencei are not covered. Details:
+[`doc/verify_spec.md`](doc/verify_spec.md).
+
+```sh
+make -C hw/core/verify regress UVM_HOME=/path/to/uvm
+```
 
 ## Required connections
 
@@ -29,10 +40,10 @@ compressed instructions were supported by this integration.
    `inst_data_i` with `inst_valid_i`. The core has no instruction error input.
 3. **Data port:** Observe `data_mem_req_o`/`data_mem_valid_o`, operation
    qualifiers, address, write data, and byte strobes. `data_mem_grnt_i` accepts
-   the request. Supply an aligned 32-bit read word in time for the core's
-   memory-stage capture; this interface has no response-valid or fault input.
-   A bridge to a variable-latency protocol must adapt to this contract and
-   hold the core stalled until grant.
+   the request. **Return the aligned 32-bit read word in the same cycle as the
+   grant**; this interface has no response-valid or fault input. A bridge to a
+   variable-latency protocol must hold grant low until the data is ready (the
+   core stalls while a request is ungranted).
 4. **Debug:** If debug is unused, tie halt, resume, GPR-write, and
    `debug_fetch_busy_i` inputs low and leave debug outputs unused. If debug is
    used, connect `debug_fetch_busy_i` to the instruction path's outstanding
@@ -53,8 +64,8 @@ reported by the core interface.
 - Shared types/constants: [`rtl/core_pkg.sv`](rtl/core_pkg.sv)
 - TileLink adapter used by the SoC: [`hw/interconnects/tilelink/rtl/tlul_core_bridge.sv`](../interconnects/tilelink/rtl/tlul_core_bridge.sv)
 - SoC integration and address map: [`doc/TILELINK_SOC_GUIDE.md`](../../doc/TILELINK_SOC_GUIDE.md)
-- Complete port semantics and current limitations: [`doc/RV32IMCSR_SPEC.md`](doc/RV32IMCSR_SPEC.md)
-- Verification requirements and regression status: [`doc/CORE_VERIFICATION_SPEC.md`](doc/CORE_VERIFICATION_SPEC.md)
+- Complete port semantics and current limitations: [`doc/riscv_spec.md`](doc/riscv_spec.md)
+- Verification requirements and regression status: [`doc/verify_spec.md`](doc/verify_spec.md)
 
 When changing ports or timing behavior, update the design specification and
 the verification specification together. Do not use module count, decoder

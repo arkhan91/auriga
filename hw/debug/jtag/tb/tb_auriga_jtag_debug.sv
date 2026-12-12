@@ -163,6 +163,16 @@ module tb_auriga_jtag_debug;
         end
     endtask
 
+    // Records the first instruction-fetch address after the hart leaves the halted
+    // state (the fetch PC is loaded with the resume address on that same edge).
+    logic [31:0] resume_fetch_pc = '0;
+    logic        resume_fetch_seen = 1'b0;
+    always @(negedge hart_halted) begin
+        #1;
+        resume_fetch_pc = inst_addr;
+        resume_fetch_seen = 1'b1;
+    end
+
     logic [31:0] read_value;
     initial begin
         repeat (4) @(posedge clk);
@@ -205,9 +215,11 @@ module tb_auriga_jtag_debug;
         if (resume_pc != 32'h0000_0300)
             $fatal(1, "Resume PC was %08h instead of %08h",
                    resume_pc, 32'h0000_0300);
-        if (inst_addr != 32'h0000_0300)
+        // write_dmi waits several clocks after the resume, so the core has already
+        // fetched further by now; check the address of the first fetch after resume.
+        if (!resume_fetch_seen || resume_fetch_pc != 32'h0000_0300)
             $fatal(1, "Core resumed at %08h instead of %08h",
-                   inst_addr, 32'h0000_0300);
+                   resume_fetch_pc, 32'h0000_0300);
 
         $display("AURIGA_JTAG_DEBUG_PASS");
         $finish;

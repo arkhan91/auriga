@@ -45,7 +45,7 @@ class core_subword_memory_test extends core_base_test;
         program_item.expected_register_valid[1] = 1'b1;
         program_item.expected_registers[1] = 32'hffffff80;
         program_item.expected_register_valid[2] = 1'b1;
-        program_item.expected_registers[2] = 32'hffffff80;
+        program_item.expected_registers[2] = 32'hffffffff; // LB of byte 3, which holds 0xff
         program_item.expected_register_valid[3] = 1'b1;
         program_item.expected_registers[3] = 32'h000000ff;
         program_item.expected_register_valid[4] = 1'b1;

@@ -59,6 +59,9 @@ interface core_uvm_if;
 
     logic instruction_stall_enable = 1'b0;
     logic data_stall_enable = 1'b0;
+    // Deterministic data backpressure: when enabled, every access waits two cycles
+    // before it is granted, independent of where it falls in the pipeline.
+    logic [1:0] data_wait_q = 2'd0;
     logic [31:0] instruction_memory [MEMWords];
     logic [31:0] data_memory [MEMWords];
     int unsigned cycle_count = 0;
@@ -76,7 +79,7 @@ interface core_uvm_if;
         else
             inst_data_i = NOP;
 
-        data_mem_grnt_i = !data_stall_enable || ((cycle_count % 5) == 0);
+        data_mem_grnt_i = !data_stall_enable || (data_wait_q == 2'd2);
         if (data_mem_addr_o[31:18] == 14'b0)
             data_mem_rdata_i = data_memory[data_mem_addr_o[17:2]];
         else
@@ -88,6 +91,13 @@ interface core_uvm_if;
             instruction_memory[i] = NOP;
             data_memory[i] = '0;
         end
+    end
+
+    always_ff @(posedge clk) begin
+        if (!arst_ni || !data_stall_enable || !data_mem_req_o || data_mem_grnt_i)
+            data_wait_q <= 2'd0;
+        else
+            data_wait_q <= data_wait_q + 2'd1;
     end
 
     always_ff @(posedge clk) begin

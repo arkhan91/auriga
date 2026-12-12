@@ -71,6 +71,6 @@ structural/toggle coverage is merged separately by the Makefile.
 This file is the UVM test-level coverage matrix, not the project-level
 verification status record. The current workspace result logs show halt
 timeouts across the six directed UVM tests. See
-[`CORE_VERIFICATION_SPEC.md`](../../../doc/CORE_VERIFICATION_SPEC.md)
+[`verify_spec.md`](../../../doc/verify_spec.md)
 for the status summary, acceptance rules, and required follow-up. Update that
 specification when regression evidence changes.

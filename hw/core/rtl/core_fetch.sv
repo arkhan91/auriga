@@ -60,9 +60,13 @@ module core_fetch (
         end else if (flush_i) begin
             instruction_q <= '0;
             instruction_valid_q <= 1'b0;
-        end else if (!stall_i && inst_grnt_i &&
-                     (fetch_enable_i || fetch_pending_i)) begin
-            if (inst_valid_i) begin
+        end else if (!stall_i) begin
+            // The decode stage consumes the held instruction in this cycle, so it
+            // must be replaced by a new one or invalidated. Leaving it valid would
+            // issue the same instruction again whenever no new word is accepted
+            // (instruction-side wait states, or fetch disabled while draining).
+            if (inst_grnt_i && inst_valid_i &&
+                (fetch_enable_i || fetch_pending_i)) begin
                 instruction_q <= inst_data_i;
                 instruction_pc_q <= pc_q;
                 instruction_valid_q <= 1'b1;

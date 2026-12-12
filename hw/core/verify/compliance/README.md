@@ -1,26 +1,57 @@
-# RISC-V Architectural Certification Tests
+# ISA and architectural compliance
 
-This directory adapts the RISC-V Architectural Certification Tests (ACT4) to
-the Auriga core testbench. ACTs are certification tests, not a substitute for
-microarchitectural verification. The current core top supports a 32-bit
-instruction/data address space in this testbench; the test image is linked at
-address zero and must fit within 256 KiB.
+Two flows live here. The first is runnable out of the box and is the evidence
+used in [`../../doc/verify_spec.md`](../../doc/verify_spec.md). The second adapts
+the external ACT4 framework and has not been run in this repository.
 
-## Scope and prerequisites
+## 1. riscv-tests and directed tests (`isa/`)
 
-The initial DUT profile is RV32IM and excludes privilege-mode tests. It does
-not claim RV32C support: the compressed decoder is not integrated into the
-`core` top. ACT4, its documented Python/Ruby/UDB tools, RISC-V GCC/binutils,
-and `sail_riscv_sim` are external prerequisites. No ACT4/Sail installation is
-vendored here.
+Runs the standard self-checking `rv32ui` and `rv32um` tests, plus the Auriga
+tests in [`isa/directed/`](isa/directed), on the core with a RISC-V toolchain and
+Verilator. No UVM is needed.
 
-Before using the flow, review `auriga-rv32im.yaml` against the exact RTL and
-update the profile as the core's implemented and tested behavior changes.
-The framework's generated tests are only as accurate as this DUT description.
+```sh
+make -C .. isa                  # core, wait-state profiles 0:0, 3:3, 7:5
+make -C .. isa-soc              # core behind tlul_core_bridge in auriga_tlul_soc
+```
 
-## Generate and run
+Direct use of the runner (`isa/run_isa_tests.py`):
 
-From this directory, with an ACT4 checkout and its dependencies installed:
+```sh
+python3 isa/run_isa_tests.py --suites ui,um,au --waits 0:0,3:3,7:5
+python3 isa/run_isa_tests.py --only add,lw --waits 0:0 --trace --itrace
+python3 isa/run_isa_tests.py --dut soc --suites au
+python3 isa/run_isa_tests.py --list-asm      # disassemble the built tests
+```
+
+| Option | Meaning |
+|---|---|
+| `--dut core\|soc` | Bare core with a unified memory, or the SoC with the real bridge |
+| `--suites ui,um,au` | riscv-tests integer, riscv-tests multiply/divide, Auriga directed |
+| `--waits I:D,...` | Maximum random wait states for instruction and data ports; one run per pair |
+| `--seed`, `--max-cycles` | Reproducibility and timeout |
+| `--trace`, `--itrace` | VCD dump and instruction trace |
+| `--riscv-tests`, `--riscv-tests-rev` | Existing checkout, or the pinned revision to fetch |
+
+The riscv-tests revision is pinned in the runner
+(`61d7d4863db26c864aeeb84c8381b614b762085e`). `fence_i` and `ma_data` are
+excluded because the core has no Zifencei and no misaligned-access support; the
+runner prints the exclusions on every run.
+
+**Pass/fail protocol.** `isa/env/riscv_test.h` replaces the riscv-tests
+environment. A test stores `1` to `tohost` to pass or `(testnum << 1) | 1` to
+fail. The memory image is linked at address 0 (`isa/link.ld`, 256 KiB). Add a
+directed test by dropping a `.S` file using the riscv-tests macros into
+`isa/directed/`; avoid `x3` (test number) and `x7` (used by `TEST_CASE`).
+
+Results are written to `isa/work/` (git-ignored), including `results.json`.
+
+## 2. ACT4 (`Makefile`, `run_act.py`)
+
+The ACT4 adapter targets the same RV32IM profile (`auriga-rv32im.yaml`,
+`test_config.yaml`, `sail.json`). ACT4, its Python/Ruby/UDB tools, the RISC-V
+toolchain and `sail_riscv_sim` are external prerequisites and are not vendored.
+Review `auriga-rv32im.yaml` against the RTL first.
 
 ```sh
 make generate ACT_REPO=/path/to/riscv-arch-test
@@ -28,19 +59,9 @@ make -C ../uvm build UVM_HOME=/path/to/uvm
 make run ACT_ELF_DIR=/path/to/riscv-arch-test/work/auriga-rv32im/elfs
 ```
 
-ACT4 generates self-checking ELF tests under
-`<ACT_REPO>/work/auriga-rv32im/elfs`. The runner converts each ELF to
-Verilator-compatible Verilog hex, obtains `tohost` from the ELF symbols, and runs it with the
-`core_act_test` UVM test. A nonzero simulator result stops the run and reports
-the failing ELF. Tool paths can be overridden with `OBJCOPY`, `NM`, and
-`UVM_SIM`.
-
-The fixed 256 KiB harness memory, `link.ld`, and `sail.json` must stay in sync.
-The framework's current flow also expects the Sail configuration to be present
-beside `test_config.yaml`; this directory supplies a minimal 32-bit RAM model.
-Tests that require unsupported memory-mapped devices, privilege features, interrupts,
-compressed instructions, or addresses outside this RAM are out of scope.
-
-For official ACT4 setup and caveats, see the
-[RISC-V Architectural Certification Tests](https://github.com/riscv/riscv-arch-test)
-documentation.
+The runner converts each ELF to a Verilog hex, reads `tohost` from the symbols
+and runs it in the `core_act_test` UVM test. The 256 KiB memory, `link.ld` and
+`sail.json` must stay in sync. Tests needing devices, privilege features,
+interrupts, compressed instructions or addresses outside this RAM are out of
+scope. See the
+[RISC-V architectural certification tests](https://github.com/riscv/riscv-arch-test).

@@ -61,13 +61,14 @@ module core_execution #(
     logic        mul_result_valid;                      // MUL result valid
     logic        mul_busy;                              // MUL unit busy
 
-    // Decode system instructions
+    // Decode system instructions. A wrong-path instruction being flushed by a taken
+    // branch/jump must have no side effects, so every action is qualified by !flush_i.
     always_comb begin
-        is_csr_instr = core_ctrl_i.valid && (core_ctrl_i.csr_ctrl.csr_op != CSR_NOP);
-        is_ecall     = core_ctrl_i.valid && core_ctrl_i.sys_op == SYS_ECALL;
-        is_ebreak    = core_ctrl_i.valid && core_ctrl_i.sys_op == SYS_EBREAK;
-        is_mret      = core_ctrl_i.valid && core_ctrl_i.sys_op == SYS_MRET;
-        is_sret      = core_ctrl_i.valid && core_ctrl_i.sys_op == SYS_SRET;
+        is_csr_instr = core_ctrl_i.valid && !flush_i && (core_ctrl_i.csr_ctrl.csr_op != CSR_NOP);
+        is_ecall     = core_ctrl_i.valid && !flush_i && core_ctrl_i.sys_op == SYS_ECALL;
+        is_ebreak    = core_ctrl_i.valid && !flush_i && core_ctrl_i.sys_op == SYS_EBREAK;
+        is_mret      = core_ctrl_i.valid && !flush_i && core_ctrl_i.sys_op == SYS_MRET;
+        is_sret      = core_ctrl_i.valid && !flush_i && core_ctrl_i.sys_op == SYS_SRET;
         is_mul_instr = core_ctrl_i.mul_ctrl.mul_en;
     end
 
@@ -87,7 +88,7 @@ module core_execution #(
         .operand_a_i    (operands_i.op_a),
         .operand_b_i    (operands_i.op_b),
         .mul_op_i       (core_ctrl_i.mul_ctrl.mul_op),
-        .valid_i        (is_mul_instr && !stall_i),
+        .valid_i        (is_mul_instr && !stall_i && !flush_i),
         .result_o       (mul_result),
         .result_valid_o (mul_result_valid),
         .busy_o         (mul_busy)
@@ -125,36 +126,34 @@ module core_execution #(
         end
     end
 
-    // Sequential Logic: Update outputs on positive clock edge or asynchronous reset
+    // Sequential Logic: Update outputs on positive clock edge or asynchronous reset.
+    //
+    // A taken branch/jump (flush_i) squashes the instruction moving out of the
+    // decode register. While the pipeline is globally stalled the redirecting
+    // instruction itself must stay in this register until it can advance, because a
+    // JAL/JALR still has to write its link address.
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni) begin
-            // Reset outputs to zero
             alu_result_o <= '0;
             core_ctrl_o  <= '0;
             store_data_o <= '0;
-        end else if (flush_i) begin
-            alu_result_o <= '0;
-            core_ctrl_o  <= '0;
-            store_data_o <= '0;
-        end else begin
-            // Latch the ALU result and control signals
-            if (!stall_i) begin
-                // For CSR instructions, use CSR read data as result
-                if (is_csr_instr && csr_valid_i) begin
-                    alu_result_o <= alu_result_d;
+        end else if (!stall_i) begin
+            if (flush_i) begin
+                alu_result_o <= '0;
+                core_ctrl_o  <= '0;
+                store_data_o <= '0;
+            end else begin
+                alu_result_o <= alu_result_d;
+                // CSR instructions return the CSR read data.
+                if (is_csr_instr && csr_valid_i)
                     alu_result_o.alu_out <= csr_rdata_i;
-                end else if (is_mul_instr && mul_result_valid) begin
-                    // For M extension instructions, use MUL result
-                    alu_result_o <= alu_result_d;
-                    alu_result_o.alu_out <= mul_result;
-                end else begin
-                    alu_result_o <= alu_result_d;
-                end
                 core_ctrl_o  <= core_ctrl_i;
                 store_data_o <= operands_i.store_data;
             end
-            if (mul_result_valid)
-                alu_result_o.alu_out <= mul_result;
+        end else if (mul_result_valid && core_ctrl_o.mul_ctrl.mul_en) begin
+            // The multiply/divide unit completes while the pipeline is frozen and
+            // delivers its result into the instruction that launched it.
+            alu_result_o.alu_out <= mul_result;
         end
     end
 

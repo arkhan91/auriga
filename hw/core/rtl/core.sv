@@ -75,12 +75,18 @@ module core #(
     logic        instruction_valid;
 
     // Pipeline control
-    logic        pipeline_stall;
+    logic        pipeline_stall;     // Global freeze (memory wait, M-extension busy, debug halt)
+    logic        load_use_stall;     // Front-end hold with a bubble into the decode register
+    logic        fetch_stall;
     logic        memory_stall;
     logic        branch_redirect;
     logic        debug_fetch_enable;
     logic        debug_resume_fetch;
     logic        debug_gpr_write_enable;
+
+    logic [4:0]  rs1_hazard_addr;    // Registers read by the instruction in the fetch register
+    logic [4:0]  rs2_hazard_addr;
+    logic [31:0] result_memory_stage;// R3 forwarding value: load data for loads, else ALU result
 
     operands_t operands_dec_q,
                operands_fwd;
@@ -98,6 +104,10 @@ module core #(
                 core_ctrl_exe,
                 core_ctrl_mem,
                 core_ctrl_wb;
+
+    assign fetch_stall = pipeline_stall | load_use_stall;
+    // Loads forward their data from R3; every other producer forwards its ALU result.
+    assign result_memory_stage = core_ctrl_mem.mem_ctrl.mem_sel ? rd_mem_data : alu_result_mem;
 
     // CSR signals
     logic        csr_en;
@@ -139,7 +149,7 @@ module core #(
     core_fetch u_core_fetch (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .stall_i(pipeline_stall),
+        .stall_i(fetch_stall),
         .fetch_enable_i(debug_fetch_enable),
         .fetch_pending_i(debug_fetch_busy_i),
         .debug_resume_i(debug_resume_fetch),
@@ -160,11 +170,12 @@ module core #(
         .program_cnt_o(pc_fetch)
     );
 
-    // Decode Unit - RV32IMC Enhanced Decoder
+    // Decode Unit - RV32IM decoder (register file read, immediate generation)
     core_decoder_rv32m u_core_decoder (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
         .stall_i(pipeline_stall),
+        .bubble_i(load_use_stall),
         .flush_i(branch_redirect),
         .instruction_valid_i(instruction_valid),
         .instruction_i(instruction),
@@ -178,6 +189,8 @@ module core #(
         .debug_gpr_addr_i(debug_gpr_addr_i),
         .debug_gpr_wdata_i(debug_gpr_wdata_i),
         .debug_gpr_rdata_o(debug_gpr_rdata_o),
+        .rs1_hazard_addr_o(rs1_hazard_addr),
+        .rs2_hazard_addr_o(rs2_hazard_addr),
         .core_ctrl_o(core_ctrl_dec),
         .mul_div_req_o(),
         .mul_div_op_o(),
@@ -193,22 +206,21 @@ module core #(
         .operands_i(operands_dec_q),
         .operands_o(operands_fwd),
         .result_execute_i(alu_result_exe.alu_out),
-        .result_memory_i(alu_result_mem),
+        .result_memory_i(result_memory_stage),
         .result_writeback_i(alu_result_wb)
     );
 
     // Stall Logic
     hazard_detection_unit u_hazard_detection (
-        .rs1_dec(core_ctrl_dec.addr.rs1_addr),
-        .rs2_dec(core_ctrl_dec.addr.rs2_addr),
-        .rd_exe(core_ctrl_exe.operand_ctrl.rd_addr),
-        .rd_mem(core_ctrl_mem.operand_ctrl.rd_addr),
-        .mem_read_exe(core_ctrl_exe.mem_ctrl.load_sel),
-        .mem_read_mem(core_ctrl_mem.mem_ctrl.load_sel),
+        .rs1_id(rs1_hazard_addr),
+        .rs2_id(rs2_hazard_addr),
+        .rd_r1(core_ctrl_dec.operand_ctrl.rd_addr),
+        .load_r1(core_ctrl_dec.mem_ctrl.load_sel),
         .mul_div_busy(mul_busy),
         .memory_stall(memory_stall),
         .debug_halted(debug_halted_o),
-        .stall(pipeline_stall)
+        .stall(pipeline_stall),
+        .load_use_stall(load_use_stall)
     );
 
     // Execute Unit with Forwarding

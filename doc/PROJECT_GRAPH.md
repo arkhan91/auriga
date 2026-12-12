@@ -25,9 +25,9 @@ flowchart LR
     IF --> IPORT["Instruction-memory port"]
 ```
 
-`core` instantiates these pipeline stages and control units. The `rvc_decoder`
-and `BranchPredictionUnit` RTL files are not treated here as active blocks in
-the current top-level pipeline.
+`core` instantiates these pipeline stages and control units. The legacy
+compressed-decoder, branch-predictor and pipeline-manager sources were removed;
+the core has no compressed or predicted-branch path.
 
 ## SoC integration
 

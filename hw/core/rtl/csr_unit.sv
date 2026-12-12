@@ -93,12 +93,12 @@ module csr_unit (
     // Privilege level
     priv_level_t priv_level_q, priv_level_d;
 
-    // MISA register: RV32IMCS
+    // MISA register: RV32IM. Only extensions that are actually implemented are
+    // advertised; the C (compressed) decoder is not integrated and no S/U privilege
+    // enforcement exists, so those bits stay clear.
     localparam logic [31:0] MisaValue = 32'b01000000_00000000_00000000_00000000 |
                                          (1 << 8)  | // I - Base Integer
-                                         (1 << 12) | // M - Multiply/Divide
-                                         (1 << 18) | // S - Supervisor
-                                         (1 << 2);   // C - Compressed
+                                         (1 << 12);  // M - Multiply/Divide
 
     // Initialize CSRs
     always_ff @(posedge clk_i or negedge arst_ni) begin

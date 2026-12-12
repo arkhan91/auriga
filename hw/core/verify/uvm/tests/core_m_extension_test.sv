@@ -43,7 +43,7 @@ class core_m_extension_test extends core_base_test;
         program_item.expected_register_valid[3] = 1'b1;
         program_item.expected_registers[3] = 32'd42;
         program_item.expected_register_valid[4] = 1'b1;
-        program_item.expected_registers[4] = 32'd7;
+        program_item.expected_registers[4] = 32'd1;   // DIV x4, x1, x2 = 7 / 6
         run_program(program_item);
         phase.drop_objection(this);
     endtask

@@ -19,7 +19,8 @@ import core_pkg::*;
 module core_decoder_rv32m (
     input  logic                  clk_i,              // Clock signal
     input  logic                  arst_ni,            // Asynchronous reset (active low)
-    input  logic                  stall_i,            // Stalling signal
+    input  logic                  stall_i,            // Global stall: hold the decode register
+    input  logic                  bubble_i,           // Insert a bubble into the decode register (load-use)
     input  logic                  flush_i,
     input  logic                  instruction_valid_i,
     input  logic [31:0]           instruction_i,      // 32-bit instruction input
@@ -32,6 +33,8 @@ module core_decoder_rv32m (
     input  logic [31:0]           debug_gpr_wdata_i,
     output logic [31:0]           debug_gpr_rdata_o,
 
+    output logic [4:0]            rs1_hazard_addr_o,  // rs1 of the incoming instruction (0 if unused)
+    output logic [4:0]            rs2_hazard_addr_o,  // rs2 of the incoming instruction (0 if unused)
     output operands_t             operands_o,         // Registered decode-stage operands
     output logic [31:0]           program_cnt_o,      // Program counter output
     output core_ctrl_t            core_ctrl_o,        // Output control signals
@@ -146,6 +149,10 @@ module core_decoder_rv32m (
             LUI_TYPE, AUIPC_TYPE:
                 imm = {instruction[31:12], 12'b0};
 
+            // CSR immediate forms (CSRRWI/CSRRSI/CSRRCI): zero-extended 5-bit literal
+            SYSTEM_TYPE:
+                imm = {27'b0, instruction[19:15]};
+
             // J-type immediate
             JAL_TYPE:
                   imm = {{12{instruction[31]}}, instruction[19:12], instruction[20],
@@ -210,12 +217,40 @@ module core_decoder_rv32m (
     // ========================
     // Decode Register Addresses
     // ========================
+    // `regfile_addr` carries the raw instruction fields for the register-file read
+    // ports. The fields recorded in the pipeline control (`core_ctrl_d.addr`) and
+    // used for hazard detection are zeroed when the instruction does not read the
+    // register, so immediate bits are never mistaken for register dependences.
+    logic uses_rs1;
+    logic uses_rs2;
+
+    always_comb begin
+        uses_rs1 = 1'b0;
+        uses_rs2 = 1'b0;
+        case (opcode)
+            LOAD_TYPE, OP_IMM_TYPE, JALR_TYPE: uses_rs1 = 1'b1;
+            STORE_TYPE, BRANCH_TYPE, OP_TYPE: begin
+                uses_rs1 = 1'b1;
+                uses_rs2 = 1'b1;
+            end
+            // Register-form CSR instructions read rs1; the immediate forms carry
+            // a 5-bit literal in the rs1 field.
+            SYSTEM_TYPE: uses_rs1 = (instruction_i[14:12] == 3'b001) ||
+                                    (instruction_i[14:12] == 3'b010) ||
+                                    (instruction_i[14:12] == 3'b011);
+            default: ;
+        endcase
+    end
+
     always_comb begin
         regfile_addr = '0;
         regfile_addr.rs1_addr = instruction_i[19:15];
         regfile_addr.rs2_addr = instruction_i[24:20];
         regfile_addr.rd_addr  = instruction_i[11:7];
     end
+
+    assign rs1_hazard_addr_o = (instruction_valid_i && uses_rs1) ? instruction_i[19:15] : 5'd0;
+    assign rs2_hazard_addr_o = (instruction_valid_i && uses_rs2) ? instruction_i[24:20] : 5'd0;
 
     // ========================
     // Main Instruction Decoder
@@ -273,9 +308,17 @@ module core_decoder_rv32m (
                 operand_ctrl.op_mux_sel_1 = IMEDATE;
                 alu_ctrl.alu_sel          = 1'b1;
                 alu_ctrl.alu_op           = alu_op;
-                alu_ctrl.invert           = instruction_i[30];
+                // Instruction bit 30 is part of the immediate for every OP-IMM form
+                // except the right shifts, where it selects SRAI.
+                alu_ctrl.invert           = (alu_op == SRL_SRA) && instruction_i[30];
                 core_ctrl_d.reg_write_en = 1'b1;
                 core_ctrl_d.illegal_inst  = 1'b0;
+                // Shift-immediate encodings fix funct7 to 0000000 (0100000 for SRAI).
+                if (alu_op == SLL && instruction_i[31:25] != 7'b0000000)
+                    core_ctrl_d.illegal_inst = 1'b1;
+                if (alu_op == SRL_SRA && instruction_i[31] |
+                    (|instruction_i[29:25]))
+                    core_ctrl_d.illegal_inst = 1'b1;
             end
 
             // ========================
@@ -286,6 +329,9 @@ module core_decoder_rv32m (
                     mul_div_valid_o = 1'b1;
                     mul_div_req_o   = 1'b1;
                     mul_div_op_o    = mul_op;
+                    // rs1/rs2 must be marked as register operands so they can be forwarded.
+                    operand_ctrl.op_mux_sel_0 = REG_OPERAND;
+                    operand_ctrl.op_mux_sel_1 = REG_OPERAND;
                     alu_ctrl.alu_sel = 1'b0;
                     core_ctrl_d.mul_ctrl.mul_en = 1'b1;
                     core_ctrl_d.mul_ctrl.mul_op = mul_op;
@@ -296,9 +342,14 @@ module core_decoder_rv32m (
                     operand_ctrl.op_mux_sel_1 = REG_OPERAND;
                     alu_ctrl.alu_sel          = 1'b1;
                     alu_ctrl.alu_op           = alu_op;
+                    // funct7[5] selects SUB (funct3 = 000) and SRA (funct3 = 101).
                     alu_ctrl.invert           = instruction_i[30];
                     core_ctrl_d.reg_write_en = 1'b1;
                     core_ctrl_d.illegal_inst  = 1'b0;
+                    if (instruction_i[31] | (|instruction_i[29:25]))
+                        core_ctrl_d.illegal_inst = 1'b1;
+                    if (instruction_i[30] && alu_op != ADD_SUB && alu_op != SRL_SRA)
+                        core_ctrl_d.illegal_inst = 1'b1;
                 end
             end
 
@@ -316,11 +367,12 @@ module core_decoder_rv32m (
             // ========================
             // Jump Instructions
             // ========================
+            // The ALU produces pc + 4 as the link value and the redirect target.
             JAL_TYPE: begin
-                operand_ctrl.op_mux_sel_0 = REG_OPERAND;
-                operand_ctrl.op_mux_sel_1 = IMEDATE;
-                alu_ctrl.alu_sel          = 1'b1;
-                alu_ctrl.alu_op           = ADD_SUB;
+                operand_ctrl.op_mux_sel_0 = BYPASS;
+                operand_ctrl.op_mux_sel_1 = BYPASS;
+                branch_ctrl.branch_sel    = 1'b1;
+                branch_ctrl.jump          = 1'b1;
                 core_ctrl_d.reg_write_en  = 1'b1;
                 core_ctrl_d.illegal_inst  = 1'b0;
             end
@@ -330,8 +382,11 @@ module core_decoder_rv32m (
                 operand_ctrl.op_mux_sel_1 = IMEDATE;
                 alu_ctrl.alu_sel          = 1'b1;
                 alu_ctrl.alu_op           = ADD_SUB;
+                branch_ctrl.branch_sel    = 1'b1;
+                branch_ctrl.jump          = 1'b1;
+                branch_ctrl.jalr          = 1'b1;
                 core_ctrl_d.reg_write_en  = 1'b1;
-                core_ctrl_d.illegal_inst  = 1'b0;
+                core_ctrl_d.illegal_inst  = (alu_op != ADD_SUB);
             end
 
             // ========================
@@ -361,6 +416,9 @@ module core_decoder_rv32m (
             SYSTEM_TYPE: begin
                 alu_ctrl.alu_sel = 1'b0;
                 core_ctrl_d.illegal_inst  = 1'b0;
+                // Operand A is rs1 for CSRRW/S/C and the zero-extended literal for the
+                // immediate forms (selected through imm_full).
+                operand_ctrl.op_mux_sel_0 = instruction_i[14] ? IMEDATE : REG_OPERAND;
 
                 unique case (instruction_i[14:12])
                     3'b000: begin
@@ -434,6 +492,10 @@ module core_decoder_rv32m (
 
         core_ctrl_d.alu_ctrl = alu_ctrl;
         core_ctrl_d.addr = regfile_addr;
+        if (!uses_rs1)
+            core_ctrl_d.addr.rs1_addr = 5'd0;
+        if (!uses_rs2)
+            core_ctrl_d.addr.rs2_addr = 5'd0;
         core_ctrl_d.mem_ctrl = mem_ctrl;
         core_ctrl_d.branch_ctrl = branch_ctrl;
         core_ctrl_d.operand_ctrl = operand_ctrl;
@@ -446,6 +508,9 @@ module core_decoder_rv32m (
     // ========================
     // Pipeline Registers
     // ========================
+    // `flush_i` (taken branch/jump) always clears the register. `bubble_i`
+    // (load-use) lets older instructions drain while the incoming instruction
+    // waits in the fetch register, so a bubble is issued instead of a decode.
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni) begin
             core_ctrl_q   <= '0;
@@ -455,8 +520,12 @@ module core_decoder_rv32m (
             core_ctrl_q   <= '0;
             program_cnt_q <= '0;
             operands_o    <= '0;
-        end else begin
-            if (!stall_i) begin
+        end else if (!stall_i) begin
+            if (bubble_i) begin
+                core_ctrl_q   <= '0;
+                program_cnt_q <= '0;
+                operands_o    <= '0;
+            end else begin
                 core_ctrl_q   <= core_ctrl_d;
                 program_cnt_q <= program_cnt_i;
                 operands_o    <= operands_d;

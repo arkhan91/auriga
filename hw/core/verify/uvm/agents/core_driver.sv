@@ -104,6 +104,8 @@ class core_driver extends uvm_driver #(core_program_item);
             vif.debug_resume_pc_i = program_item.resume_pc;
             vif.debug_resume_i = 1'b1;
             @(posedge vif.clk);
+            // The resume PC is loaded by a non-blocking update on this edge.
+            #1ns;
             if (vif.debug_pc_o !== program_item.resume_pc)
                 `uvm_fatal("CORE_DRV", $sformatf(
                     "Resume PC mismatch: expected %08x, got %08x",

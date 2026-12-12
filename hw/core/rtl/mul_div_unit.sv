@@ -59,6 +59,7 @@ module mul_div_unit (
     // Division signals
     logic [31:0] div_result, rem_result;
     logic        div_by_zero;
+    logic        div_overflow;
     logic [31:0] extended_a, extended_b;
     // Stage 1: Register inputs
     always_ff @(posedge clk_i or negedge arst_ni) begin
@@ -81,18 +82,29 @@ module mul_div_unit (
     assign mul_result_unsigned = operand_a_q * operand_b_q;
     // Signed multiplication (64-bit result)
     assign mul_result_signed = $signed(operand_a_q) * $signed(operand_b_q);
-    // Signed x Unsigned multiplication
-    assign mul_result_signed_unsigned = $signed(operand_a_q) * operand_b_q;
+    // Signed x Unsigned multiplication: sign-extend rs1 and zero-extend rs2 to 64 bits
+    // explicitly. `$signed(a) * b` would be an unsigned multiply, because mixing
+    // signed and unsigned operands makes the whole expression unsigned.
+    assign mul_result_signed_unsigned = {{32{operand_a_q[31]}}, operand_a_q} *
+                                        {32'b0, operand_b_q};
     // ========================
     // Division Logic
     // ========================
-    // Detect divide by zero
-    assign div_by_zero = (operand_b_q == 32'b0);
+    // Detect the special cases defined by the RISC-V M extension:
+    //   x / 0        -> DIV = -1 (all ones),   REM = dividend
+    //   INT_MIN / -1 -> DIV = INT_MIN,         REM = 0   (signed overflow)
+    // They are decoded explicitly so the result does not depend on how a tool
+    // evaluates an overflowing signed division.
+    assign div_by_zero  = (operand_b_q == 32'b0);
+    assign div_overflow = (operand_a_q == 32'h8000_0000) && (operand_b_q == 32'hFFFF_FFFF);
     // Signed division
     always_comb begin
         if (div_by_zero) begin
             div_result = 32'hFFFFFFFF;  // Division by zero: return -1
-            rem_result = operand_a_q;   // Remainder is dividend
+            rem_result = operand_a_q;   // Remainder is the dividend
+        end else if (div_overflow) begin
+            div_result = 32'h8000_0000; // Overflow: quotient is INT_MIN
+            rem_result = 32'b0;         // Overflow: remainder is zero
         end else begin
             div_result = $signed(operand_a_q) / $signed(operand_b_q);
             rem_result = $signed(operand_a_q) % $signed(operand_b_q);
