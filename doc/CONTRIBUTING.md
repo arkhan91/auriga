@@ -273,6 +273,20 @@ Fix bug
 Made changes to code.
 ```
 
+### AI-assisted contributions
+
+GitHub Copilot is used as a contributor to this repository for RTL fixes,
+verification, and documentation. Commits it helped write are authored by
+`Copilot` or carry this trailer, so they appear in the contributor list:
+
+```
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+```
+
+AI-assisted changes follow the same rules as any other change: they must pass
+the regressions in [`hw/core/verify/README.md`](../hw/core/verify/README.md) (or
+the module's own tests), and a human reviews them before merging.
+
 ## Pull Request Process
 
 1. **Create branch from main**

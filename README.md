@@ -371,6 +371,11 @@ Contributions welcome! Please see [doc/CONTRIBUTING.md](doc/CONTRIBUTING.md) for
 - Pull request process
 - Development setup
 
+**AI contributor:** GitHub Copilot contributes to this repository (RTL fixes,
+verification, documentation) and is credited as author or co-author on the
+commits it helped write; see
+[AI-assisted contributions](doc/CONTRIBUTING.md#ai-assisted-contributions).
+
 ---
 
 ## 📞 Support
