@@ -162,7 +162,9 @@ module auriga_soc_wrapper #(
         .IRQ_RX(uart_rx_irq_o)
     );
 
-    spi_master_tlul u_spi_master (
+    spi_engine #(
+        .MASTER_MODE(1'b1)
+    ) u_spi_master (
         .clk_i(clk_i),
         .arst_ni(peripheral_reset_ni_o),
         .host_i(device_host_o[6]),
@@ -171,7 +173,11 @@ module auriga_soc_wrapper #(
         .SCLK(spi_sclk_o),
         .MOSI(spi_mosi_o),
         .MISO(spi_miso_i),
-        .SS(spi_ss_n_o)
+        .SS(spi_ss_n_o),
+        .SLV_SCLK_I(1'b0),
+        .SLV_CS_N_I(1'b1),
+        .SLV_MOSI_I(1'b0),
+        .SLV_MISO_O()
     );
 
     tlul_dma u_dma (

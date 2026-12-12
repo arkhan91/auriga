@@ -1,9 +1,10 @@
 # SPI UVM verification
 
-This testbench verifies both `spi_master_tlul` and `spi_slave`. It uses a UVM
-sequencer/driver/monitor/scoreboard environment, with the master driven through
-its TileLink-UL register interface and both serial interfaces observed by a
-passive monitor.
+This testbench verifies `spi_engine` in both `MASTER_MODE=1` and
+`MASTER_MODE=0` configurations. It uses one UVM sequencer/driver/monitor/
+scoreboard environment, with separate TileLink-UL endpoints for master and
+slave register access. A passive monitor observes serial pins and the
+scoreboard checks MOSI/MISO behavior.
 
 ## Build and run
 
@@ -25,5 +26,6 @@ Useful targets are `build`, `smoke`, `coverage`, `wave`, `view-wave`, `clean`,
 and `clean-results`. `make wave` writes `results/spi_uvm_tb.vcd`; `make
 view-wave` runs the smoke test and opens the generated VCD in GTKWave (which
 must be installed in WSL).
-The RTL is the source of truth: the current slave has no receive behavior and
-the master currently implements SPI mode 0 only.
+The RTL implements 8-bit full-duplex transfers and CPOL/CPHA control. The
+master is memory-mapped through TileLink-UL. The slave is memory-mapped in
+the unified mode and exposes synchronized external SPI pins.

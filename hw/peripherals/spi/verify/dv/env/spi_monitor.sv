@@ -70,24 +70,19 @@ class spi_monitor extends uvm_component;
     // Passively monitors a slave-side 8-bit frame after s_spi_cs asserts and s_load_tx triggers
     task automatic monitor_slave();
         spi_transfer tr;
-        bit [7:0] tx;
+        bit [7:0] tx, rx;
 
         forever begin
-            // Wait for slave chip select active-low, then wait for TX load strobe
+            // Wait for slave chip select active-low.
             @(negedge vif.s_spi_cs);
-            wait (vif.s_load_tx == 1'b1);
-
-            // Sample MSB (bit 7) on the first rising edge of s_spi_clk
-            @(posedge vif.s_spi_clk);
-            #1ps;
             tx = '0;
-            tx[7] = vif.s_spi_mosi;
+            rx = '0;
 
-            // Sample remaining 7 bits (bits 6 down to 0) on subsequent rising edges
-            for (int i = 1; i < 8; i++) begin
+            for (int i = 0; i < 8; i++) begin
                 @(posedge vif.s_spi_clk);
                 #1ps;
-                tx[7-i] = vif.s_spi_mosi;
+                tx[7-i] = vif.s_spi_miso;
+                rx[7-i] = vif.s_spi_mosi;
             end
 
             // Wait for slave chip select deassertion at frame completion

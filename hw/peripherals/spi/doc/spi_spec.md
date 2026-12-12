@@ -2,16 +2,16 @@
 
 ## 1. Purpose and implementation status
 
-This document covers both SPI blocks in this directory:
+`spi_engine` is the source implementation for both roles. Its
+`MASTER_MODE` parameter selects:
 
-- `spi_master_tlul`: a memory-mapped, byte-oriented SPI master connected to a
-  TileLink-UL host interface.
-- `spi_slave`: an externally clocked SPI slave with a small transmit shifter.
+- `MASTER_MODE=1`: TileLink-controlled, active-low `SS`, master clock/data
+  outputs, and `MISO` input.
+- `MASTER_MODE=0`: externally clocked/slave-selected, synchronous slave data
+  receive/transmit, and TileLink register access.
 
-The register map and software-facing API apply to the master only. The slave
-has no register bus. This specification describes behavior present in
-`rtl/spi_master_tlul.sv` and `rtl/spi_slave.sv`; items explicitly labeled
-**Future** are proposals, not implemented guarantees.
+The SoC instantiates `spi_engine` directly in master mode. Slave mode uses the
+same module and register interface with `MASTER_MODE=0`.
 
 ## 2. Features
 
@@ -23,16 +23,15 @@ has no register bus. This specification describes behavior present in
 - Programmable 16-bit baud divider, reset default 16.
 - Busy and sticky completion status, plus completion interrupt enable.
 - One transfer at a time; no FIFO or queuing.
-- Current serial timing is fixed to clock idle-low and MSB-first; there are no
-  implemented CPOL/CPHA or bit-order controls.
+- 8-bit MSB-first transfers support CPOL/CPHA values 0-3 through `CONTROL`.
 
 ### Slave (`spi_slave`)
 
-- 8-bit transmit data load and MSB-first shifting.
-- `cpol`/`cpha` select the edge used to clock the transmit shifter according
-  to the mux table below.
-- Active-low chip select and high-impedance MOSI while deselected.
-- Receive and system-clock control ports are declared but not implemented.
+- 8-bit full-duplex transmit/receive shifting.
+- `CONTROL[3:4]` select CPOL/CPHA in unified slave mode.
+- Active-low `SLV_CS_N_I`; `SLV_MISO_O` is high impedance when deselected.
+- `TX` loads the transmit byte and `RX` provides the last received byte.
+- `STATUS` reports selected state and received-byte valid state.
 
 ## 3. Theory of operation
 
@@ -55,17 +54,18 @@ at zero and increments before a toggle, a programmed divider value `D` gives
 an SCLK half-period of `D + 1` input-clock cycles. The resulting SCLK frequency
 is `clk_i / (2 * (D + 1))` while transferring.
 
-### 3.2 Slave transmit
+### 3.2 Slave transfer
 
-The slave computes `clk_out` from `spi_clk`, `cpol`, and `cpha`, then uses its
-rising edge as the clock for the shift register and bit counter. While selected
-(`spi_cs == 0`), `load_tx` loads a byte and clears the counter. Subsequent
-selected `clk_out` rising edges shift left until the count reaches seven, after
-which the state holds. MOSI continuously reflects the current shift-register
-MSB while selected; it is `Z` while deselected.
+The unified slave synchronizes `SLV_SCLK_I`, `SLV_CS_N_I`, and
+`SLV_MOSI_I` into `clk_i`. On chip-select assertion it loads `TX`, clears the
+receive shift and bit count, and clears receive valid. For CPHA=0 it samples
+MOSI on the leading clock edge and updates MISO on the trailing edge. For
+CPHA=1 it updates MISO on the leading edge and samples MOSI on the trailing
+edge.
 
-The slave does not sample `spi_miso`, produce a valid receive byte, synchronize
-SPI pins to `clk`, or reset its transmit state on chip-select transitions.
+After the eighth clock edge completes the frame, `STATUS.rx_valid` is set and
+`RX` contains the received byte. A later chip-select assertion clears the
+valid indication and prepares the next frame.
 
 ## 4. Master register map
 
@@ -81,7 +81,7 @@ unknown offset, corrupt request, or unsupported opcode is denied.
 | `0x04` | `TX` | R/W | `0x00` | Transmit byte in bits `[7:0]`; upper bits read as zero. |
 | `0x08` | `RX` | R | `0x00` | Last completed/active receive shift result in bits `[7:0]`; writes are denied. |
 | `0x0C` | `STATUS` | R | `0x0` | Bit 0 `done`; bit 1 `busy`; upper bits zero. Writes are denied. |
-| `0x10` | `CONTROL` | R/W | `0x00` | Bit 0 enables completion IRQ. Other bits are stored but have no defined effect. |
+| `0x10` | `CONTROL` | R/W | `0x00` | Bit 0 enables completion IRQ; bits 3/4 select CPOL/CPHA. |
 | `0x14` | `BAUD` | R/W | `0x0010` | Divider in bits `[15:0]`; upper bits read as zero. |
 
 ### 4.1 Register details
@@ -99,9 +99,9 @@ unknown offset, corrupt request, or unsupported opcode is denied.
 - **STATUS (`0x0C`)**: `done` is set when the eighth bit finishes and remains
   set until the next accepted start command or reset. `busy` is asserted from
   start until the final SCLK falling edge.
-- **CONTROL (`0x10`)**: writes with `mask[0]` update the entire 8-bit control
-  register from `data[7:0]`. Only bit 0 is consumed by `IRQ`; bits `[7:1]` are
-  retained but unused.
+- **CONTROL (`0x10`)**: bit 0 enables completion IRQ. In unified master/slave
+  mode, bit 3 selects CPOL and bit 4 selects CPHA. Reserved bits are retained
+  only for data visibility and have no external effect.
 - **BAUD (`0x14`)**: byte masks `[0]` and `[1]` independently update divider
   bits `[7:0]` and `[15:8]`. A divider of zero is allowed and produces an SCLK
   toggle every input clock cycle while busy.
@@ -153,58 +153,40 @@ next transfer or resetting the block.
 
 | Signal | Direction | Width | Description |
 |---|---:|---:|---|
-| `clk` | Input | 1 | Declared system clock; currently unused. |
-| `rst_n` | Input | 1 | **Active-high asynchronous reset** in RTL, despite the suffix. |
-| `cen` | Input | 1 | Declared clock enable; currently unused. |
-| `sync_rst` | Input | 1 | Declared synchronous reset; currently unused. |
-| `tx_data` | Input | 8 | Byte to load into transmit shift register. |
-| `load_tx` | Input | 1 | Loads TX and clears bit counter on a selected clock edge. |
-| `rx_data` | Output | 8 | Declared but not driven by current RTL. |
-| `rx_valid` | Output | 1 | Declared but not driven by current RTL. |
-| `cpol`, `cpha` | Input | 1 each | Select slave shifter clock polarity/phase. |
-| `spi_clk` | Input | 1 | External SPI serial clock. |
-| `spi_cs` | Input | 1 | Active-low select. High pauses state and tri-states MOSI. |
-| `spi_miso` | Input | 1 | Declared but not sampled by current RTL. |
-| `spi_mosi` | Output | 1 | Shift-register MSB while selected, `Z` otherwise. |
+| `clk_i` | Input | 1 | Unified slave register and synchronization clock. |
+| `arst_ni` | Input | 1 | Active-low asynchronous reset. |
+| `SLV_SCLK_I` | Input | 1 | External SPI serial clock. |
+| `SLV_CS_N_I` | Input | 1 | Active-low chip select. |
+| `SLV_MOSI_I` | Input | 1 | Slave receive data from the external master. |
+| `SLV_MISO_O` | Output | 1 | Shift-register MSB while selected; `Z` when deselected. |
+| `host_i` / `device_o` | Input / Output | TL-UL | Slave register access. |
 
 ### 7.1 Slave clock selection
 
-The slave sequential logic responds to a rising edge of `clk_out`:
-
-| `cpol` | `cpha` | `clk_out` | `clk_out_inv` |
-|---:|---:|---|---|
-| 0 | 0 | `spi_clk` | `~spi_clk` |
-| 0 | 1 | `~spi_clk` | `spi_clk` |
-| 1 | 0 | `~spi_clk` | `spi_clk` |
-| 1 | 1 | `spi_clk` | `~spi_clk` |
-
-`clk_out_inv` is calculated but unused. The `clk_out` selection matches the
-leading/trailing edge choices for the four conventional SPI modes, but full
-mode-correct slave transmit/receive behavior is not implemented.
+CPOL and CPHA are stored in `CONTROL[3:4]`. CPOL 0 leaves idle low and CPOL 1
+leaves idle high. CPHA 0 samples MOSI on the leading edge and changes MISO on
+the trailing edge. CPHA 1 changes MISO on the leading edge and samples MOSI on
+the trailing edge.
 
 ## 8. Reset behavior
 
 - Master `arst_ni` is asynchronous active-low. It resets TX/control to zero,
   baud divider to 16, SCLK/MOSI low, SS high, busy/done low, and receive state
   to zero.
-- Slave `rst_n` is asynchronous active-high. It resets the shift register and
-  bit counter to zero. This polarity conflicts with the signal name and its
-  comment in RTL and should be treated as an implementation caveat.
+- Unified slave `arst_ni` is asynchronous active-low and resets TX/RX/control,
+  baud state, synchronization registers, and transfer valid state.
 
 ## 9. Future considerations (not implemented)
 
 The following would require RTL changes and must not be assumed by software or
 integration today:
 
-- Slave-side receive shifter, `rx_valid` pulse/handshake, and defined receive
-  byte framing.
-- Slave use of `clk`, `cen`, and `sync_rst`, with a documented reset polarity.
-- Master CPOL/CPHA, configurable word width/bit order, multiple chip selects,
+- Configurable word width/bit order, multiple chip selects,
   FIFO or DMA support, and a distinct interrupt-clear mechanism.
 - Explicitly defined semantics for unused `CONTROL` bits and a software header
   with base-address integration constants.
 
 ## 10. Source files
 
-- Master: `rtl/spi_master_tlul.sv`
-- Slave: `rtl/spi_slave.sv`
+- Unified master/slave: `rtl/spi.sv`
+- Register map: `data/spi_regs.json`

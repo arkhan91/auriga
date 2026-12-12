@@ -1,7 +1,6 @@
 # ==============================================================================
-# SPI UVM Verification Makefile (Verilator)
-# Builds and runs the UVM testbench for the TileLink-UL SPI peripheral,
-# collects functional/line coverage, and generates VCD/FST waveforms.
+# SPI UVM verification Makefile (Verilator)
+# Builds and runs the unified master/slave SPI RTL and UVM smoke test.
 # ==============================================================================
 
 # Tool binaries and directory configuration (overridable on command line or env)
@@ -15,8 +14,7 @@ BUILD_JOBS ?= 4
 SIM := $(BUILD_DIR)/Vspi_uvm_tb
 UVM_SRC := $(UVM_HOME)/src
 UVM_PKG := $(UVM_SRC)/uvm_pkg.sv
-RTL := ../../rtl/spi_slave.sv \
-	../../rtl/spi_master_tlul.sv
+RTL := ../../rtl/spi.sv
 TLUL_PKG := ../../../../interconnects/tilelink/rtl/tlul_pkg.sv
 RUNNER := scripts/run_test.sh
 
@@ -34,25 +32,25 @@ build: check-uvm
 	mkdir -p "$(BUILD_DIR)" results
 	$(VERILATOR) --binary --build-jobs $(BUILD_JOBS) --timing --assert --coverage --trace \
 		-Wno-fatal -DUVM_NO_DPI +incdir+"$(UVM_SRC)" +incdir+. \
-		--top-module i2c_uvm_tb --Mdir "$(BUILD_DIR)" \
-		"$(TLUL_PKG)" interfaces/i2c_uvm_if.sv "$(UVM_PKG)" env/i2c_uvm_pkg.sv \
-		$(RTL) tb/i2c_uvm_tb.sv
+		--top-module spi_uvm_tb --Mdir "$(BUILD_DIR)" \
+		"$(TLUL_PKG)" interfaces/spi_uvm_if.sv "$(UVM_PKG)" env/spi_uvm_pkg.sv \
+		$(RTL) tb/spi_uvm_tb.sv
 
 # Alias for running the default regression/smoke test
 test: smoke
 
-# Build (if needed) and execute the I2C smoke test via the runner script
+# Build (if needed) and execute the SPI smoke test via the runner script
 smoke: build
-	bash "$(RUNNER)" i2c_smoke_test "$(SIM)"
+	bash "$(RUNNER)" spi_smoke_test "$(SIM)"
 
 # Run smoke test and print a summary + hierarchy coverage report
 coverage: smoke
-	verilator_coverage --report summary,hier results/i2c_smoke_test.coverage.dat
+	verilator_coverage --report summary,hier results/spi_smoke_test.coverage.dat
 
 # Run smoke test with +WAVE enabled to dump VCD waveform output
 wave: build
-	bash "$(RUNNER)" i2c_smoke_test "$(SIM)" +WAVE
-	@echo "Waveform written to results/i2c_uvm_tb.vcd"
+	bash "$(RUNNER)" spi_smoke_test "$(SIM)" +WAVE
+	@echo "Waveform written to results/spi_uvm_tb.vcd"
 
 # Generate waveform (if out of date) and open it in GTKWave
 view-wave: wave

@@ -38,7 +38,7 @@ SOC_WRAPPER_RTL := \
 	../../peripherals/gpio/rtl/gpio.sv \
 	../../peripherals/timer/rtl/timer.sv \
 	../../peripherals/uart/rtl/uart_tlul.sv \
-	../../peripherals/spi/rtl/spi_master_tlul.sv \
+	../../peripherals/spi/rtl/spi.sv \
 	../../dma/rtl/tlul_dma.sv \
 	$(RTL_DIR)/auriga_cru.sv \
 	$(RTL_DIR)/auriga_tlul_soc.sv \

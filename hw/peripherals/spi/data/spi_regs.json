@@ -1,6 +1,6 @@
 {
-  "peripheral": "spi_master",
-  "description": "TileLink-UL SPI master controller with configurable clock divider and IRQ.",
+  "peripheral": "spi",
+  "description": "TileLink-UL SPI engine selected as master or slave by MASTER_MODE.",
   "bus": "tlul",
   "reg_width": 32,
   "registers": [
@@ -50,9 +50,11 @@
       "offset": "0x10",
       "access": "RW",
       "reset": "0x00000000",
-      "description": "Interrupt and controller configuration.",
+      "description": "Interrupt and SPI mode configuration.",
       "fields": [
-        { "name": "IRQ_EN", "bits": "0:0", "access": "RW", "reset": "0", "description": "Enable IRQ assertion on DONE." }
+        { "name": "IRQ_EN", "bits": "0:0", "access": "RW", "reset": "0", "description": "Enable IRQ assertion on master DONE or slave RX_VALID." },
+        { "name": "CPOL", "bits": "3:3", "access": "RW", "reset": "0", "description": "SPI clock idle polarity." },
+        { "name": "CPHA", "bits": "4:4", "access": "RW", "reset": "0", "description": "SPI clock phase; 0 sample on leading edge, 1 on trailing edge." }
       ]
     },
     {

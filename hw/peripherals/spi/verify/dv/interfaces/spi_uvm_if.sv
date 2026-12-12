@@ -37,6 +37,10 @@ interface spi_uvm_if;
     logic       s_spi_miso;        // Slave serial data output (to master MISO)
     logic       s_spi_mosi;        // Slave serial data input (from master MOSI)
 
+    // Separate slave TileLink endpoint used by the unified slave DUT in this bench.
+    tl_h2d_t slv_host_i;
+    tl_d2h_t slv_device_o;
+
     // Clocking block synchronized to negedge of clk_i to help avoid race conditions
     // between synchronous testbench stimulus/sampling and posedge-triggered RTL.
     clocking cb @(negedge clk_i);

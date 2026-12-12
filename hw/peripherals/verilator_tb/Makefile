@@ -4,7 +4,7 @@ TL_RTL := ../../interconnects/tilelink/rtl
 GPIO_RTL := ../gpio/rtl/gpio.sv
 TIMER_RTL := ../timer/rtl/timer.sv
 UART_RTL := ../uart/rtl/uart_tlul.sv
-SPI_RTL := ../spi/rtl/spi_master_tlul.sv
+SPI_RTL := ../spi/rtl/spi.sv
 TB := ../tb/tb_tlul_peripherals.sv
 
 .PHONY: all test clean

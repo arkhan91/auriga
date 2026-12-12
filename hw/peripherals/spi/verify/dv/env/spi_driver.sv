@@ -102,6 +102,30 @@ class spi_driver extends uvm_driver #(spi_transfer);
         data = vif.device_o.d.data;
     endtask
 
+    task automatic init_slave_tlul();
+        vif.slv_host_i = '0;
+        vif.slv_host_i.d_ready = 1'b1;
+    endtask
+
+    task automatic tl_write_slave(input logic [7:0] address,
+                                  input logic [31:0] data);
+        @(negedge vif.s_clk);
+        vif.slv_host_i.a.opcode = tlul_pkg::TL_A_PUT_FULL;
+        vif.slv_host_i.a.size = 2'd2;
+        vif.slv_host_i.a.address = {24'b0, address};
+        vif.slv_host_i.a.data = data;
+        vif.slv_host_i.a.mask = 4'hf;
+        vif.slv_host_i.a.corrupt = 1'b0;
+        vif.slv_host_i.a_valid = 1'b1;
+        do @(posedge vif.s_clk); while (!vif.slv_device_o.a_ready);
+        @(negedge vif.s_clk);
+        vif.slv_host_i.a_valid = 1'b0;
+        do @(posedge vif.s_clk); while (!vif.slv_device_o.d_valid);
+        if (vif.slv_device_o.d.denied)
+            `uvm_fatal("SPI_SLV_TL",
+                       $sformatf("Write to 0x%02x denied", address))
+    endtask
+
     // Drive a master-side SPI transfer through TL-UL register writes, SPI clock/MISO bits,
     // and post-transfer register/IRQ checks
     task automatic drive_master(spi_transfer req);
@@ -155,38 +179,31 @@ class spi_driver extends uvm_driver #(spi_transfer);
 
     // Drive a slave-side SPI stimulus sequence using `#2ns` delays
     task automatic drive_slave(spi_transfer req);
+        init_slave_tlul();
         vif.s_rst_n   = 1'b0;
         vif.s_cpol    = 1'b0;
         vif.s_cpha    = 1'b0;
         vif.s_spi_clk = 1'b0;
         vif.s_spi_cs  = 1'b1;
-        vif.s_load_tx = 1'b0;
-        vif.s_tx_data = req.tx_byte;
-
-        #2ns;
+        repeat (2) @(negedge vif.s_clk);
         vif.s_rst_n = 1'b1;
-        #2ns;
-        vif.s_rst_n = 1'b0;
-        vif.s_spi_cs = 1'b0;
-        vif.s_load_tx = 1'b1;
-        #2ns;
-        vif.s_spi_clk = 1'b1;
-        #2ns;
-        vif.s_spi_clk = 1'b0;
-        vif.s_load_tx = 1'b0;
 
-        // Toggle s_spi_clk across 8 bit cycles
+        tl_write_slave(8'h04, {24'b0, req.tx_byte});
+        tl_write_slave(8'h10, 32'h00);
+
+        vif.s_spi_cs = 1'b0;
+        repeat (2) @(negedge vif.s_clk);
+
         for (int i = 0; i < 8; i++) begin
-            #2ns;
+            vif.s_spi_mosi = req.rx_byte[7-i];
             vif.s_spi_clk = 1'b1;
-            #2ns;
+            repeat (2) @(negedge vif.s_clk);
             vif.s_spi_clk = 1'b0;
+            repeat (2) @(negedge vif.s_clk);
         end
 
-        #2ns;
         vif.s_spi_cs = 1'b1;
-        #2ns;
-        vif.s_rst_n  = 1'b1;
+        repeat (2) @(negedge vif.s_clk);
     endtask
 
 endclass

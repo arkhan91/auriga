@@ -28,7 +28,7 @@
     "dir::../../hw/peripherals/gpio/rtl/gpio.sv",
     "dir::../../hw/peripherals/timer/rtl/timer.sv",
     "dir::../../hw/peripherals/uart/rtl/uart_tlul.sv",
-    "dir::../../hw/peripherals/spi/rtl/spi_master_tlul.sv",
+    "dir::../../hw/peripherals/spi/rtl/spi.sv",
     "dir::../../hw/dma/rtl/tlul_dma.sv",
     "dir::../../hw/system/rtl/auriga_cru.sv",
     "dir::../../hw/system/rtl/auriga_tlul_soc.sv",
