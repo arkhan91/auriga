@@ -62,10 +62,8 @@ compile_src: init_build
 	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work \
 		$(ABS_RTL_DIR)/address_decoder.sv \
 		$(ABS_RTL_DIR)/multi_address_decoder.sv \
-		$(ABS_RTL_DIR)/apb_interconnect_lite.sv \
 		$(ABS_RTL_DIR)/async_ff.sv \
 		$(ABS_RTL_DIR)/bin_to_gray.sv \
-		$(ABS_RTL_DIR)/bus_interconnect.sv \
 		$(ABS_RTL_DIR)/bus_sync.sv \
 		$(ABS_RTL_DIR)/cdc_gray_ptr.sv \
 		$(ABS_RTL_DIR)/cdc_pulse_sync.sv \
@@ -179,7 +177,6 @@ test_soc: compile_src
 	@echo "======================================" >> $(RESULTS)
 	@echo "Modules tested:" >> $(RESULTS)
 	@echo "  - address_decoder" >> $(RESULTS)
-	@echo "  - bus_interconnect" >> $(RESULTS)
 	@echo "" >> $(RESULTS)
 	@cd $(ABS_BUILD_DIR) && $(VLOG) $(VLOG_FLAGS) -work work $(ABS_TB_DIR)/tb_soc_modules.sv 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log
 	@cd $(ABS_BUILD_DIR) && $(VSIM) $(VSIM_FLAGS) -work work tb_soc_modules -do "$(VSIM_RUN)" 2>&1 | tee -a $(ABS_LOG_DIR)/test_results.log

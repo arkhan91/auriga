@@ -169,44 +169,9 @@ Successfully updated the `hw/common` hardware library with comprehensive documen
 - Provide offset for within-slave addressing
 
 **Use Cases:**
-- APB/AHB interconnect slave selection
 - Memory controller addressing
 - Peripheral address mapping
 - Register file address decoding
-
----
-
-### 6. **bus_interconnect.sv** (13 KB)
-**Purpose:** Simple bus interconnect helper for SOC design
-
-**Sub-modules Included:**
-- `bus_interconnect` - Basic multi-master/multi-slave interconnect
-- `apb_interconnect_lite` - APB3-compatible lightweight wrapper
-
-**Features:**
-- Multi-master round-robin arbitration
-- Multi-slave address routing
-- Multiplexed response path
-- Ready/valid flow control
-- Error response for unmapped addresses
-- APB-compatible interface option
-
-**Parameters:**
-- `NUM_MASTERS`, `NUM_SLAVES` - Port counts
-- `ADDR_WIDTH`, `DATA_WIDTH` - Bus widths
-- `ENABLE_ERR_RESP` - Enable error responses for invalid addresses
-
-**Architecture:**
-- Combinatorial address decoding
-- Pipelined response multiplexing
-- Round-robin master fairness
-- Single outstanding transaction per master
-
-**Use Cases:**
-- APB peripheral bus
-- Simple interconnect backbone
-- SOC configuration bus
-- Local intra-clock-domain interconnects
 
 ---
 
@@ -245,7 +210,7 @@ Successfully updated the `hw/common` hardware library with comprehensive documen
 - counter, lfsr, priority_arbiter (NEW), mux_demux (NEW)
 
 **SOC Infrastructure (3 modules - NEW)**
-- address_decoder, bus_interconnect, clk_domain_xing
+- address_decoder, clk_domain_xing, multi_address_decoder
 
 ---
 
@@ -306,17 +271,6 @@ reset_sync #(.NUM_DOMAINS(2), .LEVELS(3)) u_rst_sync (
 );
 ```
 
-### For Bus Interconnect
-```verilog
-bus_interconnect #(.NUM_MASTERS(2), .NUM_SLAVES(4)) u_ic (
-    .clk_i(clk), .arst_ni(rst_n),
-    .master_addr_i(m_addr), .slave_addr_o(s_addr),
-    // ... more signals
-);
-```
-
----
-
 ## Integration Steps
 
 1. **Copy new modules** from `hw/common/rtl/` to your project
@@ -352,8 +306,7 @@ Comprehensive testbench suite with 55+ test cases covering all 22 modules:
    - State transitions, priority schemes
 
 4. **tb_soc_modules.sv** - SOC infrastructure testing (8+ tests)
-   - Address decoding, bus interconnects
-   - Master arbitration, protocol verification
+   - Address decoding
 
 5. **tb_utility_modules.sv** - Utility testing (10+ tests)
    - Encoding conversions, clock selection

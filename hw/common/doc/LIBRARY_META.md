@@ -91,10 +91,8 @@ Interconnect and address decoding (now separated):
 |--------|------|---------|------------|
 | **address_decoder** | `address_decoder.sv` | Static address range decoder | `NUM_SLAVES`, `ADDR_WIDTH` |
 | **multi_address_decoder** | `multi_address_decoder.sv` | Runtime-configurable decoder | `NUM_SLAVES`, `ADDR_WIDTH` |
-| **bus_interconnect** | `bus_interconnect.sv` | Multi-master/slave interconnect | 5 parameters |
-| **apb_interconnect_lite** | `apb_interconnect_lite.sv` | APB3-compatible wrapper | 4 parameters |
 
-**Status:** Previously combined in `address_decoder.sv` and `bus_interconnect.sv`; now separated.
+**Status:** The address decoder modules are maintained separately.
 
 ---
 
@@ -108,14 +106,12 @@ hw/common/rtl/
 ├── cdc_handshake.sv          [NEW] - Extracted from clk_domain_xing.sv
 ├── cdc_data_stable.sv        [NEW] - Extracted from clk_domain_xing.sv
 ├── multi_address_decoder.sv  [NEW] - Extracted from address_decoder.sv
-└── apb_interconnect_lite.sv  [NEW] - Extracted from bus_interconnect.sv
 ```
 
 ### Updated Files (Removed Submodules)
 ```
 ├── clk_domain_xing.sv        [UPDATED] - Now includes only CDC helper functions
 ├── address_decoder.sv        [UPDATED] - Removed multi_address_decoder
-└── bus_interconnect.sv       [UPDATED] - Removed apb_interconnect_lite
 ```
 
 ---
@@ -171,7 +167,7 @@ Located in `hw/common/tb/`:
 | `tb_memory_modules.sv` | sram, dp_memory, fifo_scd, fifo_async, instruction_buffer |
 | `tb_control_modules.sv` | counter, priority_arbiter, mux, demux |
 | `tb_utility_modules.sv` | bin_to_gray, gray_to_bin, edge_detector, lfsr |
-| `tb_soc_modules.sv` | address_decoder, multi_address_decoder, bus_interconnect |
+| `tb_soc_modules.sv` | address_decoder, multi_address_decoder |
 
 Run tests with:
 ```bash
@@ -189,8 +185,6 @@ make test_soc        # Test SOC interconnect modules
 ## Module Dependencies
 
 ### Cross-Module Usage:
-- **bus_interconnect** uses: address_decoder, priority_arbiter
-- **apb_interconnect_lite** uses: bus_interconnect (wrapper)
 - **fifo_async** uses: cdc_gray_ptr (pointer synchronization)
 - **async_ff** uses: Standard logic primitives
 

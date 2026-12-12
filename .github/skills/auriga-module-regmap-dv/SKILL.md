@@ -7,8 +7,8 @@ description: [Module-level] Design and verify one register-mapped Auriga block u
 
 ## Scope
 
-Use this skill for a module with memory-mapped registers, especially TileLink,
-APB, or SPI-register wrappers that participate as one device in a larger SoC.
+Use this skill for a module with memory-mapped registers, especially TileLink
+or SPI-register wrappers that participate as one device in a larger SoC.
 The module is still isolated from SoC interconnect arbitration and address-map
 integration.
 

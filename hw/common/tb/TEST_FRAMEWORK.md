@@ -98,7 +98,6 @@ hw/common/tb/
 ### Test 4: SOC Infrastructure Modules (`tb_soc_modules.sv`)
 **Modules Tested:**
 - `address_decoder` - Address range decoding for slave selection
-- `bus_interconnect` - Multi-master, multi-slave bus arbiter
 
 **Test Cases:**
 - Address range matching for different slaves

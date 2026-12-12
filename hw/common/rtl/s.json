@@ -1,6 +1,4 @@
 {
-    "APB_Address_Width": "8",
-    "APB_Data_Width": "8",
     "SPI_Shift_Width": "16",
     "SPI_Counter_Length": "5",
     "CPOL": "0",

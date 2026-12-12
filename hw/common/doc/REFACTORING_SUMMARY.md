@@ -64,28 +64,6 @@ hw/common/rtl/
 - Clear separation of compile-time vs. runtime configuration
 - Easier to choose appropriate decoder for use case
 
-### 3. Bus Interconnect - Split from `bus_interconnect.sv`
-
-**Original File:** `bus_interconnect.sv` (295 lines, 2 modules combined)
-
-**New Files Created:**
-```
-hw/common/rtl/
-└── apb_interconnect_lite.sv [NEW] 97 lines - APB3-compatible wrapper
-```
-
-**Updated Files:**
-```
-└── bus_interconnect.sv      [UPDATED] 198 lines - Generic interconnect
-```
-
-**Benefits:**
-- Generic interconnect works with any protocol
-- APB wrapper specialized for APB slaves
-- Easier to add more protocol wrappers (AXI, AHB, etc.)
-
----
-
 ## 📊 Refactoring Statistics
 
 ### Line Count (Source Code)
@@ -129,10 +107,8 @@ hw/common/
 │   ├── cdc_handshake.sv         ← NEW
 │   ├── cdc_data_stable.sv       ← NEW
 │   ├── multi_address_decoder.sv ← NEW
-│   ├── apb_interconnect_lite.sv ← NEW
 │   ├── clk_domain_xing.sv       ← Updated (helper functions)
 │   ├── address_decoder.sv       ← Updated (single module)
-│   ├── bus_interconnect.sv      ← Updated (single module)
 │   └── [24 other modules unchanged]
 └── tb/
     ├── tb_cdc_modules.sv        ← NEW: CDC module tests
@@ -320,7 +296,6 @@ all: clean init_build test report
 
 - ✅ Separated 4 CDC modules from `clk_domain_xing.sv`
 - ✅ Separated 1 address decoder from `address_decoder.sv`
-- ✅ Separated 1 interconnect wrapper from `bus_interconnect.sv`
 - ✅ Added comprehensive documentation headers to all new modules
 - ✅ Created test benches for CDC modules (tb_cdc_modules.sv)
 - ✅ Created test benches for address decoders (tb_address_decoders.sv)
