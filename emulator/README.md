@@ -170,6 +170,55 @@ gtkwave trace.fst  # or trace.vcd when the Makefile selected VCD
 gtkwave trace.fst -a waves/auriga.gtkw  # or trace.vcd for VCD
 ```
 
+### Decode Instruction and Data Vectors
+
+[`../scripts/vcd_translate.py`](../scripts/vcd_translate.py) translates GTKWave
+vector values without changing the waveform database. From WSL, make the script
+executable once:
+
+```bash
+chmod +x ../scripts/vcd_translate.py
+```
+
+In GTKWave, add and highlight a 32-bit instruction signal such as
+`TOP.auriga_harness.u_core.instruction`. Set **Edit -> Data Format ->
+Hexadecimal**, then select **Edit -> Data Format -> Translate Filter Process ->
+Enable and Select**. Choose **Add Proc Filter to List**, select
+`scripts/vcd_translate.py` in the repository, select it in the list, and click
+**OK**. The filter expects hexadecimal input; keep the trace in hexadecimal
+format. It works with both VCD and FST waveforms opened by GTKWave.
+
+The filter understands the implemented RV32I, M, Zicsr, system and Xauriga
+encodings and prints ABI register names. Add `--numeric-registers` to display
+`x0` through `x31` when running the script directly. The encoding definitions are in
+[`../hw/core/doc/isa_reference.md`](../hw/core/doc/isa_reference.md).
+The decoder identifies instruction encodings, not whether an instruction is
+enabled in the simulated core profile or whether a CSR access traps. Check the
+corresponding valid signal when interpreting pipeline bubbles.
+
+The script also formats other signals in offline mode:
+
+```bash
+python3 ../scripts/vcd_translate.py --vcd trace.vcd \
+  --signal instruction_pc --mode hex
+python3 ../scripts/vcd_translate.py --vcd trace.vcd \
+  --signal TOP.auriga_harness.u_core.core_ctrl_dec.addr.rs1_addr --mode register
+```
+
+It can also inspect a VCD directly and print timestamp, raw value and decoded
+value:
+
+```bash
+python3 ../scripts/vcd_translate.py --vcd trace.vcd --list-signals
+python3 ../scripts/vcd_translate.py --vcd trace.vcd \
+  --signal TOP.auriga_harness.u_core.instruction --mode instruction
+python3 ../scripts/vcd_translate.py --help
+```
+
+Offline modes include `hex`, `signed`, `unsigned`, `ascii` (little-endian
+bytes), and `register`. An unambiguous signal suffix is accepted instead of
+the full hierarchy. Timestamps are in the VCD's declared timescale.
+
 ### FST vs VCD
 
 | Format | Speed | Size | Compatibility |

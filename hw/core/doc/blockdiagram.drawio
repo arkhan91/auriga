@@ -1,0 +1,31 @@
+<mxfile host="65bd71144e">
+    <diagram id="37CmqBbwDk5kAtNXXQBj" name="Architecture">
+        <mxGraphModel dx="823" dy="934" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="1FLoGiizz9OqYenZfLN2-1" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="Core_fetch" vertex="1">
+                    <mxGeometry height="440" width="90" x="240" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="1FLoGiizz9OqYenZfLN2-2" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="Decode" vertex="1">
+                    <mxGeometry height="120" width="120" x="690" y="210" as="geometry"/>
+                </mxCell>
+                <mxCell id="1FLoGiizz9OqYenZfLN2-3" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="Regfile" vertex="1">
+                    <mxGeometry height="120" width="70" x="570" y="210" as="geometry"/>
+                </mxCell>
+                <mxCell id="1FLoGiizz9OqYenZfLN2-4" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="Execute" vertex="1">
+                    <mxGeometry height="120" width="120" x="860" y="210" as="geometry"/>
+                </mxCell>
+                <mxCell id="1FLoGiizz9OqYenZfLN2-5" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="Mem" vertex="1">
+                    <mxGeometry height="120" width="120" x="1000" y="210" as="geometry"/>
+                </mxCell>
+                <mxCell id="1FLoGiizz9OqYenZfLN2-6" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="Writeback" vertex="1">
+                    <mxGeometry height="120" width="120" x="1170" y="210" as="geometry"/>
+                </mxCell>
+                <mxCell id="1FLoGiizz9OqYenZfLN2-7" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="Forwarding_unit" vertex="1">
+                    <mxGeometry height="120" width="80" x="560" y="490" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>
