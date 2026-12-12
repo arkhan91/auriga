@@ -12,4 +12,5 @@ rtl/hazard_detection_unit.sv
 rtl/core_debug_control.sv
 rtl/mul_div_unit.sv
 rtl/csr_unit.sv
+rtl/core_trace.sv
 rtl/core.sv

@@ -1,0 +1,13 @@
+{ "signal": [
+  { "name": "clk_i",        "wave": "p......" },
+  { "name": "inst_req_o",   "wave": "1......" },
+  { "name": "inst_addr_o",  "wave": "=..=.==", "data": ["PC", "PC+4", "PC+8", "PC+12"] },
+  { "name": "inst_grnt_i",  "wave": "0.10110" },
+  { "name": "inst_valid_i", "wave": "0.10110" },
+  { "name": "inst_data_i",  "wave": "xx=x==x", "data": ["I0", "I1", "I2"] },
+  {},
+  { "name": "fetch register", "wave": "xxx=x==", "data": ["I0", "I1", "I2"] }
+],
+  "head": { "text": "Instruction port with wait states: address held until the grant" },
+  "config": { "hscale": 1 }
+}

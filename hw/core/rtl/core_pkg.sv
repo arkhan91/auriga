@@ -5,240 +5,197 @@
 File name     : core_pkg.sv
 Project       : Auriga
 Language      : SystemVerilog
-Description   : Core package for RISC-V processor.
-                - Supports pipeline stages, control signals, and RISC-V ISA extensions.
-                - Provides reusable types for ALU, memory, branch, CSR, and exceptions.
-                - Modular and scalable for advanced RISC-V features (e.g., privileged mode).
+Description   : Types and constants shared by the Auriga RISC-V core (RV32IM, machine
+                mode). Instruction encodings, pipeline control structures, CSR
+                addresses, performance-monitor event numbers and the trace record.
 ***************************************************************************************/
 
 package core_pkg;
 
-    // ── ISA Parameters ────────────────────────────────────────
+    // ---------------------------------
+    // Architecture constants
+    // ---------------------------------
     parameter int XLEN        = 32;
     parameter int REG_ADDR_W  = 5;
     parameter int NUM_REGS    = 32;
-    // ── Pipeline Configuration ────────────────────────────────
-    typedef enum logic [1:0] {
-      PIPE_2STAGE = 2'b00,
-      PIPE_3STAGE = 2'b01,
-      PIPE_4STAGE = 2'b10,
-      PIPE_5STAGE = 2'b11
-    } pipe_cfg_t;
 
-      typedef enum logic [1:0] {
-    FWD_NONE    = 2'b00,
-    FWD_PARTIAL = 2'b01,
-    FWD_FULL    = 2'b10
-  } fwd_cfg_t;
-    // ---------------------------------
-    // Configurable Parameter Definitions
-    // ---------------------------------
     localparam int unsigned RegAddrWidth    = 5;    // Width of register addresses (32 registers)
     localparam int unsigned AluOpWidth      = 3;    // Width of ALU operation codes
     localparam int unsigned OpcodeWidth     = 7;    // Width of instruction opcodes
     localparam int unsigned Funct3Width     = 3;    // Width of funct3 field
-    localparam int unsigned Funct7Width     = 7;    // Width of funct7 field
     localparam int unsigned DataWidth       = 32;   // Width of data (word size)
     localparam int unsigned CsrAddrWidth    = 12;   // Width of CSR addresses
-    localparam int unsigned EXCEPTIONWIDTH  = 6;    // Width of exception codes
-
-
 
     typedef logic [DataWidth-1:0] data_t;
-    // XLEN is same as DATA_WIDTH in this design, alias is already defined.
 
     // ---------------------------------
-    // Opcode Definitions
+    // Opcodes (instruction bits [6:0]; bits [1:0] are always 2'b11)
     // ---------------------------------
     typedef enum logic [OpcodeWidth-1:0] {
-        LOAD_TYPE         = 7'b000_0011,  // Load instructions
-        STORE_TYPE        = 7'b010_0011,  // Store instructions
-        BRANCH_TYPE       = 7'b110_0011,  // Branch instructions
-        JALR_TYPE         = 7'b110_0111,  // Jump-and-link register
-        JAL_TYPE          = 7'b110_1111,  // Jump-and-link
-        SYSTEM_TYPE       = 7'b111_0011,  // System instructions
-        OP_IMM_TYPE       = 7'b001_0011,  // Register-immediate operations
-        OP_TYPE           = 7'b011_0011,  // Register-register operations
-        AUIPC_TYPE        = 7'b001_0111,  // Add upper immediate to PC
-        LUI_TYPE          = 7'b011_0111,  // Load upper immediate
-        FENCE             = 7'b000_1111   // MISC-MEM (FENCE / FENCE.I)
+        LOAD_TYPE         = 7'b000_0011,  // LB, LH, LW, LBU, LHU
+        STORE_TYPE        = 7'b010_0011,  // SB, SH, SW
+        BRANCH_TYPE       = 7'b110_0011,  // BEQ ... BGEU
+        JALR_TYPE         = 7'b110_0111,
+        JAL_TYPE          = 7'b110_1111,
+        SYSTEM_TYPE       = 7'b111_0011,  // ECALL, EBREAK, MRET, WFI, CSR*
+        OP_IMM_TYPE       = 7'b001_0011,
+        OP_TYPE           = 7'b011_0011,  // base integer and M extension
+        AUIPC_TYPE        = 7'b001_0111,
+        LUI_TYPE          = 7'b011_0111,
+        FENCE             = 7'b000_1111,  // MISC-MEM: FENCE, FENCE.I
+        CUSTOM0_TYPE      = 7'b000_1011   // custom-0: Xauriga extension
     } opcode_t;
 
-
     // ---------------------------------
-    // ALU Operations
+    // ALU operations (funct3 of OP and OP-IMM)
     // ---------------------------------
     typedef enum logic [AluOpWidth-1:0] {
-        ADD_SUB     = 3'b000,   // Addition/Subtraction
-        SLL         = 3'b001,   // Logical shift left
-        SLT         = 3'b010,   // Set less than (signed)
-        SLTU        = 3'b011,   // Set less than (unsigned)
-        XOR         = 3'b100,   // Bitwise XOR
-        SRL_SRA     = 3'b101,   // Logical/Arithmetic shift right
-        OR          = 3'b110,   // Bitwise OR
-        AND         = 3'b111    // Bitwise AND
+        ADD_SUB     = 3'b000,
+        SLL         = 3'b001,
+        SLT         = 3'b010,
+        SLTU        = 3'b011,
+        XOR         = 3'b100,
+        SRL_SRA     = 3'b101,
+        OR          = 3'b110,
+        AND         = 3'b111
     } alu_op_t;
 
-
+    // Xauriga operations (funct3 of custom-0)
+    typedef enum logic [AluOpWidth-1:0] {
+        XAUR_ABS    = 3'b000,
+        XAUR_MIN    = 3'b001,
+        XAUR_MAX    = 3'b010,
+        XAUR_MINU   = 3'b011,
+        XAUR_MAXU   = 3'b100,
+        XAUR_CLZ    = 3'b101,
+        XAUR_CNT    = 3'b110,
+        XAUR_REV8   = 3'b111
+    } xaur_op_t;
 
     // ---------------------------------
-    // MUL Operations
+    // M extension operations (funct3 with funct7 = 0000001)
     // ---------------------------------
     typedef enum logic [AluOpWidth-1:0] {
-        MUL         = 3'b000,   // MULTIPLY
-        MULH        = 3'b001,   // MULTIPLY
-        MULHSU      = 3'b010,   // MULTIPLY
-        MULHU       = 3'b011,   // MULTIPLY
-        DIV         = 3'b100,   // DIV
-        DIVU        = 3'b101,   // DIV
-        REM         = 3'b110,   // DIV
-        REMU        = 3'b111    // DIV
+        MUL         = 3'b000,
+        MULH        = 3'b001,
+        MULHSU      = 3'b010,
+        MULHU       = 3'b011,
+        DIV         = 3'b100,
+        DIVU        = 3'b101,
+        REM         = 3'b110,
+        REMU        = 3'b111
     } mul_op_t;
 
     // ---------------------------------
-    // Load and Store Operations
+    // Load and store width (funct3). Encodings 011, 110 and 111 do not exist in RV32.
     // ---------------------------------
     typedef enum logic [Funct3Width-1:0] {
-        LB_SB       = 3'b000,   // Load byte/Store byte
-        LH_SH       = 3'b001,   // Load half-word/Store half-word
-        LW_SW       = 3'b010,   // Load word/Store word
-        LD_SD       = 3'b011,   // Load double-word/Store double-word (RV64)
-        LBU         = 3'b100,   // Load byte unsigned
-        LHU         = 3'b101,   // Load half-word unsigned
-        LWU         = 3'b110    // Load word unsigned (RV64)
+        LB_SB       = 3'b000,
+        LH_SH       = 3'b001,
+        LW_SW       = 3'b010,
+        LD_SD       = 3'b011,   // RV64 only: illegal here
+        LBU         = 3'b100,
+        LHU         = 3'b101,
+        LWU         = 3'b110    // RV64 only: illegal here
     } mem_op_t;
 
     // ---------------------------------
-    // Branch Operations
+    // Branch conditions (funct3)
     // ---------------------------------
     typedef enum logic [Funct3Width-1:0] {
-        BEQ         = 3'b000,   // Branch if equal
-        BNE         = 3'b001,   // Branch if not equal
-        BLT         = 3'b100,   // Branch if less than (signed)
-        BGE         = 3'b101,   // Branch if greater or equal (signed)
-        BLTU        = 3'b110,   // Branch if less than (unsigned)
-        BGEU        = 3'b111    // Branch if greater or equal (unsigned)
+        BEQ         = 3'b000,
+        BNE         = 3'b001,
+        BLT         = 3'b100,
+        BGE         = 3'b101,
+        BLTU        = 3'b110,
+        BGEU        = 3'b111
     } branch_op_t;
+
     // ---------------------------------
-    // CSR Operations
+    // CSR operations (funct3 of SYSTEM)
     // ---------------------------------
     typedef enum logic [Funct3Width-1:0] {
-        CSR_NOP     = 3'b000,   // No operation
-        CSRRW       = 3'b001,   // Atomic Read/Write
-        CSRRS       = 3'b010,   // Atomic Read/Set
-        CSRRC       = 3'b011,   // Atomic Read/Clear
-        CSRRWI      = 3'b101,   // Atomic Read/Write Immediate
-        CSRRSI      = 3'b110,   // Atomic Read/Set Immediate
-        CSRRCI      = 3'b111    // Atomic Read/Clear Immediate
+        CSR_NOP     = 3'b000,
+        CSRRW       = 3'b001,
+        CSRRS       = 3'b010,
+        CSRRC       = 3'b011,
+        CSRRWI      = 3'b101,
+        CSRRSI      = 3'b110,
+        CSRRCI      = 3'b111
     } csr_op_t;
-  // ── Decode-to-Execute pipeline register ──────────────────
-  typedef struct packed {
-    logic [XLEN-1:0]   pc;
-    logic [XLEN-1:0]   rs1_val;
-    logic [XLEN-1:0]   rs2_val;
-    logic [XLEN-1:0]   imm;
-    logic [REG_ADDR_W-1:0] rd;
-    alu_op_t           alu_op;
-    logic              reg_wr;
-    logic              mem_rd;
-    logic              mem_wr;
-    logic              is_branch;
-    logic              is_csr;
-    logic [11:0]       csr_addr;
-    logic              valid;
-  } id_ex_t;
-
-    // ── Exception Cause Codes (mcause) ────────────────────────
-  typedef enum logic [4:0] {
-    EXC_INSTR_ALIGN  = 5'd0,
-    EXC_INSTR_FAULT  = 5'd1,
-    EXC_ILL_INSTR    = 5'd2,
-    EXC_BREAKPOINT   = 5'd3,
-    EXC_LOAD_ALIGN   = 5'd4,
-    EXC_LOAD_FAULT   = 5'd5,
-    EXC_STORE_ALIGN  = 5'd6,
-    EXC_STORE_FAULT  = 5'd7,
-    EXC_ECALL_U      = 5'd8,
-    EXC_ECALL_S      = 5'd9,
-    EXC_ECALL_M      = 5'd11,
-    EXC_INSTR_PAGE   = 5'd12,
-    EXC_LOAD_PAGE    = 5'd13,
-    EXC_STORE_PAGE   = 5'd15
-  } exc_cause_t;
-
-   // ── CSR Addresses (M-mode mandatory) ─────────────────────
-  typedef enum logic [11:0] {
-    // Machine-mode CSRs
-    CSR_MSTATUS  = 12'h300,
-    CSR_MISA     = 12'h301,
-    CSR_MIE      = 12'h304,
-    CSR_MTVEC    = 12'h305,
-    CSR_MSCRATCH = 12'h340,
-    CSR_MEPC     = 12'h341,
-    CSR_MCAUSE   = 12'h342,
-    CSR_MTVAL    = 12'h343,
-    CSR_MIP      = 12'h344,
-    CSR_MCYCLE   = 12'hB00,
-    CSR_MINSTRET = 12'hB02,
-    CSR_MHARTID  = 12'hF14,
-    // Supervisor-mode CSRs
-    CSR_SSTATUS  = 12'h100,
-    CSR_SIE      = 12'h104,
-    CSR_STVEC    = 12'h105,
-    CSR_SSCRATCH = 12'h140,
-    CSR_SEPC     = 12'h141,
-    CSR_SCAUSE   = 12'h142,
-    CSR_STVAL    = 12'h143,
-    CSR_SIP      = 12'h144,
-    CSR_SATP     = 12'h180
-  } csr_addr_t;
-
-  // ── Privilege Levels ─────────────────────
-  typedef enum logic [1:0] {
-    PRIV_U = 2'b00,  // User mode
-    PRIV_S = 2'b01,  // Supervisor mode
-    PRIV_M = 2'b11   // Machine mode
-  } priv_level_t;
-    localparam logic [CsrAddrWidth-1:0] CsrMstatusAddr = 12'h300;
-    localparam logic [CsrAddrWidth-1:0] CsrMepcAddr      = 12'h341;
-    localparam logic [CsrAddrWidth-1:0] CsrMtvecAddr     = 12'h305;
 
     // ---------------------------------
-    // Exception Codes
-    // ---------------------------------
-    typedef enum logic [EXCEPTIONWIDTH-1:0] {
-        INST_ADDR_MISALIGN = 6'b000000,  // Instruction address misaligned
-        INST_ACCESS_FAULT  = 6'b000001,  // Instruction access fault
-        ILLEGAL_INST       = 6'b000010,  // Illegal instruction
-        BREAKPOINT         = 6'b000011,  // Breakpoint
-        LOAD_ADDR_MISALIGN = 6'b000100,  // Load address misaligned
-        LOAD_ACCESS_FAULT  = 6'b000101,  // Load access fault
-        STORE_ADDR_MISALIGN= 6'b000110,  // Store address misaligned
-        STORE_ACCESS_FAULT = 6'b000111,  // Store access fault
-        ECALL_FROM_U       = 6'b001000,  // ECALL from User mode
-        ECALL_FROM_S       = 6'b001001,  // ECALL from Supervisor mode
-        ECALL_FROM_M       = 6'b001011,  // ECALL from Machine mode
-        INST_PAGE_FAULT    = 6'b001100,  // Instruction page fault
-        LOAD_PAGE_FAULT    = 6'b001101,  // Load page fault
-        STORE_PAGE_FAULT   = 6'b001110   // Store page fault
-    } exception_t;
-
-
-    // ---------------------------------
-    // Atomic Operations
+    // Trap cause codes (mcause[4:0])
     // ---------------------------------
     typedef enum logic [4:0] {
-        AMO_LR, AMO_SC, AMO_SWAP, AMO_ADD, AMO_XOR, AMO_AND,
-        AMO_OR, AMO_MIN, AMO_MAX, AMO_MINU, AMO_MAXU
-    } amo_op_t;
+        EXC_INSTR_ALIGN  = 5'd0,
+        EXC_INSTR_FAULT  = 5'd1,
+        EXC_ILL_INSTR    = 5'd2,
+        EXC_BREAKPOINT   = 5'd3,
+        EXC_LOAD_ALIGN   = 5'd4,
+        EXC_LOAD_FAULT   = 5'd5,
+        EXC_STORE_ALIGN  = 5'd6,
+        EXC_STORE_FAULT  = 5'd7,
+        EXC_ECALL_M      = 5'd11
+    } exc_cause_t;
 
-    typedef enum logic [1:0] {
-        C0, C1, C2
-    } compressed_opcode_t;
+    // ---------------------------------
+    // CSR addresses (machine mode only)
+    // ---------------------------------
+    typedef enum logic [11:0] {
+        CSR_MSTATUS       = 12'h300,
+        CSR_MISA          = 12'h301,
+        CSR_MIE           = 12'h304,
+        CSR_MTVEC         = 12'h305,
+        CSR_MCOUNTINHIBIT = 12'h320,
+        CSR_MSCRATCH      = 12'h340,
+        CSR_MEPC          = 12'h341,
+        CSR_MCAUSE        = 12'h342,
+        CSR_MTVAL         = 12'h343,
+        CSR_MIP           = 12'h344,
+        CSR_MCYCLE        = 12'hB00,
+        CSR_MINSTRET      = 12'hB02,
+        CSR_MCYCLEH       = 12'hB80,
+        CSR_MINSTRETH     = 12'hB82,
+        CSR_CYCLE         = 12'hC00,
+        CSR_INSTRET       = 12'hC02,
+        CSR_CYCLEH        = 12'hC80,
+        CSR_INSTRETH      = 12'hC82,
+        CSR_MVENDORID     = 12'hF11,
+        CSR_MARCHID       = 12'hF12,
+        CSR_MIMPID        = 12'hF13,
+        CSR_MHARTID       = 12'hF14,
+        CSR_MCONFIGPTR    = 12'hF15
+    } csr_addr_t;
 
-    // -------------------------------------------------------
-    // Operand Selection Types
-    // -------------------------------------------------------
+    // Base addresses of the programmable performance monitors. Counter n (3..31) is
+    // at base + n; its upper half is at base + 12'h80 + n.
+    localparam logic [11:0] CSR_MHPMEVENT_BASE   = 12'h320;
+    localparam logic [11:0] CSR_MHPMCOUNTER_BASE = 12'hB00;
+    localparam int unsigned HPM_MAX_COUNTERS     = 29;   // mhpmcounter3 .. mhpmcounter31
+
+    // ---------------------------------
+    // Performance-monitor events: one mhpmeventN bit selects one event. A counter
+    // increments in every cycle in which at least one selected event is active.
+    // ---------------------------------
+    localparam int unsigned HPM_EVENTS         = 13;
+    localparam int unsigned EV_RETIRE          = 0;   // instruction retired
+    localparam int unsigned EV_LOAD            = 1;   // load retired
+    localparam int unsigned EV_STORE           = 2;   // store retired
+    localparam int unsigned EV_BRANCH          = 3;   // conditional branch retired
+    localparam int unsigned EV_REDIRECT        = 4;   // taken branch or jump (fetch redirect)
+    localparam int unsigned EV_MULDIV          = 5;   // M-extension instruction retired
+    localparam int unsigned EV_LOAD_USE        = 6;   // load-use bubble cycle
+    localparam int unsigned EV_DMEM_WAIT       = 7;   // cycle waiting for a data-memory grant
+    localparam int unsigned EV_MULDIV_WAIT     = 8;   // cycle in which the M unit freezes the pipeline
+    localparam int unsigned EV_IFETCH_WAIT     = 9;   // cycle waiting for an instruction
+    localparam int unsigned EV_EXCEPTION       = 10;  // synchronous exception taken
+    localparam int unsigned EV_INTERRUPT       = 11;  // interrupt taken
+    localparam int unsigned EV_CSR             = 12;  // CSR instruction retired
+
+    // ---------------------------------
+    // Operand selection
+    // ---------------------------------
     typedef enum logic [1:0] {
         IMEDATE,              // Immediate value
         REG_OPERAND,          // Register operand
@@ -247,147 +204,116 @@ package core_pkg;
     } operand_sel_t;
 
     // ---------------------------------
-    // Register Address Structure
+    // Pipeline control structures
     // ---------------------------------
     typedef struct packed {
         logic [REG_ADDR_W-1:0] rs1_addr;      // Source register 1 address
-        logic                      rs1_addr_sel;// Source register 1 select
+        logic                  rs1_addr_sel;
         logic [REG_ADDR_W-1:0] rs2_addr;      // Source register 2 address
-        logic                      rs2_addr_sel;// Source register 2 select
+        logic                  rs2_addr_sel;
         logic [REG_ADDR_W-1:0] rd_addr;       // Destination register address
-        logic                      rd_addr_sel; // Destination register select
+        logic                  rd_addr_sel;
     } reg_addr_t;
 
-    // ---------------------------------
-    // ALU Control Structure
-    // ---------------------------------
     typedef struct packed {
-        alu_op_t              alu_op;   // ALU operation
-        logic                 alu_sel;  // ALU select
-        logic                 invert;   // Operand inversion
+        alu_op_t              alu_op;   // ALU operation (funct3; Xauriga operation when xaur)
+        logic                 alu_sel;  // ALU result is the instruction result
+        logic                 invert;   // SUB / SRA select (instruction bit 30)
+        logic                 xaur;     // Xauriga (custom-0) operation
     } alu_ctrl_t;
 
-    // ---------------------------------
-    // Memory Control Structure
-    // ---------------------------------
     typedef struct packed {
-        mem_op_t              mem_op;   // Memory operation
-        logic                 mem_sel;  // Memory access enable
-        logic                 load_sel; // Load enable
-        logic                 store_sel;// Store enable
+        mem_op_t              mem_op;   // Access width and signedness
+        logic                 mem_sel;  // Memory access
+        logic                 load_sel;
+        logic                 store_sel;
     } mem_ctrl_t;
 
-    // ---------------------------------
-    // Branch Control Structure
-    // ---------------------------------
     typedef struct packed {
-        branch_op_t           branch_op; // Branch operation
-        logic                 branch_sel;// Control-transfer instruction (branch, JAL, JALR)
+        branch_op_t           branch_op;
+        logic                 branch_sel;// Control transfer (branch, JAL, JALR)
         logic                 jump;      // Unconditional: JAL/JALR (always redirects, links pc+4)
         logic                 jalr;      // Target is (rs1 + imm) & ~1 instead of pc + imm
     } branch_ctrl_t;
 
-    // ---------------------------------
-    // CSR Control Structure
-    // ---------------------------------
     typedef struct packed {
-        csr_op_t                   csr_op;   // CSR operation
-        logic [CsrAddrWidth-1:0] csr_addr; // CSR address
-        logic [DataWidth-1:0]     csr_data; // CSR data
+        csr_op_t                 csr_op;
+        logic [CsrAddrWidth-1:0] csr_addr;
+        logic                    csr_write; // The instruction attempts to write the CSR
     } csr_ctrl_t;
 
-    // ---------------------------------
-    // MUL Control Structure
-    // ---------------------------------
     typedef struct packed {
-        mul_op_t                   mul_op;   // Multiply/divide operation
-        logic                      mul_en;   // Enable M extension operation
+        mul_op_t                   mul_op;
+        logic                      mul_en;   // M-extension operation
     } mul_ctrl_t;
 
     typedef enum logic [2:0] {
         SYS_NONE,
         SYS_ECALL,
         SYS_EBREAK,
-        SYS_MRET,
-        SYS_SRET
+        SYS_MRET
     } sys_op_t;
 
-    // -------------------------------------------------------
-    // Operand Control Structure
-    // -------------------------------------------------------
     typedef struct packed {
         operand_sel_t                   op_mux_sel_0; // Operand A select
         operand_sel_t                   op_mux_sel_1; // Operand B select
-        logic                           sign_ext_sel; // Sign extension select
+        logic                           sign_ext_sel;
         logic [REG_ADDR_W-1:0]          rd_addr;      // Destination register address
     } operand_ctrl_t;
 
-    // -------------------------------------------------------
-    // Core Control Signals Structure
-    // -------------------------------------------------------
     typedef struct packed {
-        reg_addr_t     addr;         // Register addresses
-        alu_ctrl_t     alu_ctrl;     // ALU control signals
-        mem_ctrl_t     mem_ctrl;     // Memory control signals
-        branch_ctrl_t  branch_ctrl;  // Branch control signals
-        operand_ctrl_t operand_ctrl; // Operand control signals
-        csr_ctrl_t     csr_ctrl;     // CSR control
-        mul_ctrl_t     mul_ctrl;     // MUL control
-        sys_op_t       sys_op;       // System instruction operation
+        reg_addr_t     addr;
+        alu_ctrl_t     alu_ctrl;
+        mem_ctrl_t     mem_ctrl;
+        branch_ctrl_t  branch_ctrl;
+        operand_ctrl_t operand_ctrl;
+        csr_ctrl_t     csr_ctrl;
+        mul_ctrl_t     mul_ctrl;
+        sys_op_t       sys_op;
         logic          reg_write_en; // Writeback enable
-        logic          illegal_inst; // Illegal instruction signal
+        logic          illegal_inst; // Reserved or unsupported encoding
         logic          valid;        // Valid pipeline instruction
     } core_ctrl_t;
 
-    // -------------------------------------------------------
-    // ALU Result Structure
-    // -------------------------------------------------------
     typedef struct packed {
         logic [DataWidth-1:0]    alu_out;      // ALU output
         logic [DataWidth:0]      adder;        // Adder output (carry included)
-        logic                     compare;      // Comparison result
-        logic                     zero;         // Zero flag
-        logic                     branch_taken; // Branch taken flag
-        logic [DataWidth-1:0]    branch_target;// Branch target address
+        logic                     compare;
+        logic                     zero;
+        logic                     branch_taken;
+        logic [DataWidth-1:0]    branch_target;
     } alu_result_t;
 
-    // ---------------------------------
-    // Operand Structure
-    // ---------------------------------
     typedef struct packed {
         logic [DataWidth-1:0] op_a;            // Operand A
         logic [DataWidth-1:0] op_b;            // Operand B
         logic [DataWidth-1:0] store_data;      // Unmodified rs2 value for stores
-        logic [DataWidth-1:0] sign_extended;   // Immediate/sign-extended value
+        logic [DataWidth-1:0] sign_extended;   // Immediate value
     } operands_t;
 
-    // -------------------------------------------------------
-    // Memory Result Structure
-    // -------------------------------------------------------
+    // ---------------------------------
+    // Retirement trace record (core output `trace_o`, valid when TRACE_EN = 1)
+    //   valid      a record is presented this cycle (exactly once per record)
+    //   trap       the instruction raised an exception and did not retire
+    //   intr       an interrupt was taken in place of this instruction, which runs
+    //              again after mret; `cause` holds the interrupt code
+    //   rd_addr    destination register that was written (0 when none)
+    //   mem_*      the load/store of this instruction, as seen on the data port
+    // ---------------------------------
     typedef struct packed {
-        logic [DataWidth-1:0]    mem_data_out; // Memory data output
-        logic [(DataWidth/8)-1:0] byte_enable; // Byte enable signals
-    } memory_result_t;
-
-// --------------------------------------------------
-// util: sign/zero extension functions
-// --------------------------------------------------
-function automatic logic [31:0] signext(input logic [31:0] val, input int from_bits);
-    logic [31:0] extended;
-    extended = 32'b0;
-    if (from_bits >= 32) begin
-        extended = val;
-    end else if (from_bits > 0) begin
-        // Copy low bits
-        for (int i = 0; i < from_bits; i++) begin
-            extended[i] = val[i];
-        end
-        // Sign extend high bits
-        for (int i = from_bits; i < 32; i++) begin
-            extended[i] = val[from_bits-1];
-        end
-    end
-    return extended;
-endfunction
+        logic                    valid;
+        logic                    trap;
+        logic                    intr;
+        logic [4:0]              cause;
+        logic [31:0]             pc;
+        logic [31:0]             insn;
+        logic [4:0]              rd_addr;
+        logic [31:0]             rd_wdata;
+        logic [31:0]             mem_addr;
+        logic [3:0]              mem_rmask;
+        logic [3:0]              mem_wmask;
+        logic [31:0]             mem_rdata;
+        logic [31:0]             mem_wdata;
+    } trace_t;
 
 endpackage : core_pkg

@@ -30,7 +30,7 @@ module core_uvm_tb;
 
     always #5ns core_vif.clk = ~core_vif.clk;
 
-    core #(.DEBUG_REGFILE(1'b0)) dut (
+    core dut (
         .clk_i(core_vif.clk),
         .arst_ni(core_vif.arst_ni),
         .debug_halt_req_i(core_vif.debug_halt_req_i),

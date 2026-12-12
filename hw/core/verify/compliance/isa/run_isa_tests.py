@@ -51,6 +51,9 @@ EXCLUDED = {
 # interrupt path is covered by the soc-irq firmware test instead.
 CORE_ONLY = {
     "trap_irq": "uses the core testbench's interrupt lines; see make -C hw/system/verilator_tb soc-irq",
+    "timing": "cycle counts hold for the idealised core memory, not the bus bridge",
+    "hpm": "event counts depend on the core testbench's memory model",
+    "config": "reads the core parameters published by tb_core_isa.sv",
 }
 
 RAM_BYTES = 0x40000
@@ -118,6 +121,8 @@ def build_test(entry, tests_dir, out_dir, args):
         "-I", str(HERE / "env"), "-I", str(tests_dir / "isa" / "macros" / "scalar"),
         "-T", str(HERE / "link.ld"), "-o", str(elf), str(source),
     ]
+    if args.boot_addr:
+        cmd.insert(1, "-Wl,--defsym=__boot=0x%x" % args.boot_addr)
     result = run(cmd)
     if result.returncode:
         raise RuntimeError("compile failed for %s:\n%s" % (name, result.stderr.strip()))
@@ -138,8 +143,12 @@ def build_model(work: Path, args) -> Path:
     if args.trace:
         cmd.append("--trace")
     if args.dut == "core":
+        for item in args.core_param:
+            cmd.append("-G" + item)
+        if args.boot_addr:
+            cmd.append("-GBOOT_ADDR=%d" % args.boot_addr)
         core_files = [str(args.rtl_dir / Path(name).name) for name in read_filelist(CORE_FILELIST)]
-        files = core_files + [str(HERE / "tb_core_isa.sv")]
+        files = core_files + [str(CORE / "tb" / "core_tracer.sv"), str(HERE / "tb_core_isa.sv")]
     else:
         files = ["-F", str(PLATFORM_FILELIST), str(HERE / "tb_soc_isa.sv")]
     result = run(cmd + files, cwd=CORE)
@@ -197,6 +206,11 @@ def main() -> int:
     parser.add_argument("--suites", default="ui,um,au",
                         help="comma-separated: ui, um (riscv-tests) and au (Auriga directed tests)")
     parser.add_argument("--only", default="", help="comma-separated test names to run")
+    parser.add_argument("--core-param", action="append", default=[], metavar="NAME=VALUE",
+                        help="override a testbench/core parameter (HART_ID, M_EXT_EN, XAURIGA_EN, "
+                             "HPM_COUNTERS); repeatable; core DUT only")
+    parser.add_argument("--boot-addr", type=lambda v: int(v, 0), default=0,
+                        help="link the tests at this address and set BOOT_ADDR (core DUT only)")
     parser.add_argument("--waits", default="0:0,3:3,7:5",
                         help="comma-separated iwait:dwait pairs (0:0 is the ideal memory)")
     parser.add_argument("--seed", type=int, default=1)

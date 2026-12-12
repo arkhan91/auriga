@@ -1,0 +1,13 @@
+{ "signal": [
+  { "name": "clk_i",                  "wave": "p........." },
+  { "name": "beq (taken)",            "wave": "======xxxx", "data": ["IF", "ID", "EX", "MEM", "WB", "RF"] },
+  { "name": "wrong path 1",           "wave": "x==9xxxxxx", "data": ["IF", "ID", "squashed"] },
+  { "name": "wrong path 2",           "wave": "xx=9xxxxxx", "data": ["IF", "squashed"] },
+  { "name": "target",                 "wave": "xxxx=====x", "data": ["IF", "ID", "EX", "MEM", "WB"] },
+  {},
+  { "name": "branch_redirect (R2)",   "wave": "0001000000" },
+  { "name": "inst_addr_o",            "wave": "=====.....", "data": ["PC", "PC+4", "PC+8", "PC+12", "target"] }
+],
+  "head": { "text": "Taken branch: three bubbles" },
+  "config": { "hscale": 1 }
+}

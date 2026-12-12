@@ -13,10 +13,18 @@
 //
 // With ENABLE_DCACHE set, data accesses go through tlul_cache instead of the
 // bridge's data port; the cache is not coherent with DMA (see the SoC guide).
+//
+// The CORE_* parameters are the core's tuning options (see hw/core/doc/riscv_spec.md);
+// the retirement trace port is left unconnected.
 module auriga_core_complex #(
     parameter bit ENABLE_DCACHE = 1'b0,
     parameter int unsigned DCACHE_SIZE_BYTES = 256,
-    parameter int unsigned DCACHE_LINE_WORDS = 4
+    parameter int unsigned DCACHE_LINE_WORDS = 4,
+    parameter logic [31:0] CORE_BOOT_ADDR    = 32'h0000_0000,
+    parameter logic [31:0] CORE_HART_ID      = 32'h0000_0000,
+    parameter int unsigned CORE_HPM_COUNTERS = 4,
+    parameter bit          CORE_M_EXT_EN     = 1'b1,
+    parameter bit          CORE_XAURIGA_EN   = 1'b1
 ) (
     input  logic              clk_i,
     input  logic              core_reset_ni_i,
@@ -66,7 +74,14 @@ module auriga_core_complex #(
     logic [31:0] debug_gpr_rdata;
     logic [31:0] debug_pc;
 
-    core u_core (
+    core #(
+        .BOOT_ADDR(CORE_BOOT_ADDR),
+        .HART_ID(CORE_HART_ID),
+        .HPM_COUNTERS(CORE_HPM_COUNTERS),
+        .TRACE_EN(1'b0),
+        .M_EXT_EN(CORE_M_EXT_EN),
+        .XAURIGA_EN(CORE_XAURIGA_EN)
+    ) u_core (
         .clk_i(clk_i),
         .arst_ni(core_reset_ni_i),
         .debug_halt_req_i(debug_halt_req),
@@ -95,7 +110,8 @@ module auriga_core_complex #(
         .data_mem_wstrb_o(data_wstrb),
         .data_mem_valid_o(data_valid),
         .data_mem_ren_o(data_read),
-        .data_mem_wen_o(data_write)
+        .data_mem_wen_o(data_write),
+        .trace_o()
     );
 
     auriga_jtag_debug u_jtag_debug (

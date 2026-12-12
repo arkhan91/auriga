@@ -33,7 +33,7 @@ module core_perf_tb;
     logic         data_mem_ren_o;
     logic         data_mem_wen_o;
 
-    core #(.DEBUG_REGFILE(1'b0)) uut (
+    core uut (
         .clk_i(clk),
         .arst_ni(arst_ni),
         .debug_halt_req_i(1'b0),

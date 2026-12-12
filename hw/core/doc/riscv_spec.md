@@ -1,411 +1,761 @@
 # Auriga RISC-V Core Specification
 
-## 1. Purpose and status
+Specification of the Auriga core as implemented by [`hw/core/rtl`](../rtl). It
+describes what the RTL does; verification evidence is summarized in Section 12 and
+detailed in [`verify_spec.md`](verify_spec.md). Companion documents:
 
-This document specifies the behavior and integration interface of the Auriga
-core as implemented by `hw/core/rtl/core.sv` and the modules it instantiates.
-It describes what the RTL does today; verification evidence is kept in
-[`verify_spec.md`](verify_spec.md).
+| Document | Content |
+|---|---|
+| [`isa_reference.md`](isa_reference.md) | Every instruction, its format, encoding and latency; the Xauriga custom instructions |
+| [`csr_reference.md`](csr_reference.md) | Every CSR with fields and reset values; hardware performance monitors |
+| [`verify_spec.md`](verify_spec.md) | Verification plan, test inventory, commands and results |
 
-**Conformance claim.** The core implements RV32I and RV32M with a small CSR subset
-and machine-mode traps and interrupts. It passes the pinned riscv-tests `rv32ui`
-and `rv32um` suites (excluding `fence_i` and `ma_data`) plus the Auriga directed
-tests, which also cover ECALL/EBREAK/MRET and machine interrupts, on the bare core
-with randomized memory wait states and through the TileLink bridge in
-`auriga_tlul_soc`. It is **not** certified RISC-V compliant: illegal-instruction
-exceptions, access faults, misaligned accesses, Zifencei, supervisor/user
-privilege and the full CSR set are not implemented or not covered. Section 10
-lists the limits.
+## 1. Overview and status
 
-## 2. Architectural summary
+The core is a single-hart, in-order, five-stage RV32IM processor with machine-mode
+traps and interrupts, a halt/resume debug interface, hardware performance
+monitors, an optional retirement trace port and a small custom instruction
+extension (Xauriga). It has separate instruction and data request/grant ports and
+contains no memory or cache.
 
 | Property | Implementation |
 |---|---|
-| ISA | RV32I + RV32M (`misa = 0x40001100`). No C, no A, no F/D, no S-mode execution |
-| Integer width | 32 bits; 32 x 32-bit GPRs; `x0` reads as zero and ignores writes |
-| Pipeline | Five stages: fetch, decode, execute, memory, writeback |
-| Reset | Asynchronous active-low `arst_ni`; fetch PC resets to `0x00000000` |
-| Memory ports | Separate instruction and data ports; no cache or memory inside the core |
-| Branch policy | No prediction; sequential fetch; taken branches and jumps resolve in execute and squash the two younger instructions |
-| Hazards | Full forwarding from execute, memory and writeback; one bubble for a load followed immediately by a consumer |
-| Debug | Halt, resume at a chosen PC, GPR read/write while halted |
+| ISA | RV32I + M + Zicsr + Xauriga (`misa = 0x40801100` with the defaults). No C, A, F, D, S or U |
+| Privilege | Machine mode only |
+| Pipeline | Five stages: fetch, decode, execute, memory, writeback; one instruction per cycle when not stalled |
+| Hazards | Full forwarding from three producers; one bubble for a load followed by its consumer |
+| Branches | No prediction; a taken branch or jump costs three bubbles |
+| Multiply/divide | Two cycles per instruction (one frozen cycle) |
+| Traps | ECALL, EBREAK, illegal instruction, illegal CSR access, machine external/timer/software interrupts, vectored `mtvec` |
+| Performance monitors | `mcycle`, `minstret` and up to 29 programmable 64-bit event counters |
+| Debug | Halt, resume at a given PC, GPR read/write while halted |
+| Trace | Optional retirement trace port (`TRACE_EN`) with a simulation printer |
+| Tuning | Boot address, hart id, number of counters, M extension, Xauriga, trace |
+| Reset | Asynchronous active-low `arst_ni`; fetch starts at `BOOT_ADDR` (default `0x00000000`) |
 
-### 2.1 Pipeline figure
+**Conformance claim.** The core passes the pinned riscv-tests `rv32ui` and `rv32um`
+suites (excluding `fence_i` and `ma_data`) and the Auriga directed tests in the
+bare-core testbench with randomized memory wait states and, except for the
+testbench-specific ones, through the TileLink bridge in `auriga_tlul_soc`. It is
+**not** certified RISC-V compliant: misaligned-access and access-fault exceptions,
+instruction-address-misaligned exceptions, Zifencei semantics, the C extension,
+supervisor and user modes, PMP and the debug-mode CSRs are not implemented
+(Section 13).
 
-Each box is a registered stage. `R1`-`R4` name the registers at the stage
-outputs and are used throughout this document.
+### 1.1 Block diagram
 
 ```mermaid
 flowchart LR
-    IMEM[(Instruction<br/>port)] --> F["Fetch<br/>core_fetch<br/>PC, IF/ID register"]
-    F --> D["Decode<br/>core_decoder_rv32m<br/>operand select, regfile read"]
-    D -- R1 --> X["Execute<br/>core_execution<br/>alu, mul_div_unit, csr_unit"]
-    X -- R2 --> M["Memory<br/>core_mem<br/>request, lane format"]
+    IMEM[(Instruction<br/>port)] --> F["Fetch<br/>core_fetch"]
+    F --> D["Decode<br/>core_decoder_rv32m<br/>core_regfile"]
+    D -- R1 --> X["Execute<br/>core_execution<br/>alu, mul_div_unit"]
+    X -- R2 --> M["Memory<br/>core_mem"]
     M -- R3 --> W["Writeback<br/>core_writeback"]
     W -- R4 --> RF[("core_regfile<br/>x0..x31")]
     RF --> D
     M <--> DMEM[(Data<br/>port)]
-    X -. "branch_redirect<br/>(from R2)" .-> F
-    X -. "R2 alu_out" .-> FWD{{"forwarding_unit"}}
-    M -. "R3 result<br/>(load data for loads)" .-> FWD
-    W -. "R4 result" .-> FWD
-    FWD -. "operands" .-> X
+    X <--> CSR["csr_unit<br/>traps, counters"]
+    X -. "branch_redirect" .-> F
+    CSR -. "trap vector / mepc" .-> F
+    FWD{{"forwarding_unit"}} -. operands .-> X
     HZ{{"hazard_detection_unit"}} -. "stall / load_use_stall" .-> F
-    HZ -. "stall" .-> D
+    DBG["core_debug_control"] -. "halt, fetch enable" .-> F
+    TR["core_trace"] -. "trace_o" .-> OUT[(trace port)]
+    IRQ[("irq_external_i<br/>irq_timer_i<br/>irq_software_i")] --> CSR
 ```
 
-The data-memory request for an instruction is issued from the **R2** register,
-that is, in the memory stage, while the instruction sits at the output of
-execute.
+## 2. Architecture
 
-### 2.2 Architectural state
+### 2.1 Pipeline registers and timing
 
-The integer state is the register file `x0`-`x31`. Reads are combinational;
-writes are clocked, suppressed for `x0`. The fetch unit owns the PC. Machine
-CSR state is described in Section 8. There is no floating-point, vector or
-atomic state. `XLEN`, register count and pipeline depth are fixed by
-`core_pkg` and are not top-level parameters.
+`R1` to `R4` name the registers at the outputs of decode, execute, memory and
+writeback. The fetch register holds the instruction word. Logic acts on the
+contents of the register in front of it.
 
-## 3. Top-level interface
-
-Top module: `core` in `hw/core/rtl/core.sv`. The parameter `DEBUG_REGFILE` is
-declared but not propagated to the register file.
-
-### Clock, reset and debug
-
-| Signal | Direction | Meaning |
+| Slot (cycle) | Instruction is in | Logic that works on it |
 |---|---|---|
-| `clk_i` | In | Rising-edge clock |
-| `arst_ni` | In | Asynchronous active-low reset |
-| `debug_halt_req_i` | In | Request drain, then halt |
-| `debug_resume_i` | In | Resume a halted core |
-| `debug_resume_pc_i[31:0]` | In | PC loaded on resume |
-| `debug_fetch_busy_i` | In | Instruction fetch is outstanding; halt waits for it to clear |
-| `debug_halted_o` | Out | Core has drained and is halted |
-| `debug_pc_o[31:0]` | Out | Current fetch PC |
-| `debug_gpr_we_i`, `debug_gpr_addr_i[4:0]`, `debug_gpr_wdata_i[31:0]` | In | GPR write, accepted only while halted; `x0` stays zero |
-| `debug_gpr_rdata_o[31:0]` | Out | Combinational read of the GPR selected by `debug_gpr_addr_i` |
+| IF (`t`) | `pc_q` | Puts the address on `inst_addr_o`; the instruction is captured at the end of the cycle |
+| ID (`t+1`) | fetch register | Decodes, reads `rs1`/`rs2`, builds the immediate, selects operands; result into R1 |
+| EX (`t+2`) | R1 | ALU, branch compare, CSR access, trap detection, multiply start; result into R2 |
+| MEM (`t+3`) | R2 | Presents the data request; load data is captured into R3 |
+| WB (`t+4`) | R3 | Selects load data or ALU result; result into R4 |
+| RF (`t+5`) | R4 | The register file is written at the end of the cycle |
 
-Without debug, tie the request, resume, write and `debug_fetch_busy_i` inputs low.
+A register-file write therefore completes at the end of cycle `t+5`. The instruction
+decoded in the same cycle sees the value through a bypass in the decoder, and the
+forwarding unit covers the instructions behind it.
 
-### Interrupts
+![Load followed by its consumer: one bubble](figures/pipeline_load_use.svg)
 
-| Signal | Direction | Meaning |
-|---|---|---|
-| `irq_external_i` | In | Machine external interrupt request, level, active high (`mip.MEIP`, cause 11) |
-| `irq_timer_i` | In | Machine timer interrupt request (`mip.MTIP`, cause 7) |
-| `irq_software_i` | In | Machine software interrupt request (`mip.MSIP`, cause 3) |
+*Source: [`wavedrom/pipeline_load_use.json`](wavedrom/pipeline_load_use.json).*
 
-The requests are levels: the source holds a line until software clears it. An
-interrupt is taken when it is pending in `mip`, enabled in `mie`, and
-`mstatus.MIE` is set. Tie the lines low if unused.
+### 2.2 Fetch stage
 
-### Instruction memory
+Module [`core_fetch`](../rtl/core_fetch.sv). It owns the program counter `pc_q`
+(reset to `BOOT_ADDR`) and the fetch register.
 
-| Signal | Direction | Meaning |
-|---|---|---|
-| `inst_req_o` | Out | Fetch request while fetch is enabled |
-| `inst_grnt_i` | In | Request accepted |
-| `inst_addr_o[31:0]` | Out | Byte address of the instruction (the fetch PC) |
-| `inst_data_i[31:0]` | In | Instruction word |
-| `inst_valid_i` | In | Qualifies `inst_data_i` |
+* `inst_req_o` is high while the debug controller allows fetching; `inst_addr_o` is
+  `pc_q`.
+* The fetch register takes a new instruction, and `pc_q` advances by 4, only when
+  the pipeline is not stalled, `inst_grnt_i` and `inst_valid_i` are both high, and
+  fetching is enabled (or a fetch is outstanding while draining for debug). In every
+  other cycle the register is **invalidated**, so an instruction is never decoded
+  twice.
+* Redirects take priority over sequential fetch, in this order: debug resume,
+  trap/MRET (`exception_i`, target from `csr_unit`), taken branch (`branch_i`,
+  target from the ALU). A redirect loads `pc_q` and invalidates the fetch register.
+* There is no prefetch queue or branch predictor: one fetch is outstanding at a
+  time and the sequential path is always taken.
 
-The fetch register takes a new instruction only when the core is not stalled,
-the request is granted and `inst_valid_i` is high. In every other cycle the
-register is invalidated, so an instruction is never executed twice when the
-grant is withdrawn. There is no error response.
+### 2.3 Decode stage
 
-### Data memory
+Module [`core_decoder_rv32m`](../rtl/core_decoder_rv32m.sv) with
+[`core_regfile`](../rtl/core_regfile.sv).
 
-| Signal | Direction | Meaning |
-|---|---|---|
-| `data_mem_req_o`, `data_mem_valid_o` | Out | Load/store request |
-| `data_mem_grnt_i` | In | Request accepted |
-| `data_mem_addr_o[31:0]` | Out | Effective byte address |
-| `data_mem_rdata_i[31:0]` | In | Aligned read word |
-| `data_mem_wdata_o[31:0]` | Out | Store data, shifted onto its byte lanes |
-| `data_mem_wstrb_o[3:0]` | Out | Byte-lane enables (SB: 1, SH: 2 adjacent, SW: 4) |
-| `data_mem_ren_o`, `data_mem_wen_o` | Out | Read / write indicators |
+* Extracts opcode and funct fields, builds the immediate for the format, and fills
+  the `core_ctrl_t` control record: ALU operation, memory control, branch control,
+  CSR control, multiply control, system operation, write enable, `illegal_inst` and
+  `valid`.
+* Selects the two ALU operands (register, immediate, `pc` or zero). Operands for
+  `AUIPC`, `LUI`, JAL and CSR immediates are chosen here.
+* Reads `rs1`/`rs2` from the register file (combinational read) and bypasses the
+  value being written back by R4 in the same cycle.
+* Zeroes the source-register addresses used for hazard detection when the
+  instruction does not read that source, so immediate bits are never mistaken for
+  register dependences.
+* Flags every reserved or unsupported encoding in `illegal_inst` (Section 7.2 and
+  `isa_reference.md` Section 10). Which optional instructions decode depends on
+  `M_EXT_EN` and `XAURIGA_EN`.
+* A bubble (`bubble_i`, load-use) or a flush (`flush_i`) clears R1; a global stall
+  holds it. The decoder also carries the instruction word (`instruction_o`) next to
+  R1 for `mtval` and the trace.
 
-**Handshake.** There is no separate response channel. The request is combinational
-from the instruction at the R2 register. While `data_mem_req_o` is high and
-`data_mem_grnt_i` is low the whole pipeline is frozen. In the cycle where grant
-is high, the core samples `data_mem_rdata_i`, extracts the byte, halfword or
-word and loads it into `mem_rdata_q` at the clock edge. **Read data must
-therefore be valid in the same cycle as the grant.** A multi-cycle memory must
-hold grant low until the data is ready; `tlul_core_bridge` does this.
+### 2.4 Register file
 
-```mermaid
-sequenceDiagram
-    participant C as core (R2 instruction)
-    participant B as bridge / memory
-    C->>B: data_mem_req_o=1, addr, wstrb, wdata
-    Note over C: memory_stall = req & !grnt, pipeline frozen
-    B-->>C: data_mem_grnt_i=0 (waiting)
-    B-->>C: data_mem_grnt_i=1, data_mem_rdata_i valid
-    Note over C: load data captured into R3, pipeline advances
-```
+[`core_regfile`](../rtl/core_regfile.sv): 32 registers of 32 bits.
 
-Misaligned accesses and access faults are neither detected nor reported.
+| Property | Behavior |
+|---|---|
+| Read ports | Two, combinational; `x0` reads 0 |
+| Write port | One, clocked; write from R4 when `reg_write_en`, `rd != 0` and the pipeline is not stalled |
+| Debug port | One combinational read (`debug_gpr_rdata_o`) and one write (`debug_gpr_we_i`) that takes priority; accepted only while the core is halted |
+| `x0` | Hard-wired zero; writes are discarded and never forwarded |
+| Reset | All registers are cleared by `arst_ni` (costs area; software must not rely on it for security) |
 
-## 4. Pipeline and control behavior
+### 2.5 Execute stage and ALU
 
-### 4.1 Stages
+Module [`core_execution`](../rtl/core_execution.sv) with [`alu`](../rtl/alu.sv),
+[`mul_div_unit`](../rtl/mul_div_unit.sv) and the interface to
+[`csr_unit`](../rtl/csr_unit.sv).
 
-| Stage | Module(s) | Behavior |
-|---|---|---|
-| Fetch | `core_fetch` | Presents the PC, accepts a granted valid instruction, advances the PC by four. Debug resume, exception redirect and branch redirect take priority over sequential fetch |
-| Decode | `core_decoder_rv32m`, `core_regfile` | Decodes, builds immediates, selects operands, reads the GPRs, flags illegal encodings, and produces R1 |
-| Execute | `core_execution`, `alu`, `mul_div_unit` | ALU, branch/jump resolution, link address, M operations, CSR access; produces R2 |
-| Memory | `core_mem` | Issues the data request from R2, formats byte lanes and load data; produces R3 |
-| Writeback | `core_writeback` | Selects load data or ALU result; produces R4, which drives the regfile write |
+**ALU.** Combinational, 32 bits:
 
-### 4.2 Stall, bubble and flush
+| Operation | Implementation |
+|---|---|
+| ADD/SUB | One adder with a carry bit; `invert` (instruction bit 30) subtracts. ADDI with a negative immediate is an addition |
+| SLL, SRL, SRA | Barrel shifters with `shamt = operand_b[4:0]`; `invert` selects arithmetic right shift |
+| SLT, SLTU | Signed and unsigned compare, result 0 or 1 |
+| XOR, OR, AND | Bitwise |
+| Branch compare | Separate comparator for BEQ/BNE/BLT/BGE/BLTU/BGEU; result is `branch_taken = branch_sel && (jump \|\| condition)` |
+| Jump link | `alu_out = pc + 4` for JAL and JALR; the target is `pc + imm` or `(rs1 + imm) & ~1` |
+| Xauriga | ABS, MIN, MAX, MINU, MAXU, CLZ, CNT, REV8 selected by `alu_ctrl.xaur` with the same one-cycle latency |
+
+`pc` for link and branch target is the address of the instruction itself, carried
+alongside the instruction, not the current fetch address.
+
+**Control transfer.** The ALU result is registered in R2; the redirect
+(`branch_redirect`) is derived from R2 in the following cycle, loads the target into
+`pc_q`, and squashes the fetch register and R1. A taken branch therefore costs three
+bubbles:
+
+![Taken branch](figures/pipeline_branch.svg)
+
+*Source: [`wavedrom/pipeline_branch.json`](wavedrom/pipeline_branch.json).*
+
+**CSR access.** CSR instructions issue `csr_en`, address, write flag and operand to
+the CSR unit in the EX cycle; the old value returns in the same cycle and goes into
+R2 as the instruction's result. See `csr_reference.md`.
+
+**Multiply and divide** ([`mul_div_unit`](../rtl/mul_div_unit.sv), built only when
+`M_EXT_EN = 1`). The operands are registered; one cycle later the combinational
+datapath result replaces the execute result in R2 while the whole pipeline is frozen
+(`mul_busy`). MULH/MULHSU/MULHU use explicit sign/zero extension of the 64-bit
+product; division by zero and `INT_MIN / -1` follow the architecture. Two cycles per
+instruction, no data-dependent latency, no use penalty.
+
+![Multiply](figures/pipeline_muldiv.svg)
+
+*Source: [`wavedrom/pipeline_muldiv.json`](wavedrom/pipeline_muldiv.json).*
+
+**Trap detection.** Execute also decides whether the instruction in R1 raises a trap
+(ECALL, EBREAK, illegal instruction, illegal CSR access), is `MRET`, or retires
+(Section 7).
+
+### 2.6 Memory stage and load/store unit
+
+Module [`core_mem`](../rtl/core_mem.sv). The request for the instruction in R2 is
+generated **combinationally** from R2 in the MEM cycle; there is no request register.
+
+* `data_mem_req_o` and `data_mem_valid_o` are high for loads and stores; `ren`/`wen`
+  select the direction; `data_mem_addr_o` is the full effective byte address.
+* **Store**: byte lanes and data are positioned in `data_mem_wdata_o` and enabled by
+  `data_mem_wstrb_o` (Section 5.1).
+* **Load**: the addressed byte or halfword is selected from the aligned bus word
+  `data_mem_rdata_i`, sign- or zero-extended, and captured into R3 at the end of the
+  cycle in which `data_mem_grnt_i` is high.
+* While `data_mem_req_o` is high and `data_mem_grnt_i` is low, `memory_stall` freezes
+  the entire pipeline.
+* Reserved load/store widths are filtered by the decoder and never reach the bus.
+
+### 2.7 Writeback stage
+
+Module [`core_writeback`](../rtl/core_writeback.sv): selects load data
+(`mem_sel`) or the ALU/CSR/multiply result, registers it into R4 together with the
+control record and `rd`. The register file is written from R4 in the next cycle. The
+R4 value is forwarded to the instruction in R1 and bypassed in decode.
+
+### 2.8 Hazards, forwarding and stalls
 
 | Control | Source | Effect |
 |---|---|---|
-| `pipeline_stall` | `mul_div_busy` OR `memory_stall` OR `debug_halted` | Freezes every stage and blocks the regfile write |
-| `load_use_stall` | Instruction in the fetch register reads the `rd` of a load in R1 | Holds fetch and the fetch register and inserts a bubble into R1 |
-| `branch_redirect` | Taken branch or jump in R2 | Loads the branch target into the PC, clears the fetch register and R1; R2 is also cleared unless the pipeline is stalled |
-| `trap_redirect` | `ecall`, `ebreak`, `mret` or a taken interrupt in R1 | Loads `mtvec` (or `mepc` for `mret`) into the PC and clears the fetch register and R1; see Section 8 |
-| `irq_take` | Pending interrupt and R1 valid, not stalled, no older branch redirecting | Squashes the instruction in R1 (it becomes a bubble in R2) and takes the trap |
+| `pipeline_stall` | `mul_busy` OR `memory_stall` OR `debug_halted` | Freezes every pipeline register and blocks the register-file write |
+| `load_use_stall` | The instruction in the fetch register reads the `rd` of a load in R1 | Holds the fetch register and PC and inserts a bubble into R1; R1..R4 keep moving so the load can complete |
+| `branch_redirect` | Taken branch or jump in R2 | Loads the target into the PC; clears the fetch register and R1 |
+| `trap_redirect` | Exception, interrupt or `MRET` raised by the instruction in R1 | Loads `mtvec` or `mepc` into the PC; clears the fetch register and R1 |
 
-When a redirect coincides with a global stall, the redirecting instruction in R2 is
-held until it can advance, because a JAL/JALR must still write its link value.
-In the current design this coincidence cannot occur (a halt needs an empty
-pipeline, memory stalls come from a load/store in R2, and a wrong-path multiply
-is masked by `branch_redirect`), so the hold is a defensive property. By this
-analysis a mutation that removes it is equivalent, and none of the tests
-distinguishes it.
-Wrong-path instructions never reach CSR, exception or multiply logic: those
-enables are masked by `branch_redirect`.
+The [`forwarding_unit`](../rtl/forwarding_unit.sv) replaces the operands of the
+instruction in R1, preferring the youngest producer:
 
-### 4.3 Forwarding and load-use
+| Producer | Forwarded value | Notes |
+|---|---|---|
+| R2 | ALU, link, CSR or multiply result | A load in R2 never forwards: its data is not ready |
+| R3 | Load data (for loads) or ALU result | |
+| R4 | Final write-back value | |
 
-The forwarding unit compares the sources of the instruction in R1 with the
-destinations in R2, R3 and R4 and prefers the youngest producer. Loads are
-never forwarded from R2 because their data does not exist yet; from R3 on they
-forward the loaded data. Store data is forwarded the same way.
+Store data is forwarded the same way. A load whose consumer is two or more
+instructions behind needs no stall. Loads into `x0` never cause a stall.
+A wrong-path instruction in R1 during a redirect has no side effect: CSR, trap,
+multiply and memory actions are all qualified by the absence of a flush.
 
-```text
-cycle           1    2    3    4    5    6    7
-lw  x5,0(x1)    IF   ID   EX   MEM  WB
-add x6,x5,x5         IF   ID   --   ID   EX   MEM     <- distance 1: one bubble
+### 2.9 Execution-time summary
+
+Instruction latencies are in [`isa_reference.md`](isa_reference.md) Section 9. In
+short: one instruction per cycle; load-use +1; taken branch/jump +3; multiply/divide
++1; data wait states stall the whole pipeline; trap or interrupt entry and `MRET`
+cost two bubbles.
+
+## 3. CPU tuning options
+
+Options are elaboration parameters of the top module `core`. Defaults give the
+configuration used by the SoC.
+
+| Parameter | Type | Default | Effect |
+|---|---|---|---|
+| `BOOT_ADDR` | 32 bit | `0x00000000` | Value of the PC after reset. Must be word aligned. Debug resume and traps do not use it |
+| `HART_ID` | 32 bit | `0` | Value read from `mhartid` |
+| `HPM_COUNTERS` | integer, 0 to 29 | `4` | Number of programmable counters `mhpmcounter3`..; each costs a 64-bit counter and a 13-bit selector; `0` removes them and makes their CSRs illegal |
+| `TRACE_EN` | bit | `0` | Builds the retirement trace pipeline; when 0 `trace_o` is tied to 0 and no flops are created |
+| `M_EXT_EN` | bit | `1` | Builds the multiplier/divider; when 0 the M encodings are illegal instructions and `misa.M` is clear |
+| `XAURIGA_EN` | bit | `1` | Builds the Xauriga operations; when 0 custom-0 encodings are illegal and `misa.X` is clear |
+
+Fixed by design (not parameters): `XLEN = 32`, 32 registers, five-stage pipeline,
+full forwarding, no prediction, machine mode only.
+
+The SoC sets the options in
+[`auriga_core_complex`](../../system/rtl/auriga_core_complex.sv) through
+`CORE_BOOT_ADDR`, `CORE_HART_ID`, `CORE_HPM_COUNTERS`, `CORE_M_EXT_EN` and
+`CORE_XAURIGA_EN`; the trace port is left unconnected there.
+
+Unused features are tied off at the core boundary:
+
+| Feature | Tie-off |
+|---|---|
+| Debug | `debug_halt_req_i`, `debug_resume_i`, `debug_gpr_we_i`, `debug_fetch_busy_i` = 0 |
+| Interrupts | `irq_*_i` = 0 |
+| Trace | leave `trace_o` unconnected with `TRACE_EN = 0` |
+
+The ASIC flow has not been re-run with the default of four counters, Xauriga and
+the single-cycle multiplier/divider; no area or timing figures are claimed here.
+
+## 4. Interface and bus protocol
+
+### 4.1 Ports
+
+| Group | Signals | Direction | Meaning |
+|---|---|---|---|
+| Clock/reset | `clk_i`, `arst_ni` | In | Rising-edge clock; asynchronous active-low reset |
+| Instruction port | `inst_req_o`, `inst_addr_o[31:0]` | Out | Request and byte address of the instruction (the PC) |
+| | `inst_grnt_i`, `inst_valid_i`, `inst_data_i[31:0]` | In | Request accepted, data qualifier, instruction word |
+| Data port | `data_mem_req_o`, `data_mem_valid_o` | Out | A load or store request (the two are always equal) |
+| | `data_mem_ren_o`, `data_mem_wen_o` | Out | Direction |
+| | `data_mem_addr_o[31:0]` | Out | Effective byte address |
+| | `data_mem_wdata_o[31:0]`, `data_mem_wstrb_o[3:0]` | Out | Store data on its lanes; byte enables |
+| | `data_mem_grnt_i`, `data_mem_rdata_i[31:0]` | In | Grant; aligned read word valid in the grant cycle |
+| Interrupts | `irq_external_i`, `irq_timer_i`, `irq_software_i` | In | Machine interrupt request levels |
+| Debug | `debug_halt_req_i`, `debug_resume_i`, `debug_resume_pc_i[31:0]`, `debug_fetch_busy_i` | In | See Section 8.1 |
+| | `debug_halted_o`, `debug_pc_o[31:0]` | Out | Halted indication; next fetch PC |
+| | `debug_gpr_we_i`, `debug_gpr_addr_i[4:0]`, `debug_gpr_wdata_i[31:0]`, `debug_gpr_rdata_o[31:0]` | In/Out | Register access while halted |
+| Trace | `trace_o` (`trace_t`) | Out | Retirement trace record (Section 8.2) |
+
+### 4.2 Instruction port protocol
+
+A request/grant protocol with **no separate response channel**: the core asserts
+`inst_req_o` with the address; the instruction is valid in the cycle in which
+`inst_grnt_i` and `inst_valid_i` are both high. The address and request are held
+until that cycle.
+
+![Instruction fetch without wait states](figures/inst_fetch_nowait.svg)
+
+*Source: [`wavedrom/inst_fetch_nowait.json`](wavedrom/inst_fetch_nowait.json).* A
+memory that answers in the request cycle delivers one instruction per cycle.
+
+![Instruction fetch with wait states](figures/inst_fetch_wait.svg)
+
+*Source: [`wavedrom/inst_fetch_wait.json`](wavedrom/inst_fetch_wait.json).*
+
+Rules:
+
+1. `inst_addr_o` is stable while `inst_req_o` is high and not yet granted, **except**
+   across a redirect (branch, trap, MRET, debug resume), which may change it at any
+   time. A responder must therefore tie a grant to the address it accepted (the
+   TileLink bridge compares the saved address; the simulation memory in
+   `tb_core_isa.sv` does the same). A grant whose address no longer matches must
+   not be consumed.
+2. The core ignores `inst_data_i` unless `inst_grnt_i && inst_valid_i`.
+3. There is no error response. The bridge turns a denied TileLink fetch into the
+   word `0x00000000`, which the core executes as an illegal instruction
+   (`mcause = 2`, `mtval = 0`), and reports it on `instruction_access_error_o`.
+4. The instruction address bits `[1:0]` are always 0 unless software jumps to an
+   unaligned address, which is not detected.
+
+### 4.3 Data port protocol
+
+The data request is generated in the MEM cycle. The core holds `data_mem_req_o`,
+direction, address, `wstrb` and `wdata` until `data_mem_grnt_i` is high; **read data
+must be valid in the same cycle as the grant**. A multi-cycle memory keeps grant low
+until it has the data.
+
+![Data port without wait states](figures/data_nowait.svg)
+
+*Source: [`wavedrom/data_nowait.json`](wavedrom/data_nowait.json).* Back-to-back
+accesses use one cycle each. Cycle 3 shows a byte store to address `0xD5`: the byte
+is on lane 1 and only `wstrb[1]` is set. Cycle 4 shows a halfword load from `0xD2`:
+the bus returns the whole word and the core extracts bits `[31:16]`.
+
+![Data port with wait states](figures/data_wait.svg)
+
+*Source: [`wavedrom/data_wait.json`](wavedrom/data_wait.json).* While `req` is high
+and `grnt` is low, `pipeline_stall` freezes the core; the request is held stable.
+The load completes in the cycle in which `grnt` is high.
+
+Rules:
+
+1. `data_mem_req_o == data_mem_valid_o`; `ren` and `wen` are never both set.
+2. Address, `wstrb`, `wdata` and direction are stable from the first request cycle
+   until the grant. The address, `wstrb` and `wdata` buses carry unrelated values
+   when `req` is low and must be ignored.
+3. A store is complete when the grant is seen; a responder must not grant before it
+   has accepted the data.
+4. The grant is level-sensitive and sampled once per request in the cycle in which
+   the pipeline is not stalled by something else. Responders that register the
+   grant (as the bridge does) must drop it when the request address changes or the
+   request ends.
+5. There is one outstanding data request; accesses are performed in program order.
+6. There is no error input. A bus error cannot be reported to the core; the SoC
+   bridge exposes it on `data_access_error_o` and returns the fabric's response data.
+
+### 4.4 TileLink bridge
+
+In the SoC the ports connect to
+[`tlul_core_bridge`](../../interconnects/tilelink/rtl/tlul_core_bridge.sv), which
+turns each request into one TileLink-UL `Get` (instruction side, source 0; data
+loads, source 1) or `PutFullData`/`PutPartialData` (stores, mask = `wstrb`), keeps the
+grant low until the response arrives, and returns data in the grant cycle. Details
+and the address map are in [`doc/SOC_ARCHITECTURE.md`](../../../doc/SOC_ARCHITECTURE.md).
+
+## 5. Memory accesses
+
+The memory model is a flat 32-bit byte-addressed space, little-endian, accessed
+through the two ports. The core has no MMU, PMP, cache or write buffer; the optional
+data cache in the SoC sits behind the data port.
+
+### 5.1 Byte lanes
+
+For a request at byte address `a` (`a[1:0]` = offset):
+
+| Access | `wstrb` | `wdata` lanes | Returned bus word used |
+|---|---|---|---|
+| `SB` | `0001 << a[1:0]` | `rs2 << (8 * a[1:0])`; the byte is in lane `a[1:0]` | - |
+| `SH` | `0011 << {a[1], 0}` | `rs2 << (16 * a[1])`; the halfword is in the enabled lanes | - |
+| `SW` | `1111` | `rs2` | - |
+| `LB`, `LBU` | `0000` | - | byte `rdata[8*a[1:0] +: 8]` |
+| `LH`, `LHU` | `0000` | - | halfword `rdata[16*a[1] +: 16]` |
+| `LW` | `0000` | - | `rdata` |
+
+Loads sign-extend (LB, LH) or zero-extend (LBU, LHU). For loads the core requests
+the whole word; a responder returns the aligned word containing the address.
+
+| Example instruction | `a` | Request |
+|---|---|---|
+| `sw x6, 0(x5)` with `x6 = 0x11223344` | `0x...D0` | `wstrb = 1111`, `wdata = 0x11223344` |
+| `sb x6, 5(x5)` | `0x...D5` | `wstrb = 0010`, `wdata = 0x22334400` |
+| `sh x6, 2(x5)` | `0x...D2` | `wstrb = 1100`, `wdata = 0x33440000` |
+| `lh x12, 2(x5)` (word `0x11223344`) | `0x...D2` | `ren`, returned `0x11223344`, result `0x00001122` |
+
+(The first two rows match the waveform above.)
+
+### 5.2 Alignment, faults and ordering
+
+* **Misaligned accesses are not detected.** The unaligned bits are ignored by the lane
+  selection as described above; software must align halfword and word accesses.
+* **No access faults.** The core has no fault input; unmapped regions behave as the
+  SoC fabric defines (denied response, error output).
+* **Order.** One access at a time, in program order. `FENCE` is a no-op because
+  there is nothing to order; MMIO side effects happen in program order.
+* **Self-modifying code.** There is no instruction cache, but instructions already in
+  the pipeline are not discarded by `FENCE.I`; keep modified code at least four
+  instructions away from the store (not covered by a test).
+* **Data hazards on memory.** A load that follows a store to the same address reads
+  the stored data, because the store completes in its MEM cycle before the load's
+  (`same_address.S`).
+* **Atomics.** No A extension; use interrupts disabled around read-modify-write
+  sequences or the SoC's peripheral registers.
+
+### 5.3 Load/store timing
+
+| Case | Cycles |
+|---|---|
+| Load or store, no wait states | 1 |
+| Load or store, `w` wait cycles | 1 + `w`; the whole pipeline is frozen |
+| Instruction that consumes a load result immediately | +1 (load-use bubble) |
+| Instruction fetch wait of `v` cycles | +`v` for the instruction waiting |
+
+## 6. Instruction set and latencies
+
+All instructions, formats, encodings and latencies are in
+[`isa_reference.md`](isa_reference.md): RV32I, M, Zicsr, system instructions,
+MISC-MEM and the Xauriga custom extension. CSR registers, their fields and the
+hardware performance monitors are in [`csr_reference.md`](csr_reference.md).
+
+## 7. Traps and interrupts
+
+All traps are taken in machine mode. There is no delegation.
+
+### 7.1 Trap sources
+
+| Source | Kind | `mcause` | `mtval` | `mepc` |
+|---|---|---|---|---|
+| ECALL | Exception | 11 | 0 | address of the ECALL |
+| EBREAK | Exception | 3 | 0 | address of the EBREAK |
+| Illegal instruction | Exception | 2 | instruction word | address of the instruction |
+| Illegal CSR access | Exception | 2 | instruction word | address of the instruction |
+| Machine software interrupt | Interrupt | `0x80000003` | 0 | address of the preempted instruction |
+| Machine timer interrupt | Interrupt | `0x80000007` | 0 | address of the preempted instruction |
+| Machine external interrupt | Interrupt | `0x8000000B` | 0 | address of the preempted instruction |
+
+Not raised: instruction-address-misaligned, load/store misaligned, access faults,
+page faults.
+
+### 7.2 Exceptions
+
+An instruction in R1 that is ECALL, EBREAK, decoded illegal, or an illegal CSR access
+raises its exception in the EX cycle, provided it is on the executed path and the
+pipeline is not stalled (a stalled instruction waits). The instruction is squashed:
+it never writes a register, memory or CSR and does not increment `minstret`.
+ECALL and EBREAK themselves continue down the pipeline without effect. The trap sets `mepc`, `mcause`,
+`mtval`, `MPIE = MIE`, `MIE = 0` and redirects fetch to the trap vector; the
+instruction fetched behind it is squashed. A wrong-path instruction (behind a
+taken branch) never traps.
+
+### 7.3 Interrupts
+
+An interrupt is taken when it is pending in `mip`, enabled in `mie` and
+`mstatus.MIE` is set. The core takes it on the instruction in R1 when that
+instruction is valid, the pipeline is not frozen and no older branch is
+redirecting. That instruction is squashed with no effect, `mepc` is its address and
+it runs once after `MRET`. Priority: external, software, timer. `MIE` clears on entry,
+so interrupts do not nest unless software sets `MIE` again.
+
+![Interrupt entry](figures/irq_entry.svg)
+
+*Source: [`wavedrom/irq_entry.json`](wavedrom/irq_entry.json).* The request is a
+level; the source must keep it asserted until software clears it (for the SoC, via
+the interrupt controller or timer register). If the line is still high when `MRET`
+re-enables `MIE`, the interrupt is taken again.
+
+### 7.4 Vectoring and return
+
+| `mtvec.MODE` | Interrupt target | Exception target |
+|---|---|---|
+| 0 direct | `BASE` | `BASE` |
+| 1 vectored | `BASE + 4 * code` | `BASE` |
+
+For a vectored table the entries for codes 3, 7 and 11 are at `BASE + 0x0C`,
+`BASE + 0x1C` and `BASE + 0x2C`.
+
+`MRET` restores `MIE` from `MPIE`, sets `MPIE`, and redirects fetch to `mepc`. ECALL,
+EBREAK and illegal instructions return to the same address unless the handler
+advances `mepc`; handlers for ECALL/EBREAK add 4.
+
+### 7.5 Latency
+
+From the cycle in which the trapping or preempted instruction is in EX to the cycle
+in which the first handler instruction is in EX: **three cycles** (two bubbles). The
+same holds for `MRET` and the instruction at `mepc`. If the pipeline is frozen by a
+memory wait or multiply, entry is delayed until it resumes. Interrupt latency from
+a request edge to the first handler instruction is therefore the time to reach an
+executing instruction plus three cycles.
+
+### 7.6 Minimal handler
+
+```asm
+trap_handler:
+    csrr  t0, mcause
+    bgez  t0, exception          # bit 31 clear: synchronous exception
+    # interrupt: acknowledge the source, then
+    mret
+exception:
+    csrr  t1, mepc
+    addi  t1, t1, 4              # skip ECALL/EBREAK
+    csrw  mepc, t1
+    mret
 ```
 
-At cycle 3 `add` waits in the fetch register while the load sits in R1; a
-bubble enters R1. Once the load reaches R3 the consumer is in R1 and receives
-the load data by forwarding. A consumer two or more instructions after the load
-needs no stall. A load into `x0` never creates a hazard.
+A handler that uses registers must save them; the core has no shadow registers.
+After acknowledging a source in a peripheral, read a register of that peripheral
+before `mret` so the clear has taken effect.
 
-### 4.4 Jumps and branches
+## 8. Debug and trace
 
-```mermaid
-flowchart TD
-    A["Instruction in R1"] --> B{"opcode"}
-    B -- "branch" --> C["compare rs1, rs2 in alu"]
-    B -- "JAL" --> D["jump = 1<br/>target = pc + imm"]
-    B -- "JALR" --> E["jump = 1, jalr = 1<br/>target = (rs1 + imm) & ~1"]
-    C --> F{"taken?"}
-    D --> G["alu_out = pc + 4 (link)"]
-    E --> G
-    F -- yes --> H["branch_taken, target = pc + imm"]
-    F -- no --> I["continue sequentially"]
-    G --> H2["branch_taken"]
-    H --> R["R2 register: branch_redirect"]
-    H2 --> R
-    R --> S["PC = target; squash fetch register and R1"]
-```
+### 8.1 Halt/resume interface
 
-`branch_taken = branch_sel && (jump || condition)`. For jumps, `alu_out` carries
-`pc + 4`, which is written to `rd`. Link and target use the PC of the jump itself
-(carried alongside the instruction), not the current fetch PC. A taken branch or
-jump costs two cycles.
-
-### 4.5 Debug halt and resume
+The ports `debug_*` are driven by the JTAG debug module
+([`hw/debug/jtag`](../../debug/jtag/README.md)), but any controller can use them.
 
 ```mermaid
 stateDiagram-v2
     [*] --> RUNNING
-    RUNNING --> DRAINING: halt_req
-    DRAINING --> RUNNING: halt_req dropped
+    RUNNING --> DRAINING: debug_halt_req_i
+    DRAINING --> RUNNING: halt request dropped
     DRAINING --> HALTED: pipeline empty
-    HALTED --> RUNNING: resume
-    note right of DRAINING
-        fetch disabled; waits for all valid
-        bits, memory request, M unit
-        and fetch_busy to clear
-    end note
-    note right of HALTED
-        pipeline_stall = 1
-        GPR write enabled
-        resume loads debug_resume_pc_i
-    end note
+    HALTED --> RUNNING: debug_resume_i
 ```
 
-On resume the fetch PC is loaded with `debug_resume_pc_i` and the fetch register
-is invalidated. Because the pipeline drains before halting, every instruction
-is executed exactly once across halt/resume (see `core_debug_tb`).
+* **Halt.** `debug_halt_req_i` moves the core to DRAINING: fetch stops
+  (`inst_req_o` low) and instructions already in the pipeline complete. When every
+  stage, the data port, the multiplier and any outstanding fetch
+  (`debug_fetch_busy_i`) are empty the core enters HALTED and `debug_halted_o`
+  rises. While halted the pipeline is frozen.
+* **Registers.** While halted, `debug_gpr_addr_i` reads a register combinationally
+  on `debug_gpr_rdata_o`; `debug_gpr_we_i` writes `debug_gpr_wdata_i` (writes to `x0`
+  are ignored, writes while not halted are ignored).
+* **Resume.** `debug_resume_i` while halted loads the PC with `debug_resume_pc_i`,
+  invalidates the fetch register and returns to RUNNING. Drop the halt request with
+  the resume.
+* Because the pipeline drains before halting, every instruction is executed exactly
+  once across halt/resume. `debug_pc_o` shows the next fetch address.
+* `mcycle` keeps counting while halted; `minstret` does not change.
 
-## 5. Instruction set
+![Halt and resume](figures/debug_halt_resume.svg)
 
-| Family | Operations | Notes |
-|---|---|---|
-| Integer ALU | ADD, SUB, SLL, SLT, SLTU, XOR, SRL, SRA, OR, AND and immediate forms | SRL/SRA select on `invert`; shift amount is `operand_b[4:0]` |
-| Loads / stores | LB, LH, LW, LBU, LHU, SB, SH, SW | Little-endian lanes; no misalignment handling |
-| Branches | BEQ, BNE, BLT, BGE, BLTU, BGEU | Resolved in execute |
-| Jumps | JAL, JALR | Link `pc + 4`; JALR clears target bit 0 |
-| Upper immediate | LUI, AUIPC | |
-| M extension | MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU | See Section 7 |
-| System | ECALL, EBREAK, MRET, SRET, CSRRW/S/C and immediate forms | See Section 8 |
-| FENCE | Decoded (opcode `0001111`), executes as a no-op | No memory-ordering interface; no FENCE.I |
+*Source: [`wavedrom/debug_halt_resume.json`](wavedrom/debug_halt_resume.json).*
 
-Decoder rules: reserved shift-immediate and OP `funct7` encodings and unknown
-opcodes set `illegal_inst`. That flag is **not yet routed to a trap**: an illegal
-instruction executes as a no-op.
+The debug module reads `dpc` and `dcsr` itself; the core has no debug-mode CSRs,
+no single-step, no EBREAK-to-debug and no program buffer.
 
-### 5.1 Fields and immediates
+### 8.2 Retirement trace
 
-| Format | Construction | Used by |
-|---|---|---|
-| I | sign-extend `[31:20]` | OP-IMM, loads, JALR |
-| S | sign-extend `{[31:25],[11:7]}` | Stores |
-| B | sign-extend `{[31],[7],[30:25],[11:8],0}` | Branches |
-| U | `{[31:12],12'b0}` | LUI, AUIPC |
-| J | sign-extend `{[31],[19:12],[20],[30:21],0}` | JAL |
-| CSR immediate | zero-extend `[19:15]` | CSRRWI/SI/CI |
+With `TRACE_EN = 1` the output `trace_o` presents one `trace_t` record per
+instruction leaving the pipeline, in program order, exactly once, as the instruction
+commits to the register file (the RF slot). No handshake: a record is valid in the
+cycles in which `trace_o.valid` is high, at most one per cycle.
 
-Fields: `opcode [6:0]`, `rd [11:7]`, `funct3 [14:12]`, `rs1 [19:15]`, `rs2 [24:20]`,
-`funct7 [31:25]`. Source-register addresses used for hazard checks are zeroed
-when the instruction does not read that source, so unused encoding bits never
-cause spurious stalls or forwards.
-
-### 5.2 ALU
-
-The ALU is combinational: 32-bit add/subtract, shifts, signed/unsigned compare,
-XOR/OR/AND. ADDI with a negative immediate is an addition; only register SUB
-(and SRAI/SRA for shifts) sets `invert`. The branch comparison is separate from
-the selected result.
-
-## 6. Loads, stores and registers
-
-Loads select the byte with `addr[1:0]` and the halfword with `addr[1]`; LB/LH
-sign-extend and LBU/LHU zero-extend. Stores shift data onto the lanes enabled by
-`data_mem_wstrb_o`. The register file has two combinational read ports and one
-clocked write port; reset clears it. The debug port reads and writes through a
-third path while halted.
-
-## 7. Multiply and divide
-
-`mul_div_unit` registers its operands and returns the result one stall cycle
-later: the pipeline is frozen for that cycle and the result replaces the ALU
-output in R2. Operands come from the forwarded register values, and the result
-is forwarded like any other ALU result. MULH/MULHSU/MULHU use explicit
-sign-extension of 64-bit products. Division by zero returns all ones (quotient)
-and the dividend (remainder). Signed overflow (`INT_MIN / -1`) returns
-`INT_MIN` for DIV and `0` for REM. These cases are covered by `rv32um` and
-`muldiv_forward.S`.
-
-## 8. CSRs and traps
-
-The CSR unit starts in machine privilege and holds machine CSRs (`mstatus`,
-`misa`, `mie`, `mtvec`, `mscratch`, `mepc`, `mcause`, `mtval`, `mip`, `mcycle`,
-`minstret`, `mhartid`) and supervisor CSRs (`sstatus`, `sie`, `stvec`,
-`sscratch`, `sepc`, `scause`, `stval`, `sip`, `satp`).
-
-- CSR write data is the forwarded `rs1` value, or the zero-extended 5-bit
-  immediate for the immediate forms. A CSR instruction returns the old CSR value
-  to `rd`.
-- `misa` reads `0x40001100` (RV32, I and M). It is currently writable by
-  CSRRW, which a compliant WARL implementation would not allow.
-- `mcycle` increments every cycle; `minstret` is **not** incremented.
-- ECALL and EBREAK raise an exception: `mepc` is the address of the instruction,
-  `mcause` is 11 (ECALL, always reported as from machine mode) or 3, `mtval` is 0,
-  `mstatus.MPIE` takes `MIE` and `MIE` clears. The instruction after them is
-  squashed and fetch continues at the trap vector. MRET restores `MIE` from `MPIE`
-  and continues at `mepc`; SRET produces a return control but there is no supervisor
-  execution.
-- **Interrupts.** A pending (`mip`), enabled (`mie`) machine interrupt is taken when
-  `mstatus.MIE` is set. The core takes it on the instruction in R1 when that
-  instruction is valid, the pipeline is not frozen and no older branch is
-  redirecting. That instruction is squashed with no side effect (no register,
-  memory, CSR or multiply effect), `mepc` holds its address, and it runs exactly
-  once after `mret`. Handler entry sets `mcause[31]`, with code 11 (external),
-  3 (software) or 7 (timer); several pending interrupts are taken in that order
-  of priority (external, software, timer). The latency is a few cycles when the
-  pipeline is running.
-- `mtvec[1:0]` selects the mode: 0 direct (all traps to the base), 1 vectored
-  (interrupts to base + 4 * cause, exceptions to the base). Traps are always
-  taken in machine mode; delegation is not implemented.
-- A handler must acknowledge the interrupt source and let that take effect before
-  `mret`, for example by reading a register of the source after clearing it; a
-  level that is still high is taken again.
-- `mip` is read-only and mirrors the three request inputs.
-
-CSRRS/CSRRC are implemented only for `mstatus`, `mie`, `sstatus` and `sie`; the
-other CSRs accept CSRRW/CSRRWI.
-
-## 9. Module map
-
-| Module | Responsibility |
+| Field | Meaning |
 |---|---|
-| `core` | Integrates the stages; combines `pipeline_stall` and `load_use_stall`; selects the R3 forwarding value |
-| `core_pkg` | Types (`core_ctrl_t`, `operands_t`, `alu_result_t`, `branch_ctrl_t`), opcodes, CSR addresses, causes |
-| `core_fetch` | PC, instruction/PC/valid register, redirect priority |
-| `core_decoder_rv32m` | Decode, operand selection, illegal flags, R1 with bubble/flush, regfile instance |
-| `core_regfile` | 32 x 32 registers, two read ports, one write port, debug port |
-| `core_execution` | R2 register, ALU and M unit, CSR access, trap controls, redirect |
-| `alu` | Arithmetic/logic, branch condition, jump link and target |
-| `mul_div_unit` | M operations |
-| `core_mem` | Data request, lane formatting, R3 register |
-| `core_writeback` | R4 register and result select |
-| `forwarding_unit` | R2/R3/R4 operand and store-data forwarding |
-| `hazard_detection_unit` | `pipeline_stall` and `load_use_stall` |
-| `core_debug_control` | Halt/resume FSM |
-| `csr_unit` | CSR state, privilege, trap vector |
+| `valid` | A record is presented this cycle |
+| `trap` | The instruction raised an exception (ECALL, EBREAK, illegal) and did not retire |
+| `intr` | An interrupt was taken in place of this instruction; it runs again after `MRET`. `pc`/`insn` are the preempted instruction |
+| `cause` | Trap or interrupt code (`mcause[4:0]`) when `trap` or `intr` |
+| `pc`, `insn` | Address and encoding |
+| `rd_addr`, `rd_wdata` | Register written and the value (0 when none or `x0`) |
+| `mem_addr`, `mem_rmask`, `mem_wmask`, `mem_rdata`, `mem_wdata` | The load or store as seen on the data port: byte address, read/write lanes, raw bus read word, store data on its lanes |
 
-Source files for the removed legacy blocks (`rvc_decoder`, `BranchPredictionUnit`,
-`pipelinemanager`, `core_decoder_legacy`, `core_if`, `alu_pkg`) no longer exist;
-the core has no compressed or predicted-branch path.
+The unit keeps its own copy of pc, encoding and memory information next to the
+pipeline registers; with `TRACE_EN = 0` it costs nothing. The trace pipeline
+advances with the core's stall, so records stay aligned with the register-file
+writes during stalls.
 
-## 10. Known limits
+**Simulation printer.** [`hw/core/tb/core_tracer.sv`](../tb/core_tracer.sv)
+disassembles and prints each record:
 
-- No RV32C, Zifencei, A, F/D or S-mode execution.
-- `illegal_inst` is decoded but not delivered as an exception.
-- No instruction/data access faults and no misaligned access support; accesses
-  must be naturally aligned.
-- Interrupts are machine-mode only, with no delegation and no per-hart contexts;
-  `minstret` is not counted; `misa` is writable.
-- CSR read-modify-write is partial (Section 8).
-- ECALL, EBREAK, MRET, `mepc`/`mcause`/`mscratch`/`mie`/`mstatus` and the three
-  machine interrupts are exercised by `trap_irq.S` (bare core) and by the SoC
-  interrupt firmware test. Vectored `mtvec`, `mtval`, SRET and the supervisor CSRs
-  are not tested.
-- Taking an interrupt while the pipeline is stalled is deliberately deferred. A
-  mutation that removes the stall guard, and one that lets ECALL act while stalled,
-  are behaviorally equivalent in the current design and no test distinguishes them.
-- The core does not provide bus protection, caches or translation.
+```systemverilog
+core #(.TRACE_EN(1'b1)) dut (/* ports */, .trace_o(trace));
+core_tracer u_tracer (.clk_i(clk), .arst_ni(arst_n), .trace_i(trace));
+```
 
-## 11. Integration checklist
+Run with `+tracefile=<file>` to write a log, or `+tracestdout` to print it. Sample
+output from `illegal_inst.S` (cycle, pc, instruction, disassembly, effects):
 
-1. Drive `clk_i`; hold `arst_ni` low long enough to reset all state.
-2. Provide an instruction source that returns a 32-bit word for each granted
-   request with `inst_valid_i`.
-3. Provide a data source that returns the aligned read word **in the cycle of
-   `data_mem_grnt_i`** and honors `data_mem_wstrb_o`.
-4. Tie unused debug inputs low; drive `debug_fetch_busy_i` with the instruction-side
-   outstanding-transaction flag when debug halt is used.
-5. Drive `irq_external_i`, `irq_timer_i` and `irq_software_i` from level sources, or
-   tie them low.
-6. Compile with `hw/core/core.f`, which lists the sources in dependency order.
+```text
+14 00000034 (23430313) addi x6, x6, 564  x6 <= 00001234
+15 00000038 (001c0c13) addi x24, x24, 1  x24 <= 00000001
+16 0000003c (00000000) unknown  TRAP cause=2
+17 00000930 (34202ef3) csrrs x29, 0x342, x0  x29 <= 00000002
+```
 
-## 12. Related documents and RTL
+and an interrupt preempting an instruction (cycle 105 to first handler
+instruction at 108):
 
-- [`verify_spec.md`](verify_spec.md) - verification plan, results and compliance evidence
-- [`../README.md`](../README.md) - integration guide
-- [`../verify/compliance/README.md`](../verify/compliance/README.md) - ISA compliance flow
-- RTL in [`../rtl/`](../rtl): [`core.sv`](../rtl/core.sv), [`core_fetch.sv`](../rtl/core_fetch.sv),
-  [`core_decoder_rv32m.sv`](../rtl/core_decoder_rv32m.sv), [`core_execution.sv`](../rtl/core_execution.sv),
-  [`alu.sv`](../rtl/alu.sv), [`mul_div_unit.sv`](../rtl/mul_div_unit.sv),
-  [`core_mem.sv`](../rtl/core_mem.sv), [`forwarding_unit.sv`](../rtl/forwarding_unit.sv),
-  [`hazard_detection_unit.sv`](../rtl/hazard_detection_unit.sv), [`csr_unit.sv`](../rtl/csr_unit.sv)
+```text
+105 00000118 (00150513) addi x10, x10, 1  IRQ preempts, cause=11
+108 0000069c (34202ef3) csrrs x29, 0x342, x0  x29 <= 8000000b
+```
+
+The testbench `tb_core_isa.sv` checks the trace on every test: each record must
+match the instruction in memory at its pc; a straight-line instruction must be
+followed by `pc + 4`; register-write and memory masks must match the opcode; a
+trapped or preempted instruction must have no effect; a shadow register file rebuilt
+from the records must equal the core's register file; and the number of retired
+records must agree with `minstret`.
+
+## 9. Booting
+
+### 9.1 Reset
+
+Reset is asynchronous and active low. On reset: the PC is `BOOT_ADDR`, all general
+registers and all CSRs are zero (`mstatus` reads `0x1800` because `MPP` is
+hard-wired), the pipeline is empty, interrupts are masked (`MIE = 0`) and the
+debug controller is RUNNING. The first instruction request appears in the first
+cycle after reset is released. Release reset synchronously to `clk_i`.
+
+| State | Value after reset |
+|---|---|
+| PC | `BOOT_ADDR` (default `0x00000000`) |
+| `x0`..`x31` | 0 |
+| `mtvec` | 0 (a trap before software sets it jumps to address 0) |
+| `mstatus.MIE`, `MPIE` | 0 |
+| `mie`, `mepc`, `mcause`, `mtval`, `mscratch` | 0 |
+| counters, `mcountinhibit`, `mhpmevent` | 0 (counters running) |
+| `misa` | `0x40801100` (defaults) |
+
+### 9.2 What the first instructions must do
+
+Nothing is initialized by hardware beyond reset values, so startup code must:
+
+1. Set the stack pointer (`sp`) and, if used, `gp`.
+2. Set `mtvec` to a handler (default 0 would re-enter the boot code).
+3. Copy initialized data from its load address to RAM and clear `.bss`.
+4. Optionally enable interrupt sources (`mie`, the peripheral and interrupt-controller
+   enables), then `mstatus.MIE`.
+5. Call `main`.
+
+```asm
+    .section .text.startup
+    .globl  _start
+_start:
+    la      sp, _stack_top
+    la      t0, trap_entry
+    csrw    mtvec, t0               # direct mode
+
+    la      t0, _data_lma           # copy .data from the load address
+    la      t1, _sdata
+    la      t2, _edata
+1:  bgeu    t1, t2, 2f
+    lw      t3, 0(t0)
+    sw      t3, 0(t1)
+    addi    t0, t0, 4
+    addi    t1, t1, 4
+    j       1b
+
+2:  la      t1, _sbss               # clear .bss
+    la      t2, _ebss
+3:  bgeu    t1, t2, 4f
+    sw      zero, 0(t1)
+    addi    t1, t1, 4
+    j       3b
+
+4:  call    main
+5:  j       5b
+
+trap_entry:
+    j       trap_entry              # replace with a handler
+```
+
+This sequence assembles and links with [`sw/simple/link.ld`](../../../sw/simple/link.ld)
+(symbols `_stack_top`, `_data_lma`, `_sdata`, `_edata`, `_sbss`, `_ebss`) using
+`riscv64-unknown-elf-gcc -march=rv32im_zicsr -mabi=ilp32 -nostartfiles`.
+
+**Toolchain flags.** Build firmware with `-march=rv32im_zicsr -mabi=ilp32` (add `x`
+operations through `.insn`). Do not enable the C extension: the core does not
+decode compressed instructions and executes them as illegal instructions.
+
+### 9.3 Boot in the SoC
+
+* The reset PC is `0x00000000`, the base of the boot ROM
+  ([`doc/SOC_ARCHITECTURE.md`](../../../doc/SOC_ARCHITECTURE.md)). The ROM is
+  initialized from `BOOT_ROM_INIT_FILE`; simulation testbenches load a firmware
+  image with `+firmware=`. RAM follows at `0x00001000` and TCM at `0x00002000`.
+* `BOOT_ADDR` lets a different SoC start in another region, for example RAM.
+  Linking a program at `BOOT_ADDR` and running it is checked by the `config.S`
+  test with `--boot-addr 0x2000`.
+* **Debug boot.** The JTAG debug module can halt the core, write registers and resume
+  at an address. It has no memory access, so code must already be in a memory the
+  core can read.
+* After reset the core runs until software enables interrupts; the SoC's interrupt
+  controller and system controller are described in the SoC documentation.
+* Simulation commands for the SoC firmware tests are in
+  [`verify_spec.md`](verify_spec.md) and `hw/system/verilator_tb`.
+
+## 10. Reset, clock and implementation notes
+
+* One clock, `clk_i`; one asynchronous reset, `arst_ni`. No clock gating, no
+  latches, no multi-cycle paths are required by the protocol.
+* The multiplier and divider are written as single combinational operations on
+  registered operands; whether they meet timing at a target frequency depends on
+  synthesis and is not claimed here.
+* The register-file read, forwarding mux, ALU and branch compare form the execute
+  path; the data request logic is combinational from R2.
+* Only `clk_i`/`arst_ni` and the ports above cross the module boundary; the
+  retirement trace, performance counters and unused debug inputs can be tied off.
+
+## 11. Parameter and feature matrix
+
+| Feature | Option | Off effect | Tested |
+|---|---|---|---|
+| M extension | `M_EXT_EN` | M encodings illegal, no multiplier | `config.S` with `M_EXT_EN=0` |
+| Xauriga | `XAURIGA_EN` | custom-0 encodings illegal | `config.S` with `XAURIGA_EN=0`, `xauriga.S` with it on |
+| Counters | `HPM_COUNTERS` | CSRs `mhpmcounterN`/`mhpmeventN` illegal beyond N | `config.S` with 0, 1, 2, 29; `hpm.S` with 4 |
+| Boot address | `BOOT_ADDR` | - | rv32ui subset and `config.S` linked at `0x2000` |
+| Hart id | `HART_ID` | - | `config.S` with 3, 5 |
+| Trace | `TRACE_EN` | `trace_o = 0` | checked on every ISA test (trace enabled in the testbench) |
+
+## 12. Verification summary
+
+Details, commands and results are in [`verify_spec.md`](verify_spec.md).
+
+| Check | Result |
+|---|---|
+| riscv-tests `rv32ui`/`rv32um` and Auriga directed tests, bare core, three wait-state settings | 183/183 |
+| Same tests through the TileLink bridge in `auriga_tlul_soc` (testbench-specific tests excluded) | 57/57 |
+| Parameter variants of `config.S`: `M_EXT_EN=0`, `XAURIGA_EN=0`, `HART_ID=5`, `HPM_COUNTERS` 0/1/29, combined, and `--boot-addr 0x2000` | all pass |
+| UVM directed suite | 6/6, 0 UVM errors |
+| Mutation checks on the new trap, CSR, counter, Xauriga, trace and option logic | 52 mutants, all killed (one initially survived and led to extra test cases) |
+
+Wavedrom figures in this document are drawn from simulation behavior of the
+`tb_core_isa.sv` bus model; the timing and counter numbers are checked by tests,
+not read from the diagrams.
+
+## 13. Known limitations
+
+* No misaligned-access, instruction-address-misaligned, access-fault or page-fault
+  exceptions; no bus error input.
+* No C, A, F, D, B extensions; no Zifencei semantics; `WFI` does not sleep.
+* No supervisor or user mode, no PMP, no delegation, no `mstatush`, no `time` or user
+  `hpmcounter` aliases.
+* No debug-mode CSRs, single-step or triggers in the core; no halt-on-EBREAK.
+* Vectored `mtvec` and `mtval` for interrupts are covered only by the CSR-level tests,
+  not by a dedicated interrupt test.
+* No branch prediction, no instruction prefetch; taken branches cost three bubbles.
+* The single-cycle multiplier and divider are a timing risk at high frequency.
+* No area, timing or power results are claimed; the physical flow was not re-run with
+  these changes.

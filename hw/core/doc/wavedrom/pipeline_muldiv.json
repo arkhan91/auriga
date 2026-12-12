@@ -1,0 +1,12 @@
+{ "signal": [
+  { "name": "clk_i",                  "wave": "p........." },
+  { "name": "mul x6, x5, x5",         "wave": "=======xxx", "data": ["IF", "ID", "EX", "MEM", "MEM", "WB", "RF"] },
+  { "name": "add x7, x6, x6",         "wave": "x=======xx", "data": ["IF", "ID", "EX", "EX", "MEM", "WB", "RF"] },
+  {},
+  { "name": "mul_busy",               "wave": "0001000000" },
+  { "name": "pipeline_stall",         "wave": "0001000000" },
+  { "name": "mul result forwarded",   "wave": "0000100000" }
+],
+  "head": { "text": "Multiply: one frozen cycle; a dependent instruction gets the result by forwarding" },
+  "config": { "hscale": 1 }
+}

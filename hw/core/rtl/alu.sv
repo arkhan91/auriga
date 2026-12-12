@@ -14,7 +14,9 @@ Description   : Arithmetic Logic Unit (ALU) for the Auriga RISC-V core.
 
 import core_pkg::*; // Import core package for data types and constants.
 
-module alu(
+module alu #(
+    parameter bit XAURIGA_EN = 1'b1            // Implement the Xauriga custom-0 operations
+)(
     input  operands_t        operands_i,       // Input operands
     input  alu_ctrl_t        alu_ctrl_i,       // ALU control signals
     input  data_t            program_cnt_i,    // Address of the instruction being executed
@@ -25,6 +27,8 @@ module alu(
     localparam int unsigned ShiftAmountWidth = $clog2(XLEN);
 
     logic [DataWidth-1:0] alu_out;               // Selected ALU operation result
+    logic [DataWidth-1:0] alu_base;              // Base-ISA operation result
+    logic [DataWidth-1:0] xaur_result;           // Xauriga operation result
     logic [DataWidth:0]   adder_result;          // Adder result (1 extra bit for carry)
     logic [DataWidth-1:0] srl_result;            // Logical shift right
     logic [DataWidth-1:0] sra_result;            // Arithmetic shift right
@@ -53,16 +57,62 @@ module alu(
     // ----------------------------------------
     always_comb begin
         case (alu_ctrl_i.alu_op)
-            ADD_SUB : alu_out = adder_result[DataWidth-1:0];
-            SLL     : alu_out = operands_i.op_a << shift_amount;
-            SLT     : alu_out = ($signed(operands_i.op_a) < $signed(operands_i.op_b)) ? 32'd1 : 32'd0;
-            SLTU    : alu_out = (operands_i.op_a < operands_i.op_b) ? 32'd1 : 32'd0;
-            XOR     : alu_out = operands_i.op_a ^ operands_i.op_b;
-            SRL_SRA : alu_out = shift_right_result;
-            OR      : alu_out = operands_i.op_a | operands_i.op_b;
-            AND     : alu_out = operands_i.op_a & operands_i.op_b;
-            default : alu_out = '0;
+            ADD_SUB : alu_base = adder_result[DataWidth-1:0];
+            SLL     : alu_base = operands_i.op_a << shift_amount;
+            SLT     : alu_base = ($signed(operands_i.op_a) < $signed(operands_i.op_b)) ? 32'd1 : 32'd0;
+            SLTU    : alu_base = (operands_i.op_a < operands_i.op_b) ? 32'd1 : 32'd0;
+            XOR     : alu_base = operands_i.op_a ^ operands_i.op_b;
+            SRL_SRA : alu_base = shift_right_result;
+            OR      : alu_base = operands_i.op_a | operands_i.op_b;
+            AND     : alu_base = operands_i.op_a & operands_i.op_b;
+            default : alu_base = '0;
         endcase
+    end
+
+    // ----------------------------------------
+    // Xauriga custom-0 operations (single cycle, same latency as the base ALU)
+    // ----------------------------------------
+    if (XAURIGA_EN) begin : gen_xaur
+        logic [DataWidth-1:0] abs_value;
+        logic [5:0]           leading_zeros;
+        logic [5:0]           ones;
+        logic                 a_lt_b_signed;
+        logic                 a_lt_b_unsigned;
+
+        assign abs_value        = operands_i.op_a[31] ? (~operands_i.op_a + 32'd1) : operands_i.op_a;
+        assign a_lt_b_signed    = $signed(operands_i.op_a) < $signed(operands_i.op_b);
+        assign a_lt_b_unsigned  = operands_i.op_a < operands_i.op_b;
+
+        always_comb begin
+            leading_zeros = 6'd32;
+            for (int i = 0; i < 32; i++) begin
+                if (operands_i.op_a[i])
+                    leading_zeros = 6'(31 - i);
+            end
+            ones = '0;
+            for (int i = 0; i < 32; i++)
+                ones = ones + 6'(operands_i.op_a[i]);
+        end
+
+        always_comb begin
+            unique case (xaur_op_t'(alu_ctrl_i.alu_op))
+                XAUR_ABS  : xaur_result = abs_value;
+                XAUR_MIN  : xaur_result = a_lt_b_signed   ? operands_i.op_a : operands_i.op_b;
+                XAUR_MAX  : xaur_result = a_lt_b_signed   ? operands_i.op_b : operands_i.op_a;
+                XAUR_MINU : xaur_result = a_lt_b_unsigned ? operands_i.op_a : operands_i.op_b;
+                XAUR_MAXU : xaur_result = a_lt_b_unsigned ? operands_i.op_b : operands_i.op_a;
+                XAUR_CLZ  : xaur_result = {26'b0, leading_zeros};
+                XAUR_CNT  : xaur_result = {26'b0, ones};
+                XAUR_REV8 : xaur_result = {operands_i.op_a[7:0], operands_i.op_a[15:8],
+                                           operands_i.op_a[23:16], operands_i.op_a[31:24]};
+                default   : xaur_result = '0;
+            endcase
+        end
+
+        assign alu_out = alu_ctrl_i.xaur ? xaur_result : alu_base;
+    end else begin : gen_no_xaur
+        assign xaur_result = '0;
+        assign alu_out     = alu_base;
     end
 
     // ----------------------------------------

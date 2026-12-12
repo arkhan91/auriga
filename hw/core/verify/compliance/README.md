@@ -30,7 +30,9 @@ python3 isa/run_isa_tests.py --list-asm      # disassemble the built tests
 | `--suites ui,um,au` | riscv-tests integer, riscv-tests multiply/divide, Auriga directed |
 | `--waits I:D,...` | Maximum random wait states for instruction and data ports; one run per pair |
 | `--seed`, `--max-cycles` | Reproducibility and timeout |
-| `--trace`, `--itrace` | VCD dump and instruction trace |
+| `--trace`, `--itrace` | VCD dump and per-cycle pipeline trace |
+| `--core-param NAME=VALUE` | Override `HART_ID`, `M_EXT_EN`, `XAURIGA_EN` or `HPM_COUNTERS` (core DUT; repeatable) |
+| `--boot-addr ADDR` | Link the tests at `ADDR` and set `BOOT_ADDR` (core DUT) |
 | `--riscv-tests`, `--riscv-tests-rev` | Existing checkout, or the pinned revision to fetch |
 
 The riscv-tests revision is pinned in the runner
@@ -50,6 +52,19 @@ at `0x0003_FF00`: a store of `d` to `+8n` raises line `n` after `d` cycles, a st
 to `+8n+4` lowers it. `directed/trap_irq.S` uses it. The SoC testbench has no such
 model, so `trap_irq` is excluded from `--dut soc`; the SoC interrupt path is tested
 by `make -C hw/system/verilator_tb soc-irq`.
+
+**Configuration words.** The core testbench writes the wait-state settings and the
+core parameters into memory at `0x0003_FF80` (`+0` iwait, `+4` dwait, `+8` `HART_ID`,
+`+12` `M_EXT_EN`, `+16` `XAURIGA_EN`, `+20` `HPM_COUNTERS`, `+24` `BOOT_ADDR`, `+28`
+the magic `0x43464721`). `config.S`, `timing.S` and `hpm.S` read them to adapt, and are
+therefore excluded from `--dut soc`. The directed tests are described in
+[`../../doc/verify_spec.md`](../../doc/verify_spec.md) Section 5.2.
+
+**Trace checks.** The core is built with `TRACE_EN = 1` and every run checks the
+retirement trace against the memory image and a shadow register file
+([`../../doc/verify_spec.md`](../../doc/verify_spec.md) Section 5.3). Run the built model
+with `+tracefile=<file>` or `+tracestdout` for the disassembled log, and `+bustrace`
+for a per-cycle print of both ports.
 
 Results are written to `isa/work/` (git-ignored), including `results.json`.
 

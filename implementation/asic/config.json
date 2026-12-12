@@ -18,6 +18,7 @@
     "dir::../../hw/core/rtl/core_debug_control.sv",
     "dir::../../hw/core/rtl/mul_div_unit.sv",
     "dir::../../hw/core/rtl/csr_unit.sv",
+    "dir::../../hw/core/rtl/core_trace.sv",
     "dir::../../hw/core/rtl/core.sv",
     "dir::../../hw/debug/jtag/rtl/riscv_debug_tap.sv",
     "dir::../../hw/debug/jtag/rtl/riscv_debug_module.sv",

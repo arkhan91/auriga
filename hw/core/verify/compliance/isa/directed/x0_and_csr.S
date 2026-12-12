@@ -29,8 +29,8 @@ RVTEST_CODE_BEGIN
   # the old CSR value is returned by CSRRW
   TEST_CASE( 8, x14, 21, csrwi mscratch, 21; li x8, 9; csrrw x14, mscratch, x8 )
 
-  # misa advertises exactly RV32IM
-  TEST_CASE( 9, x14, 0x40001100, csrr x14, misa )
+  # misa advertises RV32 with the I and M extensions and the X (Xauriga) bit
+  TEST_CASE( 9, x14, 0x40801100, csrr x14, misa )
 
   TEST_PASSFAIL
 

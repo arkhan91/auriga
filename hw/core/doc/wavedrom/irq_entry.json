@@ -1,0 +1,12 @@
+{ "signal": [
+  { "name": "clk_i",               "wave": "p......." },
+  { "name": "irq_external_i",      "wave": "01111111" },
+  { "name": "mstatus.MIE",         "wave": "11000000" },
+  { "name": "irq_take (internal)", "wave": "01000000" },
+  { "name": "instruction in EX",   "wave": "==xx====", "data": ["I0", "I1 (preempted)", "H0", "H1", "H2", "H3"] },
+  { "name": "inst_addr_o",         "wave": "========", "data": ["A", "A+4", "V", "V+4", "V+8", "V+12", "V+16", "V+20"] },
+  { "name": "mepc, mcause written", "wave": "00100000" }
+],
+  "head": { "text": "Interrupt entry: two bubbles; V is the trap vector, mepc = address of I1" },
+  "config": { "hscale": 1 }
+}

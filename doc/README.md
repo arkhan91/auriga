@@ -23,6 +23,7 @@ remain the authoritative references for RTL behavior, interfaces, and verificati
 
 - Core: [integration README](../hw/core/README.md),
   [design specification](../hw/core/doc/riscv_spec.md),
+  [instruction set](../hw/core/doc/isa_reference.md), [CSRs](../hw/core/doc/csr_reference.md),
   and [verification specification](../hw/core/doc/verify_spec.md)
 - SoC: [architecture](SOC_ARCHITECTURE.md), [chip and pad map](../hw/auriga/doc/README.md),
   [generated address map](../hw/auriga/doc/address_map.md),

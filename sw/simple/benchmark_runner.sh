@@ -16,7 +16,7 @@ build_benchmark() {
     local mem=$ROOT/${base}.mem
 
     echo "Building benchmark: $src -> $elf"
-    riscv64-unknown-elf-gcc -march=rv32imc -mabi=ilp32 -ffreestanding -nostdlib -O2 "$src" -o "$elf"
+    riscv64-unknown-elf-gcc -march=rv32im_zicsr -mabi=ilp32 -ffreestanding -nostdlib -O2 "$src" -o "$elf"
 
     echo "Extracting binary"
     riscv64-unknown-elf-objcopy -O binary "$elf" "$bin"

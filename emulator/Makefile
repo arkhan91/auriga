@@ -99,6 +99,7 @@ VFILES	=	$(RTLDIR)/core/rtl/core_pkg.sv \
 			$(RTLDIR)/core/rtl/core_debug_control.sv \
 			$(RTLDIR)/core/rtl/mul_div_unit.sv \
 			$(RTLDIR)/core/rtl/csr_unit.sv \
+			$(RTLDIR)/core/rtl/core_trace.sv \
 			$(RTLDIR)/core/rtl/core.sv \
 			harness.sv
 

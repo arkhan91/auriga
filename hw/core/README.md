@@ -1,30 +1,46 @@
 # Auriga core integration guide
 
 This README is the practical guide for integrating the `core` RTL. The
-authoritative behavioral/design specification, with pipeline, hazard, memory
-handshake and debug figures, is [`doc/riscv_spec.md`](doc/riscv_spec.md).
-Verification flow, results and the ISA compliance evidence are in
-[`doc/verify_spec.md`](doc/verify_spec.md).
+authoritative design specification is [`doc/riscv_spec.md`](doc/riscv_spec.md);
+instruction encodings and latencies are in [`doc/isa_reference.md`](doc/isa_reference.md),
+CSRs and performance monitors in [`doc/csr_reference.md`](doc/csr_reference.md), and
+verification in [`doc/verify_spec.md`](doc/verify_spec.md).
 
 ## Integration summary
 
-`rtl/core.sv` is a fixed-width, five-stage, single-hart RV32IM processor with
-separate instruction and data memory ports. It expects one rising-edge clock and
-an active-low asynchronous reset. Reset deassertion should be synchronized to
-the core clock by the system reset controller. The core does not instantiate
-memories, a bus fabric, clock generation, or reset synchronization.
+`rtl/core.sv` is a five-stage, single-hart RV32IM processor with machine-mode traps
+and interrupts, separate instruction and data request/grant ports, hardware
+performance monitors, an optional retirement trace and the Xauriga custom
+instructions. It expects one rising-edge clock and an active-low asynchronous
+reset. Reset deassertion should be synchronized to the core clock by the system
+reset controller. The core does not instantiate memories, a bus fabric, clock
+generation, or reset synchronization.
 
 The instruction path is 32-bit only and increments the fetch PC by four; there
-is no compressed-instruction support. `misa` reads `0x40001100` (RV32 I and M).
+is no compressed-instruction support, and compressed encodings trap as illegal
+instructions. Build firmware with `-march=rv32im_zicsr -mabi=ilp32`.
+`misa` reads `0x40801100` (RV32 I, M and the non-standard X bit).
+
+## Tuning options
+
+| Parameter | Default | Effect |
+|---|---|---|
+| `BOOT_ADDR` | `32'h0` | Reset PC |
+| `HART_ID` | `32'h0` | `mhartid` |
+| `HPM_COUNTERS` | `4` | Programmable counters `mhpmcounter3`.. (0 to 29) |
+| `TRACE_EN` | `0` | Retirement trace port `trace_o` |
+| `M_EXT_EN` | `1` | Multiply/divide |
+| `XAURIGA_EN` | `1` | Custom-0 instructions |
 
 ## Status
 
-The core passes the pinned riscv-tests `rv32ui` and `rv32um` suites and the
-Auriga directed tests (55 tests, 3 wait-state profiles, and 54 of them through the
-TileLink bridge), including ECALL/EBREAK/MRET and machine interrupts, and the UVM
-and debug regressions. It is not certified fully RISC-V compliant:
-illegal-instruction exceptions, access faults, misaligned accesses and Zifencei
-are not implemented or not covered. Details: [`doc/verify_spec.md`](doc/verify_spec.md).
+The core passes the pinned riscv-tests `rv32ui` and `rv32um` suites and the Auriga
+directed tests (183 runs: 61 tests over 3 wait-state profiles; 57 tests through the
+TileLink bridge), covering ECALL/EBREAK/MRET, machine interrupts,
+illegal-instruction exceptions, CSRs, performance counters, instruction timing and
+the custom instructions, plus the UVM and debug regressions. It is not certified
+fully RISC-V compliant: access faults, misaligned accesses and Zifencei are not
+implemented. Details: [`doc/verify_spec.md`](doc/verify_spec.md).
 
 ```sh
 make -C hw/core/verify regress UVM_HOME=/path/to/uvm
@@ -43,7 +59,8 @@ make -C hw/core/verify regress UVM_HOME=/path/to/uvm
    the request. **Return the aligned 32-bit read word in the same cycle as the
    grant**; this interface has no response-valid or fault input. A bridge to a
    variable-latency protocol must hold grant low until the data is ready (the
-   core stalls while a request is ungranted).
+   core stalls while a request is ungranted). Waveforms are in the specification,
+   Section 4.
 4. **Debug:** If debug is unused, tie halt, resume, GPR-write, and
    `debug_fetch_busy_i` inputs low and leave debug outputs unused. If debug is
    used, connect `debug_fetch_busy_i` to the instruction path's outstanding
@@ -53,7 +70,11 @@ make -C hw/core/verify regress UVM_HOME=/path/to/uvm
    one when `mstatus.MIE` is set, squashing the instruction in the decode register
    and saving its address in `mepc`. **Faults:** the interface has no
    memory-fault, protection or translation inputs, and a denied bus response is
-   not turned into a trap.
+   not turned into a trap (a denied instruction fetch returns the word 0, which
+   traps as an illegal instruction).
+6. **Trace (optional):** with `TRACE_EN = 1` connect `trace_o` to
+   [`tb/core_tracer.sv`](tb/core_tracer.sv) in simulation; leave it unconnected
+   otherwise.
 
 The core produces byte-addressed load/store accesses. Memories must honor the
 little-endian byte-lane strobes for SB, SH, and SW, and return the aligned word
@@ -62,14 +83,13 @@ reported by the core interface.
 
 ## Source and integration points
 
-- Top-level: [`rtl/core.sv`](rtl/core.sv)
+- Top-level: [`rtl/core.sv`](rtl/core.sv); filelist [`core.f`](core.f)
 - Shared types/constants: [`rtl/core_pkg.sv`](rtl/core_pkg.sv)
 - TileLink adapter used by the SoC: [`hw/interconnects/tilelink/rtl/tlul_core_bridge.sv`](../interconnects/tilelink/rtl/tlul_core_bridge.sv)
 - SoC integration and address map: [`doc/TILELINK_SOC_GUIDE.md`](../../doc/TILELINK_SOC_GUIDE.md)
 - Complete port semantics and current limitations: [`doc/riscv_spec.md`](doc/riscv_spec.md)
+- Instruction set and latencies: [`doc/isa_reference.md`](doc/isa_reference.md)
+- CSRs and performance monitors: [`doc/csr_reference.md`](doc/csr_reference.md)
 - Verification requirements and regression status: [`doc/verify_spec.md`](doc/verify_spec.md)
-
-When changing ports or timing behavior, update the design specification and
-the verification specification together. Do not use module count, decoder
-contents, estimated area/frequency, or a passing focused test as evidence of
-full ISA compliance or silicon performance.
+- Waveform sources and renderer: [`doc/wavedrom/`](doc/wavedrom),
+  [`doc/render_waveforms.py`](doc/render_waveforms.py)

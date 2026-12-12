@@ -1,0 +1,16 @@
+{ "signal": [
+  { "name": "clk_i",            "wave": "p....." },
+  { "name": "data_mem_req_o",   "wave": "110110" },
+  { "name": "data_mem_wen_o",   "wave": "100100" },
+  { "name": "data_mem_ren_o",   "wave": "010010" },
+  { "name": "data_mem_addr_o",  "wave": "=.x==x", "data": ["0xD0", "0xD5", "0xD2"] },
+  { "name": "data_mem_wstrb_o", "wave": "==x==x", "data": ["1111", "0000", "0010", "0000"] },
+  { "name": "data_mem_wdata_o", "wave": "=xx=xx", "data": ["11223344", "22334400"] },
+  { "name": "data_mem_grnt_i",  "wave": "111111" },
+  { "name": "data_mem_rdata_i", "wave": "x=xx=x", "data": ["11223344", "11223344"] },
+  {},
+  { "name": "instruction in R2", "wave": "==x==x", "data": ["SW", "LW", "SB", "LH"] }
+],
+  "head": { "text": "Data port, no wait states: SW, LW, idle, SB (lane 1), LH" },
+  "config": { "hscale": 1 }
+}

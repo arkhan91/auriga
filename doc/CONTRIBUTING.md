@@ -1,4 +1,4 @@
-# Contributing to Auriga RV32IMC
+# Contributing to Auriga RV32IM
 
 Guidelines for contributing to the Auriga RISC-V core project.
 

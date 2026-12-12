@@ -2,7 +2,9 @@
 // Copyright (c) 2026 arkhan91
 import core_pkg::*;
 
-module core_fetch (
+module core_fetch #(
+    parameter logic [31:0] BOOT_ADDR = 32'h0000_0000   // PC after reset (word aligned)
+) (
     input  logic        clk_i,
     input  logic        arst_ni,
     input  logic        stall_i,
@@ -40,9 +42,9 @@ module core_fetch (
 
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni) begin
-            pc_q <= '0;
+            pc_q <= BOOT_ADDR;
             instruction_q <= '0;
-            instruction_pc_q <= '0;
+            instruction_pc_q <= BOOT_ADDR;
             instruction_valid_q <= 1'b0;
         end else if (debug_resume_i) begin
             pc_q <= debug_resume_pc_i;

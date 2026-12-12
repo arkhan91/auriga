@@ -1,4 +1,4 @@
-# Build Guide - Auriga RV32IMC
+# Build Guide - Auriga RV32IM
 
 Complete build instructions for all components.
 
@@ -45,7 +45,7 @@ Option 2: **Build from source**
 ```bash
 git clone https://github.com/riscv-collab/riscv-gnu-toolchain
 cd riscv-gnu-toolchain
-./configure --prefix=/opt/riscv --with-arch=rv32imc --with-abi=ilp32
+./configure --prefix=/opt/riscv --with-arch=rv32im_zicsr --with-abi=ilp32
 make -j $(nproc)
 export PATH=$PATH:/opt/riscv/bin
 ```
@@ -305,7 +305,7 @@ OPTLVL = -O3          # Default: (empty)
 
 ```bash
 # In sw/simple/Makefile (for all programs)
-CFLAGS = -march=rv32imc -mabi=ilp32 -O2 -ffreestanding -nostdlib
+CFLAGS = -march=rv32im_zicsr -mabi=ilp32 -O2 -ffreestanding -nostdlib
 
 # Add custom flags:
 CFLAGS += -g          # Debug symbols

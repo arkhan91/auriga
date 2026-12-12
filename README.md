@@ -107,6 +107,7 @@ open hw/core/doc/riscv_spec.md  # Core architecture
 | [SoC architecture](doc/SOC_ARCHITECTURE.md) | Module hierarchy, TileLink fabric, system controller, interrupts, DMA, memory, generated files, verification |
 | [Core integration guide](hw/core/README.md) | Core port wiring, memory contract, and debug integration |
 | [Core design specification](hw/core/doc/riscv_spec.md) | Authoritative core behavior, interface contract and pipeline figures |
+| [Instruction set reference](hw/core/doc/isa_reference.md), [CSR reference](hw/core/doc/csr_reference.md) | Encodings, latencies, Xauriga custom instructions, CSRs and performance monitors |
 | [Core verification specification](hw/core/doc/verify_spec.md) | Verification flow, ISA compliance evidence, requirements and results |
 | [doc/BUILD.md](doc/BUILD.md) | Detailed build instructions |
 | [doc/PROJECT_GRAPH.md](doc/PROJECT_GRAPH.md) | RTL, SoC, and firmware verification graph |

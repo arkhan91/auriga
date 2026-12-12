@@ -1,0 +1,16 @@
+{ "signal": [
+  { "name": "clk_i",            "wave": "p......" },
+  { "name": "data_mem_req_o",   "wave": "1111110" },
+  { "name": "data_mem_wen_o",   "wave": "1110000" },
+  { "name": "data_mem_ren_o",   "wave": "0001110" },
+  { "name": "data_mem_addr_o",  "wave": "=.....x", "data": ["0xD0"] },
+  { "name": "data_mem_wstrb_o", "wave": "=..=..x", "data": ["1111", "0000"] },
+  { "name": "data_mem_wdata_o", "wave": "=..xxxx", "data": ["11223344"] },
+  { "name": "data_mem_grnt_i",  "wave": "001001x" },
+  { "name": "data_mem_rdata_i", "wave": "xxxxx=x", "data": ["11223344"] },
+  {},
+  { "name": "pipeline_stall",   "wave": "1101100" }
+],
+  "head": { "text": "Data port with wait states: SW (two wait cycles), then LW (two wait cycles)" },
+  "config": { "hscale": 1 }
+}

@@ -5,17 +5,22 @@
 File name     : core_execution.sv
 Project       : Auriga
 Language      : SystemVerilog
-Description   : Core execution module for the RISC-V processor.
-                - Integrates the ALU for executing arithmetic and logical operations.
-                - Handles program counter and branching calculations.
-                - Updates internal state and control signals on clock cycles.
+Description   : Execute stage of the RISC-V core.
+                - Runs the ALU (including the Xauriga operations), branch/jump
+                  resolution and the multiply/divide unit.
+                - Issues CSR accesses and receives their read data.
+                - Detects synchronous traps (ECALL, EBREAK, illegal instruction and
+                  illegal CSR access), MRET, and tells the pipeline when an
+                  instruction retires.
 ***************************************************************************************/
 
 import core_pkg::*; // Import package containing core-specific types and constants.
 
 module core_execution #(
     parameter int unsigned DATA_WIDTH  = 32,    // Data width
-    parameter int unsigned SHAMT_WIDTH = 5      // Shift amount width
+    parameter int unsigned SHAMT_WIDTH = 5,     // Shift amount width
+    parameter bit          M_EXT_EN    = 1'b1,  // Implement the multiply/divide unit
+    parameter bit          XAURIGA_EN  = 1'b1   // Implement the Xauriga operations
 )(
     input  logic                     clk_i,             // Clock signal
     input  logic                     arst_ni,           // Asynchronous reset (active low)
@@ -23,7 +28,8 @@ module core_execution #(
     input  logic                     flush_i,
     input  logic                     irq_take_i,        // Interrupt preempts the instruction in R1
     input  operands_t                operands_i,        // Operands for ALU operations
-    input  logic [DATA_WIDTH-1:0]    program_cnt_i,     // Current program counter
+    input  logic [DATA_WIDTH-1:0]    program_cnt_i,     // Address of the instruction in R1
+    input  logic [31:0]              instruction_i,     // Encoding of the instruction in R1
     input  core_ctrl_t               core_ctrl_i,       // Input control signals
     output core_ctrl_t               core_ctrl_o,       // Output control signals
     output alu_result_t              alu_result_o,      // ALU result output
@@ -33,9 +39,10 @@ module core_execution #(
     output logic                     csr_en_o,
     output csr_op_t                  csr_op_o,
     output logic [11:0]              csr_addr_o,
+    output logic                     csr_write_o,
     output logic [31:0]              csr_wdata_o,
     input  logic [31:0]              csr_rdata_i,
-    input  logic                     csr_valid_i,
+    input  logic                     csr_illegal_i,
 
     // M-extension busy indicator
     output logic                     mul_busy_o,
@@ -47,7 +54,9 @@ module core_execution #(
     output logic [31:0]              exc_pc_o,
     output logic [31:0]              exc_tval_o,
     output logic                     mret_o,
-    output logic                     sret_o
+
+    // The instruction in R1 leaves execute and completes (no trap, not squashed)
+    output logic                     retire_o
 );
 
     // Internal signals
@@ -56,31 +65,39 @@ module core_execution #(
     logic        is_ecall;
     logic        is_ebreak;
     logic        is_mret;
-    logic        is_sret;
     logic        is_mul_instr;                          // M extension instruction
     logic [31:0] mul_result;                            // MUL result
     logic        mul_result_valid;                      // MUL result valid
     logic        mul_busy;                              // MUL unit busy
+    logic        decode_illegal;                        // Reserved or unsupported encoding
+    logic        illegal_trap;                          // Illegal instruction or CSR access
 
-    // Decode system instructions. A wrong-path instruction being flushed by a taken
-    // branch/jump must have no side effects, so every action is qualified by !flush_i.
-    // An instruction that is preempted by an interrupt (irq_take_i) is squashed
-    // before it does anything and is re-executed after the handler returns.
-    // Traps and returns are acted on once, when the pipeline is not stalled.
+    // A wrong-path instruction being flushed by a taken branch/jump must have no
+    // side effects, so every action is qualified by !flush_i. An instruction that
+    // is preempted by an interrupt (irq_take_i) is squashed before it does anything
+    // and is re-executed after the handler returns. An instruction that traps is
+    // squashed as well (it never writes a register, memory or CSR). Traps and
+    // returns are acted on once, when the pipeline is not stalled.
     logic issue;
-    assign issue = core_ctrl_i.valid && !flush_i && !irq_take_i;
+    logic issue_legal;
+    assign issue       = core_ctrl_i.valid && !flush_i && !irq_take_i;
+    assign issue_legal = issue && !core_ctrl_i.illegal_inst;
 
     always_comb begin
-        is_csr_instr = issue && (core_ctrl_i.csr_ctrl.csr_op != CSR_NOP);
-        is_ecall     = issue && !stall_i && core_ctrl_i.sys_op == SYS_ECALL;
-        is_ebreak    = issue && !stall_i && core_ctrl_i.sys_op == SYS_EBREAK;
-        is_mret      = issue && !stall_i && core_ctrl_i.sys_op == SYS_MRET;
-        is_sret      = issue && !stall_i && core_ctrl_i.sys_op == SYS_SRET;
-        is_mul_instr = core_ctrl_i.mul_ctrl.mul_en;
+        is_csr_instr = issue_legal && (core_ctrl_i.csr_ctrl.csr_op != CSR_NOP);
+        is_ecall     = issue_legal && !stall_i && core_ctrl_i.sys_op == SYS_ECALL;
+        is_ebreak    = issue_legal && !stall_i && core_ctrl_i.sys_op == SYS_EBREAK;
+        is_mret      = issue_legal && !stall_i && core_ctrl_i.sys_op == SYS_MRET;
+        is_mul_instr = M_EXT_EN && core_ctrl_i.mul_ctrl.mul_en;
+        decode_illegal = issue && !stall_i && core_ctrl_i.illegal_inst;
     end
 
+    assign illegal_trap = decode_illegal || csr_illegal_i;
+
     // ALU Instantiation
-    alu u_alu (
+    alu #(
+        .XAURIGA_EN     (XAURIGA_EN)
+    ) u_alu (
         .operands_i     (operands_i),                  // Operands for ALU
         .alu_ctrl_i     (core_ctrl_i.alu_ctrl),      // ALU control signals
         .branch_ctrl_i  (core_ctrl_i.branch_ctrl),     // Branch control signals
@@ -89,26 +106,34 @@ module core_execution #(
     );
 
     // MUL/DIV Unit Instantiation
-    mul_div_unit u_mul_div_unit (
-        .clk_i          (clk_i),
-        .arst_ni        (arst_ni),
-        .operand_a_i    (operands_i.op_a),
-        .operand_b_i    (operands_i.op_b),
-        .mul_op_i       (core_ctrl_i.mul_ctrl.mul_op),
-        .valid_i        (is_mul_instr && !stall_i && !flush_i && !irq_take_i),
-        .result_o       (mul_result),
-        .result_valid_o (mul_result_valid),
-        .busy_o         (mul_busy)
-    );
+    if (M_EXT_EN) begin : gen_mul_div
+        mul_div_unit u_mul_div_unit (
+            .clk_i          (clk_i),
+            .arst_ni        (arst_ni),
+            .operand_a_i    (operands_i.op_a),
+            .operand_b_i    (operands_i.op_b),
+            .mul_op_i       (core_ctrl_i.mul_ctrl.mul_op),
+            .valid_i        (is_mul_instr && !stall_i && !flush_i && !irq_take_i),
+            .result_o       (mul_result),
+            .result_valid_o (mul_result_valid),
+            .busy_o         (mul_busy)
+        );
+    end else begin : gen_no_mul_div
+        assign mul_result       = '0;
+        assign mul_result_valid = 1'b0;
+        assign mul_busy         = 1'b0;
+    end
 
-    // CSR operations
+    // CSR operations. The write operand is the forwarded rs1 value, or the
+    // zero-extended literal for the immediate forms (the decoder selects it).
     assign csr_en_o    = is_csr_instr && !stall_i;
     assign csr_op_o    = core_ctrl_i.csr_ctrl.csr_op;
     assign csr_addr_o  = core_ctrl_i.csr_ctrl.csr_addr;
-    assign csr_wdata_o = operands_i.op_a; // rs1 value for CSR write
+    assign csr_write_o = core_ctrl_i.csr_ctrl.csr_write;
+    assign csr_wdata_o = operands_i.op_a;
     assign mul_busy_o  = mul_busy;
 
-    // Exception handling
+    // Taken branch/jump resolved from the registered R2 instruction
     assign branch_redirect_o = core_ctrl_o.branch_ctrl.branch_sel &&
                                alu_result_o.branch_taken;
 
@@ -118,20 +143,24 @@ module core_execution #(
         exc_pc_o    = program_cnt_i;
         exc_tval_o  = 32'h0;
         mret_o      = 1'b0;
-        sret_o      = 1'b0;
 
-        if (is_ecall) begin
+        if (illegal_trap) begin
             exception_o = 1'b1;
-            exc_cause_o = EXC_ECALL_M; // TODO: determine actual privilege level
+            exc_cause_o = EXC_ILL_INSTR;
+            exc_tval_o  = instruction_i;
+        end else if (is_ecall) begin
+            exception_o = 1'b1;
+            exc_cause_o = EXC_ECALL_M;
         end else if (is_ebreak) begin
             exception_o = 1'b1;
             exc_cause_o = EXC_BREAKPOINT;
         end else if (is_mret) begin
             mret_o = 1'b1;
-        end else if (is_sret) begin
-            sret_o = 1'b1;
         end
     end
+
+    // ECALL, EBREAK and faulting instructions do not retire.
+    assign retire_o = issue && !stall_i && !exception_o;
 
     // Sequential Logic: Update outputs on positive clock edge or asynchronous reset.
     //
@@ -145,14 +174,14 @@ module core_execution #(
             core_ctrl_o  <= '0;
             store_data_o <= '0;
         end else if (!stall_i) begin
-            if (flush_i || irq_take_i) begin
+            if (flush_i || irq_take_i || illegal_trap) begin
                 alu_result_o <= '0;
                 core_ctrl_o  <= '0;
                 store_data_o <= '0;
             end else begin
                 alu_result_o <= alu_result_d;
                 // CSR instructions return the CSR read data.
-                if (is_csr_instr && csr_valid_i)
+                if (is_csr_instr)
                     alu_result_o.alu_out <= csr_rdata_i;
                 core_ctrl_o  <= core_ctrl_i;
                 store_data_o <= operands_i.store_data;

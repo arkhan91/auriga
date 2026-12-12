@@ -1,4 +1,4 @@
-# Software - Auriga RV32IMC
+# Software - Auriga RV32IM
 
 This directory contains C programs, benchmarks, and tests for the Auriga core.
 
@@ -112,7 +112,7 @@ hello.c   gcc        .elf   .bin   .mem (for emulator)
 
 ```bash
 # Step 1: Compile to ELF
-riscv64-unknown-elf-gcc -march=rv32imc -mabi=ilp32 \
+riscv64-unknown-elf-gcc -march=rv32im_zicsr -mabi=ilp32 \
     -ffreestanding -nostdlib -Tlink.ld \
     -o hello_world_ld.elf hello_world_ld.c
 
@@ -133,7 +133,7 @@ make emulator-run
 
 ### Default Flags
 ```bash
--march=rv32imc       # RV32I + Multiply/Divide + Compressed
+-march=rv32im_zicsr  # RV32I + Multiply/Divide + CSR instructions (no compressed)
 -mabi=ilp32          # 32-bit ABI
 -O2                  # Optimization level
 -ffreestanding       # Standalone (no OS headers)

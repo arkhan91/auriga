@@ -5,18 +5,20 @@
 File name     : core_decoder_rv32m.sv
 Project       : Auriga
 Language      : SystemVerilog
-Description   : Enhanced Core decoder for RV32IMC instruction set
-                - Decodes all standard RV32I instructions
-                - Decodes M extension (multiply/divide) instructions
-                - Decodes C extension (compressed) through external decompression
-                - Decodes S/R system and supervisor instructions
-                - Improved control signal generation
-                - Better immediate decoding and operand selection
+Description   : Instruction decoder and register-file read stage for the RV32IM core.
+                - Decodes RV32I, the M extension, Zicsr, MRET, WFI, FENCE/FENCE.I and
+                  the Xauriga custom-0 operations (each optional by parameter).
+                - Builds immediates, selects operands and reads the register file.
+                - Flags every reserved or unsupported encoding in `illegal_inst`; the
+                  execute stage turns the flag into an illegal-instruction trap.
 ***************************************************************************************/
 
 import core_pkg::*;
 
-module core_decoder_rv32m (
+module core_decoder_rv32m #(
+    parameter bit M_EXT_EN   = 1'b1,    // Decode the M extension (otherwise illegal)
+    parameter bit XAURIGA_EN = 1'b1     // Decode the Xauriga custom-0 operations
+) (
     input  logic                  clk_i,              // Clock signal
     input  logic                  arst_ni,            // Asynchronous reset (active low)
     input  logic                  stall_i,            // Global stall: hold the decode register
@@ -37,6 +39,7 @@ module core_decoder_rv32m (
     output logic [4:0]            rs2_hazard_addr_o,  // rs2 of the incoming instruction (0 if unused)
     output operands_t             operands_o,         // Registered decode-stage operands
     output logic [31:0]           program_cnt_o,      // Program counter output
+    output logic [31:0]           instruction_o,      // Instruction held in the decode register
     output core_ctrl_t            core_ctrl_o,        // Output control signals
     output logic                  mul_div_req_o,      // Multiply/divide request
     output mul_op_t               mul_div_op_o,       // Multiply/divide operation
@@ -76,7 +79,7 @@ module core_decoder_rv32m (
     assign branch_op = branch_op_t'(instruction_i[14:12]);
 
     // M extension: check funct7 = 0000001, opcode = 0110011
-    assign is_mul_div = (instruction_i[31:25] == 7'b0000001) && (opcode == OP_TYPE);
+    assign is_mul_div = M_EXT_EN && (instruction_i[31:25] == 7'b0000001) && (opcode == OP_TYPE);
 
     // Determine M operation type
     always_comb begin
@@ -223,6 +226,12 @@ module core_decoder_rv32m (
     // register, so immediate bits are never mistaken for register dependences.
     logic uses_rs1;
     logic uses_rs2;
+    logic xaur_unary;       // Xauriga operations that read rs1 only
+
+    assign xaur_unary = (xaur_op_t'(instruction_i[14:12]) == XAUR_ABS) ||
+                        (xaur_op_t'(instruction_i[14:12]) == XAUR_CLZ) ||
+                        (xaur_op_t'(instruction_i[14:12]) == XAUR_CNT) ||
+                        (xaur_op_t'(instruction_i[14:12]) == XAUR_REV8);
 
     always_comb begin
         uses_rs1 = 1'b0;
@@ -232,6 +241,10 @@ module core_decoder_rv32m (
             STORE_TYPE, BRANCH_TYPE, OP_TYPE: begin
                 uses_rs1 = 1'b1;
                 uses_rs2 = 1'b1;
+            end
+            CUSTOM0_TYPE: begin
+                uses_rs1 = XAURIGA_EN;
+                uses_rs2 = XAURIGA_EN && !xaur_unary;
             end
             // Register-form CSR instructions read rs1; the immediate forms carry
             // a 5-bit literal in the rs1 field.
@@ -263,7 +276,7 @@ module core_decoder_rv32m (
         mem_ctrl           = '0;
         branch_ctrl        = '0;
         core_ctrl_d.illegal_inst = 1'b1;
-        core_ctrl_d.csr_ctrl = '{csr_op: CSR_NOP, csr_addr: 12'b0, csr_data: 32'b0};
+        core_ctrl_d.csr_ctrl = '{csr_op: CSR_NOP, csr_addr: 12'b0, csr_write: 1'b0};
         core_ctrl_d.mul_ctrl = '{mul_op: MUL, mul_en: 1'b0};
 
         mul_div_valid_o    = 1'b0;
@@ -283,7 +296,8 @@ module core_decoder_rv32m (
                 mem_ctrl.load_sel         = 1'b1;
                 mem_ctrl.mem_op           = mem_op;
                 core_ctrl_d.reg_write_en = 1'b1;
-                core_ctrl_d.illegal_inst  = 1'b0;
+                // funct3 = 011, 110 and 111 are RV64-only encodings.
+                core_ctrl_d.illegal_inst  = !(mem_op inside {LB_SB, LH_SH, LW_SW, LBU, LHU});
             end
 
             // ========================
@@ -297,7 +311,7 @@ module core_decoder_rv32m (
                 mem_ctrl.mem_sel          = 1'b1;
                 mem_ctrl.store_sel        = 1'b1;
                 mem_ctrl.mem_op           = mem_op;
-                core_ctrl_d.illegal_inst  = 1'b0;
+                core_ctrl_d.illegal_inst  = !(mem_op inside {LB_SB, LH_SH, LW_SW});
             end
 
             // ========================
@@ -361,7 +375,7 @@ module core_decoder_rv32m (
                 operand_ctrl.op_mux_sel_1 = REG_OPERAND;
                 branch_ctrl.branch_sel    = 1'b1;
                 branch_ctrl.branch_op     = branch_op;
-                core_ctrl_d.illegal_inst  = 1'b0;
+                core_ctrl_d.illegal_inst  = !(branch_op inside {BEQ, BNE, BLT, BGE, BLTU, BGEU});
             end
 
             // ========================
@@ -422,52 +436,63 @@ module core_decoder_rv32m (
 
                 unique case (instruction_i[14:12])
                     3'b000: begin
-                        // ECALL/EBREAK/MRET/SRET
-                        if (instruction_i[31:20] == 12'h000) begin
-                            // ECALL
-                            core_ctrl_d.sys_op = SYS_ECALL;
-                        end else if (instruction_i[31:20] == 12'h001) begin
-                            // EBREAK
-                            core_ctrl_d.sys_op = SYS_EBREAK;
-                        end else if (instruction_i[31:20] == 12'h302) begin
-                            // MRET
-                            core_ctrl_d.sys_op = SYS_MRET;
-                        end else if (instruction_i[31:20] == 12'h102) begin
-                            // SRET
-                            core_ctrl_d.sys_op = SYS_SRET;
-                        end else begin
-                            core_ctrl_d.illegal_inst = 1'b1;
+                        // ECALL, EBREAK, MRET and WFI need rd = rs1 = 0
+                        core_ctrl_d.illegal_inst = 1'b1;
+                        if (instruction_i[19:7] == 13'b0) begin
+                            case (instruction_i[31:20])
+                                12'h000: begin
+                                    core_ctrl_d.sys_op = SYS_ECALL;
+                                    core_ctrl_d.illegal_inst = 1'b0;
+                                end
+                                12'h001: begin
+                                    core_ctrl_d.sys_op = SYS_EBREAK;
+                                    core_ctrl_d.illegal_inst = 1'b0;
+                                end
+                                12'h302: begin
+                                    core_ctrl_d.sys_op = SYS_MRET;
+                                    core_ctrl_d.illegal_inst = 1'b0;
+                                end
+                                // WFI: there is no sleep state, so it executes as a no-op.
+                                12'h105: core_ctrl_d.illegal_inst = 1'b0;
+                                default: ;
+                            endcase
                         end
                     end
 
                     3'b001: begin // CSRRW
                         core_ctrl_d.csr_ctrl.csr_op = CSRRW;
                         core_ctrl_d.csr_ctrl.csr_addr = instruction_i[31:20];
+                        core_ctrl_d.csr_ctrl.csr_write = 1'b1;
                         core_ctrl_d.reg_write_en = 1'b1;
                     end
                     3'b010: begin // CSRRS
                         core_ctrl_d.csr_ctrl.csr_op = CSRRS;
                         core_ctrl_d.csr_ctrl.csr_addr = instruction_i[31:20];
+                        core_ctrl_d.csr_ctrl.csr_write = (instruction_i[19:15] != 5'd0);
                         core_ctrl_d.reg_write_en = 1'b1;
                     end
                     3'b011: begin // CSRRC
                         core_ctrl_d.csr_ctrl.csr_op = CSRRC;
                         core_ctrl_d.csr_ctrl.csr_addr = instruction_i[31:20];
+                        core_ctrl_d.csr_ctrl.csr_write = (instruction_i[19:15] != 5'd0);
                         core_ctrl_d.reg_write_en = 1'b1;
                     end
                     3'b101: begin // CSRRWI
                         core_ctrl_d.csr_ctrl.csr_op = CSRRWI;
                         core_ctrl_d.csr_ctrl.csr_addr = instruction_i[31:20];
+                        core_ctrl_d.csr_ctrl.csr_write = 1'b1;
                         core_ctrl_d.reg_write_en = 1'b1;
                     end
                     3'b110: begin // CSRRSI
                         core_ctrl_d.csr_ctrl.csr_op = CSRRSI;
                         core_ctrl_d.csr_ctrl.csr_addr = instruction_i[31:20];
+                        core_ctrl_d.csr_ctrl.csr_write = (instruction_i[19:15] != 5'd0);
                         core_ctrl_d.reg_write_en = 1'b1;
                     end
                     3'b111: begin // CSRRCI
                         core_ctrl_d.csr_ctrl.csr_op = CSRRCI;
                         core_ctrl_d.csr_ctrl.csr_addr = instruction_i[31:20];
+                        core_ctrl_d.csr_ctrl.csr_write = (instruction_i[19:15] != 5'd0);
                         core_ctrl_d.reg_write_en = 1'b1;
                     end
                     default: begin
@@ -479,9 +504,27 @@ module core_decoder_rv32m (
             // ========================
             // Fence Instructions
             // ========================
+            // FENCE (funct3 = 000) and FENCE.I (001) are no-ops: there is no
+            // reordering and no instruction cache. Other funct3 values are reserved.
             FENCE: begin
                 alu_ctrl.alu_sel = 1'b0;
-                core_ctrl_d.illegal_inst = 1'b0;
+                core_ctrl_d.illegal_inst = (instruction_i[14:12] > 3'b001);
+            end
+
+            // ========================
+            // Xauriga custom-0 operations (R-type, funct7 = 0)
+            // ========================
+            CUSTOM0_TYPE: begin
+                if (XAURIGA_EN) begin
+                    operand_ctrl.op_mux_sel_0 = REG_OPERAND;
+                    operand_ctrl.op_mux_sel_1 = REG_OPERAND;
+                    alu_ctrl.alu_sel          = 1'b1;
+                    alu_ctrl.alu_op           = alu_op;
+                    alu_ctrl.xaur             = 1'b1;
+                    core_ctrl_d.reg_write_en  = 1'b1;
+                    core_ctrl_d.illegal_inst  = (instruction_i[31:25] != 7'b0) ||
+                                                (xaur_unary && instruction_i[24:20] != 5'd0);
+                end
             end
 
             default: begin
@@ -516,19 +559,23 @@ module core_decoder_rv32m (
             core_ctrl_q   <= '0;
             program_cnt_q <= '0;
             operands_o    <= '0;
+            instruction_o <= '0;
         end else if (flush_i) begin
             core_ctrl_q   <= '0;
             program_cnt_q <= '0;
             operands_o    <= '0;
+            instruction_o <= '0;
         end else if (!stall_i) begin
             if (bubble_i) begin
                 core_ctrl_q   <= '0;
                 program_cnt_q <= '0;
                 operands_o    <= '0;
+                instruction_o <= '0;
             end else begin
                 core_ctrl_q   <= core_ctrl_d;
                 program_cnt_q <= program_cnt_i;
                 operands_o    <= operands_d;
+                instruction_o <= instruction_valid_i ? instruction_i : 32'b0;
             end
         end
     end

@@ -1,0 +1,16 @@
+{ "signal": [
+  { "name": "clk_i",              "wave": "p........" },
+  { "name": "debug_halt_req_i",   "wave": "011111100" },
+  { "name": "debug state",        "wave": "=.=..=..=", "data": ["RUNNING", "DRAINING", "HALTED", "RUNNING"] },
+  { "name": "inst_req_o",         "wave": "110000001" },
+  { "name": "debug_halted_o",     "wave": "000001110" },
+  { "name": "debug_gpr_we_i",     "wave": "000000100" },
+  { "name": "debug_gpr_addr_i",   "wave": "xxxxxx=xx", "data": ["x5"] },
+  { "name": "debug_gpr_wdata_i",  "wave": "xxxxxx=xx", "data": ["value"] },
+  { "name": "debug_resume_i",     "wave": "000000010" },
+  { "name": "debug_resume_pc_i",  "wave": "xxxxxxx=x", "data": ["PC0"] },
+  { "name": "inst_addr_o",        "wave": "=.......=", "data": ["PC", "PC0"] }
+],
+  "head": { "text": "Halt request, drain, register write while halted, resume" },
+  "config": { "hscale": 1 }
+}

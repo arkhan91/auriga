@@ -16,6 +16,7 @@ RTL := ../../rtl/core_pkg.sv \
        ../../rtl/core_debug_control.sv \
        ../../rtl/mul_div_unit.sv \
        ../../rtl/csr_unit.sv \
+       ../../rtl/core_trace.sv \
        ../../rtl/core.sv
 UVM_SRC := $(UVM_HOME)/src
 UVM_PKG := $(UVM_SRC)/uvm_pkg.sv

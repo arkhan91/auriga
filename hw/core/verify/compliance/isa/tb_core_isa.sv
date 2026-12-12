@@ -22,8 +22,21 @@
 // With iwait/dwait = 0 the memory answers in the same cycle. With a non-zero
 // value each request waits a random 0..n extra cycles and the grant is then
 // held until the core consumes it, mirroring tlul_core_bridge.
-module tb_core_isa;
+module tb_core_isa #(
+    // Core configuration under test; also published to the program at CFG_BASE.
+    parameter logic [31:0] BOOT_ADDR    = 32'h0,
+    parameter logic [31:0] HART_ID      = 32'h0,
+    parameter int unsigned HPM_COUNTERS = 4,
+    parameter bit          M_EXT_EN     = 1'b1,
+    parameter bit          XAURIGA_EN   = 1'b1
+);
     localparam int unsigned MEM_WORDS = 65536;
+
+    // Configuration words for the program, written to memory before reset ends:
+    //   +0 iwait  +4 dwait  +8 HART_ID  +12 M_EXT_EN  +16 XAURIGA_EN
+    //   +20 HPM_COUNTERS  +24 BOOT_ADDR  +28 magic CFG_MAGIC
+    localparam logic [31:0] CFG_BASE  = 32'h0003_FF80;
+    localparam logic [31:0] CFG_MAGIC = 32'h4346_4721;
 
     logic clk = 1'b0;
     logic arst_n = 1'b0;
@@ -73,7 +86,16 @@ module tb_core_isa;
         return x;
     endfunction
 
-    core u_core (
+    core_pkg::trace_t trace;
+
+    core #(
+        .BOOT_ADDR(BOOT_ADDR),
+        .HART_ID(HART_ID),
+        .HPM_COUNTERS(HPM_COUNTERS),
+        .TRACE_EN(1'b1),
+        .M_EXT_EN(M_EXT_EN),
+        .XAURIGA_EN(XAURIGA_EN)
+    ) u_core (
         .clk_i(clk),
         .arst_ni(arst_n),
         .debug_halt_req_i(1'b0),
@@ -102,8 +124,102 @@ module tb_core_isa;
         .data_mem_wstrb_o(data_wstrb),
         .data_mem_valid_o(data_valid),
         .data_mem_ren_o(data_ren),
-        .data_mem_wen_o(data_wen)
+        .data_mem_wen_o(data_wen),
+        .trace_o(trace)
     );
+
+    core_tracer u_tracer (
+        .clk_i(clk),
+        .arst_ni(arst_n),
+        .trace_i(trace)
+    );
+
+    // ------------------------------------------------------------------
+    // Trace checker. Every record must describe the instruction that is in
+    // memory at its pc, a straight-line instruction must be followed by pc + 4,
+    // register writes must match the instruction's rd, memory masks must match
+    // the opcode, and a shadow register file rebuilt from the records must equal
+    // the core's register file once the pipeline has drained.
+    // ------------------------------------------------------------------
+    logic [31:0] shadow_regs [32];
+    logic [31:0] prev_pc_q;
+    logic        prev_known_q;
+    logic        prev_breaks_q;
+    int unsigned trace_retired_q;
+    int unsigned trace_traps_q;
+    int unsigned trace_irqs_q;
+
+    function automatic logic breaks_flow(input core_pkg::trace_t t);
+        logic [6:0] op;
+        op = t.insn[6:0];
+        return t.trap || t.intr || op == 7'b1100011 || op == 7'b1101111 ||
+               op == 7'b1100111 || (op == 7'b1110011 && t.insn[14:12] == 3'b000);
+    endfunction
+
+    task automatic trace_fail(input string why);
+        $display("ISA_FAIL trace: %s pc=%08x insn=%08x", why, trace.pc, trace.insn);
+        $fatal(1, "trace check failed: %s", why);
+    endtask
+
+    always @(posedge clk) begin
+        if (!arst_n) begin
+            for (int r = 0; r < 32; r++)
+                shadow_regs[r] <= '0;
+            prev_known_q <= 1'b0;
+            prev_breaks_q <= 1'b0;
+            prev_pc_q <= '0;
+            trace_retired_q <= 0;
+            trace_traps_q <= 0;
+            trace_irqs_q <= 0;
+        end else if (trace.valid) begin
+            if (trace.pc[31:18] == 14'b0 && mem[trace.pc[17:2]] !== trace.insn)
+                trace_fail("record does not match the instruction at its pc");
+            if (prev_known_q && !prev_breaks_q && trace.pc != prev_pc_q + 32'd4)
+                trace_fail("non-sequential pc after a straight-line instruction");
+            prev_known_q <= 1'b1;
+            prev_pc_q <= trace.pc;
+            prev_breaks_q <= breaks_flow(trace);
+            if (trace.trap)
+                trace_traps_q <= trace_traps_q + 1;
+            if (trace.intr)
+                trace_irqs_q <= trace_irqs_q + 1;
+            if (!trace.trap && !trace.intr) begin
+                trace_retired_q <= trace_retired_q + 1;
+                if (trace.rd_addr != 5'd0 && trace.rd_addr != trace.insn[11:7])
+                    trace_fail("register write does not match rd");
+                if ((trace.mem_rmask != 4'b0) != (trace.insn[6:0] == 7'b0000011))
+                    trace_fail("load mask does not match the opcode");
+                if ((trace.mem_wmask != 4'b0) != (trace.insn[6:0] == 7'b0100011))
+                    trace_fail("store mask does not match the opcode");
+                if (trace.rd_addr != 5'd0)
+                    shadow_regs[trace.rd_addr] <= trace.rd_wdata;
+            end else if (trace.rd_addr != 5'd0 || trace.mem_rmask != 4'b0 ||
+                         trace.mem_wmask != 4'b0) begin
+                trace_fail("a trapped or preempted instruction had an effect");
+            end
+        end
+    end
+
+    task automatic check_final_state();
+        for (int r = 1; r < 32; r++) begin
+            if (shadow_regs[r] !== u_core.u_core_decoder.u_core_regfile.regfile[r]) begin
+                $display("ISA_FAIL trace: x%0d shadow=%08x core=%08x", r, shadow_regs[r],
+                         u_core.u_core_decoder.u_core_regfile.regfile[r]);
+                $fatal(1, "shadow register file mismatch");
+            end
+        end
+    endtask
+
+    // minstret is compared with the trace unless the program wrote it or inhibited it.
+    logic minstret_written_q;
+    always @(posedge clk or negedge arst_n) begin
+        if (!arst_n)
+            minstret_written_q <= 1'b0;
+        else if (u_core.u_csr_unit.do_write &&
+                 (u_core.u_csr_unit.csr_addr_i == 12'hB02 || u_core.u_csr_unit.csr_addr_i == 12'hB82 ||
+                  u_core.u_csr_unit.csr_addr_i == 12'h320))
+            minstret_written_q <= 1'b1;
+    end
 
     // ------------------------------------------------------------------
     // Instruction port
@@ -285,9 +401,9 @@ module tb_core_isa;
     logic trace_en = 1'b0;
     always @(posedge clk) begin
         if (trace_en && arst_n)
-            $display("T %4d pc=%08x ifv=%b if=%08x stall=%b brd=%b | dec=%b exe=%b mem=%b | wb v=%b we=%b x%0d=%08x | req=%b/%b a=%08x",
+            $display("T %4d pc=%08x ifv=%b if=%08x stall=%b lus=%b brd=%b | dec=%b exe=%b mem=%b | wb v=%b we=%b x%0d=%08x | req=%b/%b a=%08x",
                      cycle_q, u_core.pc_fetch, u_core.instruction_valid,
-                     u_core.instruction, u_core.pipeline_stall,
+                     u_core.instruction, u_core.pipeline_stall, u_core.load_use_stall,
                      u_core.branch_redirect, u_core.core_ctrl_dec.valid,
                      u_core.core_ctrl_exe.valid, u_core.core_ctrl_mem.valid,
                      u_core.core_ctrl_wb.valid, u_core.core_ctrl_wb.reg_write_en,
@@ -296,10 +412,23 @@ module tb_core_isa;
     end
 
     // ------------------------------------------------------------------
+    // Optional per-cycle bus trace (+bustrace): both ports, for waveform figures.
+    // ------------------------------------------------------------------
+    logic bustrace_en = 1'b0;
+    always @(posedge clk) begin
+        if (bustrace_en && arst_n)
+            $display("B %4d | i req=%b grnt=%b val=%b a=%08x d=%08x | d req=%b grnt=%b r=%b w=%b a=%08x ws=%04b wd=%08x rd=%08x | stall=%b",
+                     cycle_q, inst_req, inst_grnt, inst_valid, inst_addr, inst_data,
+                     data_req, data_grnt, data_ren, data_wen, data_addr, data_wstrb,
+                     data_wdata, data_rdata, u_core.pipeline_stall);
+    end
+
+    // ------------------------------------------------------------------
     // Control
     // ------------------------------------------------------------------
     initial begin
         trace_en = $test$plusargs("itrace");
+        bustrace_en = $test$plusargs("bustrace");
         for (int unsigned i = 0; i < MEM_WORDS; i++)
             mem[i] = '0;
         if (!$value$plusargs("firmware=%s", firmware))
@@ -314,7 +443,15 @@ module tb_core_isa;
             dwait_max = 0;
         if (!$value$plusargs("seed=%d", seed))
             seed = 0;
-        $readmemh(firmware, mem);
+        $readmemh(firmware, mem, int'(BOOT_ADDR >> 2));
+        mem[int'(CFG_BASE >> 2) + 0] = 32'(iwait_max);
+        mem[int'(CFG_BASE >> 2) + 1] = 32'(dwait_max);
+        mem[int'(CFG_BASE >> 2) + 2] = HART_ID;
+        mem[int'(CFG_BASE >> 2) + 3] = 32'(M_EXT_EN);
+        mem[int'(CFG_BASE >> 2) + 4] = 32'(XAURIGA_EN);
+        mem[int'(CFG_BASE >> 2) + 5] = 32'(HPM_COUNTERS);
+        mem[int'(CFG_BASE >> 2) + 6] = BOOT_ADDR;
+        mem[int'(CFG_BASE >> 2) + 7] = CFG_MAGIC;
         if ($test$plusargs("vcd")) begin
             $dumpfile("isa.vcd");
             $dumpvars(0, tb_core_isa);
@@ -329,7 +466,16 @@ module tb_core_isa;
             cycle_q++;
             if (tohost_seen_q) begin
                 if (tohost_value_q == 32'd1) begin
-                    $display("ISA_PASS cycles=%0d", cycle_q);
+                    // Let the trace pipeline drain before comparing register state.
+                    repeat (24) @(posedge clk);
+                    check_final_state();
+                    if (!minstret_written_q &&
+                        (u_core.u_csr_unit.minstret_q < 64'(trace_retired_q) ||
+                         u_core.u_csr_unit.minstret_q > 64'(trace_retired_q) + 64'd6))
+                        $fatal(1, "ISA_FAIL minstret=%0d but %0d instructions were traced",
+                               u_core.u_csr_unit.minstret_q, trace_retired_q);
+                    $display("ISA_PASS cycles=%0d retired=%0d traps=%0d irqs=%0d",
+                             cycle_q, trace_retired_q, trace_traps_q, trace_irqs_q);
                     $finish;
                 end else begin
                     $display("ISA_FAIL testnum=%0d tohost=%08x cycles=%0d",

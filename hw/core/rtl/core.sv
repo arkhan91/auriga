@@ -1,41 +1,32 @@
-/*
-MIT License
-
-Copyright (c) 2026 arkhan91
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-*/
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 arkhan91
 
 /***************************************************************************************
 File name     : core.sv
 Project       : Auriga
 Language      : SystemVerilog
-Description   : RISC-V Core Module
-                - Implements a 5-stage pipeline (Fetch, Decode, Execute, Memory, Writeback).
-                - Supports forwarding and hazard detection.
-                - Interfaces with instruction and data memory.
+Description   : Auriga RISC-V core: RV32I + M + Zicsr, machine mode, five-stage pipeline
+                (fetch, decode, execute, memory, writeback).
+                - Operand forwarding and load-use hazard detection.
+                - Machine interrupts and synchronous traps (ECALL, EBREAK, illegal
+                  instruction).
+                - Hardware performance monitors, halt/resume debug interface and an
+                  optional retirement trace port.
+                - Separate instruction and data request/grant ports; no memory or
+                  cache inside the core.
+                Parameters select the boot address, hart id, number of performance
+                counters, the M extension, the Xauriga custom instructions and the trace.
 ***************************************************************************************/
 
 import core_pkg::*; // Import package containing core-specific types and constants.
 
 module core #(
-    parameter bit DEBUG_REGFILE = 1'b0
+    parameter logic [31:0] BOOT_ADDR    = 32'h0000_0000, // First instruction address after reset (word aligned)
+    parameter logic [31:0] HART_ID      = 32'h0000_0000, // Value of mhartid
+    parameter int unsigned HPM_COUNTERS = 4,             // mhpmcounter3..(2+n), 0..29
+    parameter bit          TRACE_EN     = 1'b0,          // Implement the retirement trace port
+    parameter bit          M_EXT_EN     = 1'b1,          // Multiply/divide (RV32M)
+    parameter bit          XAURIGA_EN   = 1'b1           // Custom-0 Xauriga operations
 )(
     input  logic         clk_i,
     input  logic         arst_ni,
@@ -69,13 +60,17 @@ module core #(
     output logic [3:0]   data_mem_wstrb_o,
     output logic         data_mem_valid_o,
     output logic         data_mem_ren_o,
-    output logic         data_mem_wen_o
+    output logic         data_mem_wen_o,
+
+    // Retirement trace (all zero when TRACE_EN = 0)
+    output trace_t       trace_o
 );
 
     // Pipeline Registers and Control Signals
     logic [31:0] pc_fetch, pc_dec;
     logic [31:0] instruction_pc;
     logic [31:0] instruction;
+    logic [31:0] instruction_dec;    // Encoding of the instruction in R1
     logic        instruction_valid;
 
     // Pipeline control
@@ -117,15 +112,16 @@ module core #(
     logic        csr_en;
     csr_op_t     csr_op;
     logic [11:0] csr_addr;
+    logic        csr_write;
     logic [31:0] csr_wdata;
     logic [31:0] csr_rdata;
-    logic        csr_valid;
-    logic        exception;          // ECALL/EBREAK raised by the instruction in R1
+    logic        csr_illegal;
+    logic        exception;          // Synchronous trap raised by the instruction in R1
     exc_cause_t  exc_cause;
     logic [31:0] exc_pc;
     logic [31:0] exc_tval;
     logic        mret;
-    logic        sret;
+    logic        retire;             // The instruction in R1 completes
     logic [31:0] trap_vector;
     logic [31:0] csr_mepc;
 
@@ -168,7 +164,9 @@ module core #(
     );
 
     // Fetch Unit
-    core_fetch u_core_fetch (
+    core_fetch #(
+        .BOOT_ADDR(BOOT_ADDR)
+    ) u_core_fetch (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
         .stall_i(fetch_stall),
@@ -192,8 +190,11 @@ module core #(
         .program_cnt_o(pc_fetch)
     );
 
-    // Decode Unit - RV32IM decoder (register file read, immediate generation)
-    core_decoder_rv32m u_core_decoder (
+    // Decode Unit - instruction decoder (register file read, immediate generation)
+    core_decoder_rv32m #(
+        .M_EXT_EN(M_EXT_EN),
+        .XAURIGA_EN(XAURIGA_EN)
+    ) u_core_decoder (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
         .stall_i(pipeline_stall),
@@ -204,6 +205,7 @@ module core #(
         .program_cnt_i(instruction_pc),
         .operands_o(operands_dec_q),
         .program_cnt_o(pc_dec),
+        .instruction_o(instruction_dec),
         .rd_addr_i(core_ctrl_wb.operand_ctrl.rd_addr),
         .rd_data_i(alu_result_wb),
         .core_ctrl_i(core_ctrl_wb),
@@ -246,7 +248,10 @@ module core #(
     );
 
     // Execute Unit with Forwarding
-    core_execution u_core_execution (
+    core_execution #(
+        .M_EXT_EN(M_EXT_EN),
+        .XAURIGA_EN(XAURIGA_EN)
+    ) u_core_execution (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
         .stall_i(pipeline_stall),
@@ -255,15 +260,17 @@ module core #(
         .operands_i(operands_fwd),
         .core_ctrl_i(core_ctrl_dec),
         .program_cnt_i(pc_dec),
+        .instruction_i(instruction_dec),
         .core_ctrl_o(core_ctrl_exe),
         .alu_result_o(alu_result_exe),
         .store_data_o(store_data_exe),
         .csr_en_o(csr_en),
         .csr_op_o(csr_op),
         .csr_addr_o(csr_addr),
+        .csr_write_o(csr_write),
         .csr_wdata_o(csr_wdata),
         .csr_rdata_i(csr_rdata),
-        .csr_valid_i(csr_valid),
+        .csr_illegal_i(csr_illegal),
         .mul_busy_o(mul_busy),
         .exception_o(exception),
         .branch_redirect_o(branch_redirect),
@@ -271,7 +278,7 @@ module core #(
         .exc_pc_o(exc_pc),
         .exc_tval_o(exc_tval),
         .mret_o(mret),
-        .sret_o(sret)
+        .retire_o(retire)
     );
 
     // Memory Unit
@@ -309,31 +316,83 @@ module core #(
         .wb_result_o(alu_result_wb)
     );
 
+    // Performance-monitor events (see core_pkg EV_*). Instruction events fire when
+    // the instruction leaves execute; stall events fire once per frozen cycle.
+    logic [HPM_EVENTS-1:0] hpm_event;
+
+    always_comb begin
+        hpm_event = '0;
+        hpm_event[EV_RETIRE]      = retire;
+        hpm_event[EV_LOAD]        = retire && core_ctrl_dec.mem_ctrl.load_sel;
+        hpm_event[EV_STORE]       = retire && core_ctrl_dec.mem_ctrl.store_sel;
+        hpm_event[EV_BRANCH]      = retire && core_ctrl_dec.branch_ctrl.branch_sel &&
+                                    !core_ctrl_dec.branch_ctrl.jump;
+        hpm_event[EV_REDIRECT]    = branch_redirect && !pipeline_stall;
+        hpm_event[EV_MULDIV]      = retire && core_ctrl_dec.mul_ctrl.mul_en;
+        hpm_event[EV_LOAD_USE]    = load_use_stall && !pipeline_stall;
+        hpm_event[EV_DMEM_WAIT]   = memory_stall;
+        hpm_event[EV_MULDIV_WAIT] = mul_busy;
+        hpm_event[EV_IFETCH_WAIT] = inst_req_o && !(inst_grnt_i && inst_valid_i) && !fetch_stall;
+        hpm_event[EV_EXCEPTION]   = exception;
+        hpm_event[EV_INTERRUPT]   = irq_take;
+        hpm_event[EV_CSR]         = retire && (core_ctrl_dec.csr_ctrl.csr_op != CSR_NOP);
+    end
+
     // CSR Unit
-    csr_unit u_csr_unit (
+    csr_unit #(
+        .HART_ID(HART_ID),
+        .M_EXT_EN(M_EXT_EN),
+        .XAURIGA_EN(XAURIGA_EN),
+        .HPM_COUNTERS(HPM_COUNTERS)
+    ) u_csr_unit (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
         .csr_en_i(csr_en),
         .csr_op_i(csr_op),
         .csr_addr_i(csr_addr),
+        .csr_write_i(csr_write),
         .csr_wdata_i(csr_wdata),
         .csr_rdata_o(csr_rdata),
-        .csr_valid_o(csr_valid),
+        .csr_illegal_o(csr_illegal),
         .exception_i(exception || irq_take),
         .exc_interrupt_i(irq_take),
         .exc_cause_i(trap_cause),
         .exc_pc_i(exc_pc),
         .exc_tval_i(exc_tval),
         .mret_i(mret),
-        .sret_i(sret),
-        .priv_level_o(),
         .trap_vector_o(trap_vector),
         .mepc_o(csr_mepc),
         .interrupt_pending_o(irq_pending),
         .interrupt_code_o(irq_code),
         .ext_interrupt_i(irq_external_i),
         .timer_interrupt_i(irq_timer_i),
-        .sw_interrupt_i(irq_software_i)
+        .sw_interrupt_i(irq_software_i),
+        .retire_i(retire),
+        .hpm_event_i(hpm_event)
+    );
+
+    // Retirement trace
+    core_trace #(
+        .TRACE_EN(TRACE_EN)
+    ) u_core_trace (
+        .clk_i(clk_i),
+        .arst_ni(arst_ni),
+        .stall_i(pipeline_stall),
+        .ex_valid_i(core_ctrl_dec.valid && !branch_redirect && !pipeline_stall),
+        .ex_trap_i(exception),
+        .ex_intr_i(irq_take),
+        .ex_cause_i(irq_take ? irq_code : 5'(exc_cause)),
+        .ex_pc_i(pc_dec),
+        .ex_insn_i(instruction_dec),
+        .mem_req_i(data_mem_req_o),
+        .mem_ctrl_i(core_ctrl_exe.mem_ctrl),
+        .mem_addr_i(data_mem_addr_o),
+        .mem_wstrb_i(data_mem_wstrb_o),
+        .mem_wdata_i(data_mem_wdata_o),
+        .mem_rdata_i(data_mem_rdata_i),
+        .wb_ctrl_i(core_ctrl_wb),
+        .wb_result_i(alu_result_wb),
+        .trace_o(trace_o)
     );
 
 endmodule : core

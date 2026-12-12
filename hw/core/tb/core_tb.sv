@@ -32,7 +32,7 @@ module core_tb;
     assign inst_data = instruction_memory[inst_addr[9:2]];
     assign data_rdata = data_memory[data_addr[9:2]];
 
-    core #(.DEBUG_REGFILE(1'b0)) u_core (
+    core u_core (
         .clk_i(clk),
         .arst_ni(arst_n),
         .debug_halt_req_i(1'b0),

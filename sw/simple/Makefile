@@ -1,5 +1,5 @@
 #!/usr/bin/env make
-# Makefile for Auriga RV32IMC Software
+# Makefile for Auriga RV32IM Software
 # 
 # Targets:
 #   make hello_simple   - Compile hello_world.c (simple approach, no linker script)
@@ -14,8 +14,8 @@ CC = $(CROSS_COMPILE)gcc
 OBJCOPY = $(CROSS_COMPILE)objcopy
 OBJDUMP = $(CROSS_COMPILE)objdump
 
-# Compilation flags for RV32IMC
-CFLAGS = -march=rv32imc -mabi=ilp32 -O2
+# Compilation flags for RV32IM (the core has no compressed-instruction support)
+CFLAGS = -march=rv32im_zicsr -mabi=ilp32 -O2
 CFLAGS += -ffreestanding -nostdlib -Wall -Wextra
 
 # Simple approach flags (no linker script, just freestanding)
@@ -36,7 +36,7 @@ all: check_toolchain hello_simple hello_ld
 	@echo "  - hello_world_ld.elf (linker script approach)"
 
 help:
-	@echo "Auriga RV32IMC Software Build"
+	@echo "Auriga RV32IM Software Build"
 	@echo "Targets:"
 	@echo "  make all           - Build both approaches"
 	@echo "  make hello_simple  - Compile simple version"

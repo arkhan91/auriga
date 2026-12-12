@@ -1,8 +1,8 @@
-# Auriga RV32IMC Software Build Guide: Simple vs Linker Script Approaches
+# Auriga RV32IM Software Build Guide: Simple vs Linker Script Approaches
 
 ## Overview
 
-This guide demonstrates two approaches to building and linking C programs for the Auriga RV32IMC core:
+This guide demonstrates two approaches to building and linking C programs for the Auriga RV32IM core:
 
 1. **Simple Approach**: Minimal compilation with `-ffreestanding -nostdlib`
 2. **Linker Script Approach**: Professional embedded systems approach with explicit memory layout control
@@ -33,7 +33,7 @@ This guide demonstrates two approaches to building and linking C programs for th
 
 ### Build Command
 ```bash
-riscv64-unknown-elf-gcc -march=rv32imc -mabi=ilp32 -O2 \
+riscv64-unknown-elf-gcc -march=rv32im_zicsr -mabi=ilp32 -O2 \
     -ffreestanding -nostdlib -o hello_world.elf hello_world.c
 ```
 
@@ -101,7 +101,7 @@ void _start(void) {
 
 ### Build Command
 ```bash
-riscv64-unknown-elf-gcc -march=rv32imc -mabi=ilp32 -O2 \
+riscv64-unknown-elf-gcc -march=rv32im_zicsr -mabi=ilp32 -O2 \
     -ffreestanding -nostdlib -Tlink.ld -o hello_world_ld.elf hello_world_ld.c
 ```
 

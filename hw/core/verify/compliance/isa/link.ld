@@ -12,7 +12,9 @@ MEMORY
 
 SECTIONS
 {
-  .text.init 0x0 : { *(.text.init) } > ram
+  /* The runner overrides __boot (--defsym) to test a non-zero BOOT_ADDR. */
+  PROVIDE(__boot = 0x0);
+  .text.init __boot : { *(.text.init) } > ram
   .text : { *(.text .text.*) } > ram
   . = ALIGN(0x1000);
   .tohost : { KEEP(*(.tohost)) } > ram

@@ -1,0 +1,13 @@
+{ "signal": [
+  { "name": "clk_i",        "wave": "p...." },
+  { "name": "inst_req_o",   "wave": "1...." },
+  { "name": "inst_addr_o",  "wave": "====", "data": ["PC", "PC+4", "PC+8", "PC+12"] },
+  { "name": "inst_grnt_i",  "wave": "1...." },
+  { "name": "inst_valid_i", "wave": "1...." },
+  { "name": "inst_data_i",  "wave": "====", "data": ["I0", "I1", "I2", "I3"] },
+  {},
+  { "name": "fetch register", "wave": "x====", "data": ["I0", "I1", "I2", "I3"] }
+],
+  "head": { "text": "Instruction port, memory answers in the request cycle" },
+  "config": { "hscale": 1 }
+}

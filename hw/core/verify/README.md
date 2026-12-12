@@ -31,8 +31,9 @@ make -C hw/system/verilator_tb jtag-debug-test soc-smoke soc-irq
 
 Build output goes to git-ignored `build/` and `compliance/isa/work/`.
 
-The ISA claim is RV32I + RV32M only. Compressed, privileged and trap behavior
-are not covered; see the exclusions in the specification.
+The ISA claim is RV32I + RV32M + Zicsr with machine-mode traps, performance
+counters and the Xauriga custom instructions. Compressed, supervisor/user and
+misaligned/fault behavior are not covered; see the exclusions in the specification.
 
 ACT4 certification (needs an ACT4 checkout):
 

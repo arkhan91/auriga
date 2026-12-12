@@ -1,11 +1,11 @@
-# Emulator - Auriga RV32IMC (Verilator)
+# Emulator - Auriga RV32IM (Verilator)
 
 Verilator-based C++ emulator for the Auriga RISC-V core with waveform tracing.
 
 ## Overview
 
 This directory contains a high-performance C++ emulator built with Verilator that:
-- ✅ Simulates the complete Auriga RV32IMC core
+- ✅ Simulates the complete Auriga RV32IM core
 - ✅ Supports FST and VCD waveform output
 - ✅ Achieves 100K+ instructions per second
 - ✅ Provides detailed signal visibility

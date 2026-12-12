@@ -1,0 +1,12 @@
+{ "signal": [
+  { "name": "clk_i",              "wave": "p........." },
+  { "name": "lw  x5, 0(x1)",      "wave": "======xxxx", "data": ["IF", "ID", "EX", "MEM", "WB", "RF"] },
+  { "name": "add x6, x5, x5",     "wave": "x=======xx", "data": ["IF", "ID", "ID", "EX", "MEM", "WB", "RF"] },
+  { "name": "sub x7, x6, x1",     "wave": "xx=======x", "data": ["IF", "IF", "ID", "EX", "MEM", "WB", "RF"] },
+  {},
+  { "name": "load_use_stall",     "wave": "0010000000" },
+  { "name": "R3 load data forwarded to EX", "wave": "0000100000" }
+],
+  "head": { "text": "Load followed by its consumer: one bubble" },
+  "config": { "hscale": 1 }
+}

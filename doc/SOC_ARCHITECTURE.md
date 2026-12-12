@@ -261,8 +261,8 @@ rejects missing, duplicated and looping entries.
 
 | What | Command | Result |
 | --- | --- | --- |
-| Core ISA compliance (riscv-tests rv32ui/rv32um + 6 directed incl. traps and interrupts), 3 wait-state profiles | `make -C hw/core/verify isa` | 165 / 165 |
-| Same tests through the bridge and fabric (`trap_irq` excluded: it needs the core testbench's interrupt lines) | `make -C hw/core/verify isa-soc` | 54 / 54 |
+| Core ISA compliance (riscv-tests rv32ui/rv32um + 12 directed incl. traps, interrupts, illegal instructions, CSRs, counters, timing, custom instructions), 3 wait-state profiles | `make -C hw/core/verify isa` | 183 / 183 |
+| Same tests through the bridge and fabric (tests that need the core testbench excluded) | `make -C hw/core/verify isa-soc` | 57 / 57 |
 | Core unit, debug and UVM | `make -C hw/core/verify unit`, `… uvm UVM_HOME=…` | pass, 6 / 6 |
 | Fabric, memory, subsystem, register adapter, generated fabric, generator | `make -C hw/memory/verilator_tb test` | pass, 30 generator tests |
 | DMA | `make -C hw/dma/verilator_tb test` | pass |
