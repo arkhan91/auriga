@@ -1,33 +1,53 @@
 # Auriga Core CSR Reference
 
 Control and status registers of the Auriga core, as implemented by
-[`csr_unit.sv`](../rtl/csr_unit.sv). The core runs only in machine mode, so every
-CSR is a machine-level register or a read-only user-level alias. Instruction
-semantics are in [`isa_reference.md`](isa_reference.md) Section 6; interrupts and
-traps in [`riscv_spec.md`](riscv_spec.md) Section 7.
+[`csr_unit.sv`](../rtl/csr_unit.sv). The core runs only in machine mode, so every CSR is
+a machine-level register or a read-only user-level alias. Each register has a box with
+its address, access, reset value, bit-field map, field descriptions and typical use.
+Instruction semantics are in [`isa_reference.md`](isa_reference.md); interrupts and
+traps in [`riscv_spec.md`](riscv_spec.md) Section 7. The register definitions follow the
+RISC-V Privileged specification ([references](riscv_spec.md#14-references)); this page
+documents the Auriga subset, its WARL choices and its performance monitors.
 
 ## 1. Access rules
 
 * **One access per cycle**, from the execute stage. The CSR is read in the cycle in
   which the instruction executes and written at the end of that cycle, so the next
   instruction sees the new value. The read value is the value before the write.
-* **Write operand.** For CSRRW, CSRRS, CSRRC the operand is the forwarded `rs1`
-  value; for CSRRWI, CSRRSI, CSRRCI it is the zero-extended 5-bit immediate. The new
-  value is `operand` (RW), `old | operand` (RS) or `old & ~operand` (RC), then the
-  register's WARL mask is applied.
-* **Write attempt.** CSRRW and CSRRWI always attempt a write; CSRRS, CSRRC,
-  CSRRSI and CSRRCI only when `rs1` / `uimm` is non-zero.
-* **Illegal access.** An access to an address that does not exist, or a write
-  attempt to a CSR whose address bits `[11:10]` are `11` (read-only), raises an
-  illegal-instruction exception (`mcause = 2`, `mtval` = the instruction word). The
-  CSR is unchanged and `rd` is not written. Such an instruction does not retire.
-* **Reset.** All CSRs reset asynchronously with `arst_ni`; reset values are in the
-  tables below.
+* **Write operand.** For CSRRW, CSRRS, CSRRC the operand is the forwarded `rs1` value;
+  for CSRRWI, CSRRSI, CSRRCI it is the zero-extended 5-bit immediate. The new value is
+  `operand` (RW), `old | operand` (RS) or `old & ~operand` (RC), then the register's
+  WARL mask is applied.
+* **Write attempt.** CSRRW and CSRRWI always attempt a write; CSRRS, CSRRC, CSRRSI and
+  CSRRCI only when `rs1` / `uimm` is non-zero.
+* **Illegal access.** An access to an address that does not exist, or a write attempt to
+  a CSR whose address bits `[11:10]` are `11` (read-only), raises an
+  illegal-instruction exception (`mcause = 2`, `mtval` = the instruction word). The CSR
+  is unchanged and `rd` is not written. Such an instruction does not retire.
+* **Reset.** All CSRs reset asynchronously with `arst_ni`; reset values are in the boxes.
 * Not implemented: supervisor and user-mode CSRs, `mstatush`, `medeleg`/`mideleg`,
-  `mcounteren`, PMP, debug CSRs (`dcsr` and `dpc` are reachable only through the
-  JTAG debug module), `time`, and the user `hpmcounter` aliases.
+  `mcounteren`, PMP, debug CSRs (`dcsr` and `dpc` are reachable only through the JTAG
+  debug module), `time`, and the user `hpmcounter` aliases.
 
-## 2. Register map
+## 2. CSR address encoding
+
+The 12-bit CSR address in `inst[31:20]` is structured as follows.
+
+| 11:10 | 9:8 | 7:0 |
+|:-:|:-:|:-:|
+| *access* | *privilege* | *register number* |
+
+| `[11:10]` | Meaning | `[9:8]` | Lowest privilege |
+|---|---|---|---|
+| `00`, `01`, `10` | read/write | `00` | user |
+| `11` | read-only | `01` | supervisor |
+| | | `11` | machine |
+
+Every writable Auriga CSR has privilege bits `11` (machine). The read-only aliases
+`cycle`, `instret`, `cycleh`, `instreth` (`0xC..`) have privilege bits `00`; since the
+core is machine-only they are always accessible.
+
+## 3. Register map
 
 | Address | Name | Access | Reset | Description |
 |---|---|---|---|---|
@@ -58,105 +78,373 @@ traps in [`riscv_spec.md`](riscv_spec.md) Section 7.
 | `0xF14` | `mhartid` | RO | `HART_ID` | Hart id (parameter) |
 | `0xF15` | `mconfigptr` | RO | 0 | No configuration structure |
 
-`mstatus` reads `0x00001800` after reset: `MPP` is hard-wired to `11` and the two
-writable bits reset to 0.
+## 4. Register definitions
 
-## 3. Trap and status CSRs
+In a bit map, a bold name is a field, `0` is a reserved bit that reads zero and ignores
+writes. Access codes: **RW** read/write, **RO** read-only, **WARL** write any value, read
+a legal value.
 
-### 3.1 `mstatus` (0x300)
+<!-- BEGIN GENERATED: csr_boxes -->
+#### mstatus
 
-| Bits | Name | Access | Description |
-|---|---|---|---|
-| 31:13 | - | 0 | Reserved |
-| 12:11 | `MPP` | RO = `11` | Previous privilege: machine only |
-| 10:8 | - | 0 | Reserved |
-| 7 | `MPIE` | RW | `MIE` before the last trap; restored to `MIE` by `MRET` |
-| 6:4 | - | 0 | Reserved |
-| 3 | `MIE` | RW | Global machine interrupt enable |
-| 2:0 | - | 0 | Reserved |
+**Machine status** &nbsp;|&nbsp; address `0x300` &nbsp;|&nbsp; RW (WARL) &nbsp;|&nbsp; reset `0x00001800`
 
-Trap entry: `MPIE = MIE; MIE = 0`. `MRET`: `MIE = MPIE; MPIE = 1`. Exceptions
-(ECALL, EBREAK, illegal instruction) are always taken regardless of `MIE`.
-`mstatus` after writing all ones reads `0x00001888`.
+| 31:13 | 12:11 | 10:8 | 7 | 6:4 | 3 | 2:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| 0 | **MPP** | 0 | **MPIE** | 0 | **MIE** | 0 |
 
-### 3.2 `misa` (0x301)
-
-| Bits | Name | Value | Description |
-|---|---|---|---|
-| 31:30 | `MXL` | `01` | XLEN = 32 |
-| 23 | `X` | `XAURIGA_EN` | Non-standard extensions present (Xauriga) |
-| 12 | `M` | `M_EXT_EN` | Integer multiply/divide |
-| 8 | `I` | 1 | RV32I base |
-| others | | 0 | No `A`, `C`, `F`, `D`, `S`, `U` |
-
-Writes are ignored (a legal WARL behavior): the supported set is fixed at
-elaboration. With the defaults `misa = 0x40801100`.
-
-### 3.3 `mie` (0x304) and `mip` (0x344)
-
-| Bit | Name | `mie` | `mip` | Meaning |
+| Bits | Field | Access | Reset | Description |
 |---|---|---|---|---|
-| 11 | `MEIE` / `MEIP` | RW | RO | Machine external interrupt (`irq_external_i`) |
-| 7 | `MTIE` / `MTIP` | RW | RO | Machine timer interrupt (`irq_timer_i`) |
-| 3 | `MSIE` / `MSIP` | RW | RO | Machine software interrupt (`irq_software_i`) |
+| 12:11 | `MPP` | RO | 11 | Previous privilege level. Always machine mode, so it reads `11`. |
+| 7 | `MPIE` | RW | 0 | Interrupt enable before the last trap. Trap entry sets `MPIE = MIE`; `MRET` sets `MIE = MPIE` and `MPIE = 1`. |
+| 3 | `MIE` | RW | 0 | Global machine interrupt enable. Cleared by every trap; exceptions are taken whatever its value. |
 
-All other bits read 0 and ignore writes. `mip` mirrors the three input levels in
-the same cycle; the core cannot clear them, the source must. A write to `mip` is
-legal and has no effect.
+**Use.** Enable or disable interrupts globally. All other bits read 0 and ignore writes, so writing all ones reads back `0x00001888`.
 
-### 3.4 `mtvec` (0x305)
+```asm
+csrsi mstatus, 8        # enable machine interrupts (MIE = 1)
+csrci mstatus, 8        # disable them
+```
 
-| Bits | Name | Description |
-|---|---|---|
-| 31:2 | `BASE` | Trap vector base (word address) |
-| 1 | - | Reads 0 (modes 2 and 3 are reserved) |
-| 0 | `MODE` | 0 = direct: all traps go to `BASE`. 1 = vectored: interrupts go to `BASE + 4 * cause`, exceptions to `BASE` |
+#### misa
 
-Reset value 0: a trap taken before software sets `mtvec` jumps to address
-`0x00000000`.
+**ISA and extensions** &nbsp;|&nbsp; address `0x301` &nbsp;|&nbsp; RO (writes ignored) &nbsp;|&nbsp; reset `0x40801100`
 
-### 3.5 `mscratch` (0x340), `mepc` (0x341), `mcause` (0x342), `mtval` (0x343)
+| 31:30 | 29:24 | 23 | 22:13 | 12 | 11:9 | 8 | 7:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| **MXL** | 0 | **X** | 0 | **M** | 0 | **I** | 0 |
 
-| Register | Behavior |
-|---|---|
-| `mscratch` | 32 read/write bits, no hardware effect |
-| `mepc` | Bits `[1:0]` read 0 (`IALIGN = 32`). Set by hardware on a trap to the address of the interrupted or faulting instruction; `MRET` continues there. For an interrupt the preempted instruction has not executed and runs after `MRET`; for ECALL/EBREAK software normally adds 4 |
-| `mcause` | Bit 31 = interrupt flag; bits `[4:0]` = code; the other bits are zero on hardware writes but readable and writable by software |
-| `mtval` | Illegal instruction: the instruction word. ECALL, EBREAK and interrupts: 0 |
-
-Trap causes:
-
-| Interrupt | Code | Source | Exception | Code |
+| Bits | Field | Access | Reset | Description |
 |---|---|---|---|---|
-| 1 | 3 | Machine software (`irq_software_i`) | 0 | not raised (no misalignment check) |
-| 1 | 7 | Machine timer (`irq_timer_i`) | 2 | Illegal instruction |
-| 1 | 11 | Machine external (`irq_external_i`) | 3 | Breakpoint (EBREAK) |
-| | | | 11 | Environment call from M-mode (ECALL) |
+| 31:30 | `MXL` | RO | 01 | Machine XLEN: 1 = 32 bits. |
+| 23 | `X` | RO | `XAURIGA_EN` | Non-standard extensions present (Xauriga). |
+| 12 | `M` | RO | `M_EXT_EN` | Integer multiply/divide. |
+| 8 | `I` | RO | 1 | RV32I base ISA. |
 
-When several interrupts are pending the priority is external, software, timer.
+**Use.** Discover the implemented ISA. The set is fixed at elaboration; writes are ignored (legal WARL). No `A`, `C`, `F`, `D`, `S` or `U`.
 
-## 4. Counters and performance monitors
+```asm
+csrr  t0, misa
+srli  t0, t0, 12
+andi  t0, t0, 1        # t0 = M extension present
+```
 
-### 4.1 Fixed counters
+#### mie
+
+**Machine interrupt enable** &nbsp;|&nbsp; address `0x304` &nbsp;|&nbsp; RW (WARL) &nbsp;|&nbsp; reset `0x00000000`
+
+| 31:12 | 11 | 10:8 | 7 | 6:4 | 3 | 2:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| 0 | **MEIE** | 0 | **MTIE** | 0 | **MSIE** | 0 |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 11 | `MEIE` | RW | 0 | Machine external interrupt enable (`irq_external_i`). |
+| 7 | `MTIE` | RW | 0 | Machine timer interrupt enable (`irq_timer_i`). |
+| 3 | `MSIE` | RW | 0 | Machine software interrupt enable (`irq_software_i`). |
+
+**Use.** Select which interrupt sources may interrupt the core; a source is taken when its bit is set here, it is pending in `mip` and `mstatus.MIE = 1`.
+
+```asm
+li   t0, (1 << 11) | (1 << 7)
+csrs mie, t0           # enable external and timer interrupts
+```
+
+#### mip
+
+**Machine interrupt pending** &nbsp;|&nbsp; address `0x344` &nbsp;|&nbsp; RO (writes ignored) &nbsp;|&nbsp; reset live inputs
+
+| 31:12 | 11 | 10:8 | 7 | 6:4 | 3 | 2:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| 0 | **MEIP** | 0 | **MTIP** | 0 | **MSIP** | 0 |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 11 | `MEIP` | RO | input | External interrupt request (`irq_external_i`). |
+| 7 | `MTIP` | RO | input | Timer interrupt request (`irq_timer_i`). |
+| 3 | `MSIP` | RO | input | Software interrupt request (`irq_software_i`). |
+
+**Use.** Observe the interrupt request levels. They mirror the inputs in the same cycle; the core cannot clear them, the source must.
+
+```asm
+csrr t0, mip           # poll pending interrupts
+```
+
+#### mtvec
+
+**Trap vector base address** &nbsp;|&nbsp; address `0x305` &nbsp;|&nbsp; RW (WARL) &nbsp;|&nbsp; reset `0x00000000`
+
+| 31:2 | 1 | 0 |
+|:-:|:-:|:-:|
+| **BASE** | **-** | **MODE** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:2 | `BASE` | RW | 0 | Word address of the trap handler or vector table. |
+| 1 | `-` | RO | 0 | Reads 0 (modes 2 and 3 are reserved). |
+| 0 | `MODE` | RW | 0 | 0 = direct: every trap goes to `BASE`. 1 = vectored: interrupts go to `BASE + 4 * cause`, exceptions to `BASE`. |
+
+**Use.** Tell the core where to jump on a trap. A trap taken before software sets it jumps to address 0. With vectored mode, entries for causes 3, 7 and 11 are at `BASE + 0x0C`, `+0x1C` and `+0x2C`.
+
+```asm
+la   t0, trap_entry
+csrw mtvec, t0          # direct mode
+# vectored: la t0, vector_table ; ori t0, t0, 1 ; csrw mtvec, t0
+```
+
+#### mscratch
+
+**Machine scratch** &nbsp;|&nbsp; address `0x340` &nbsp;|&nbsp; RW &nbsp;|&nbsp; reset `0x00000000`
+
+| 31:0 |
+|:-:|
+| **mscratch** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:0 | `mscratch` | RW | 0 | 32 read/write bits with no hardware effect. |
+
+**Use.** Free storage for the trap handler, typically a pointer to a save area, so that a handler can free one register with `csrrw sp, mscratch, sp`.
+
+#### mepc
+
+**Machine exception program counter** &nbsp;|&nbsp; address `0x341` &nbsp;|&nbsp; RW (WARL) &nbsp;|&nbsp; reset `0x00000000`
+
+| 31:2 | 1:0 |
+|:-:|:-:|
+| **mepc** | **-** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:2 | `mepc` | RW | 0 | Address of the interrupted or faulting instruction (word aligned). |
+| 1:0 | `-` | RO | 0 | Always 0 (`IALIGN = 32`). |
+
+**Use.** Where `MRET` returns. For an interrupt it is the preempted instruction, which has not executed and runs after `MRET`; for ECALL, EBREAK and illegal instructions it is the instruction itself, so a handler that should skip it adds 4.
+
+```asm
+csrr t1, mepc
+addi t1, t1, 4
+csrw mepc, t1         # skip the ECALL on return
+```
+
+#### mcause
+
+**Machine trap cause** &nbsp;|&nbsp; address `0x342` &nbsp;|&nbsp; RW &nbsp;|&nbsp; reset `0x00000000`
+
+| 31 | 30:5 | 4:0 |
+|:-:|:-:|:-:|
+| **Interrupt** | **-** | **Code** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31 | `Interrupt` | RW | 0 | 1 if the trap is an interrupt, 0 for an exception. |
+| 30:5 | `-` | RW | 0 | Zero when written by hardware. |
+| 4:0 | `Code` | RW | 0 | Trap code (below). |
+
+**Use.** Identify the trap source. Codes: interrupt 3 machine software, 7 machine timer, 11 machine external; exception 2 illegal instruction, 3 breakpoint, 11 environment call from M-mode. When several interrupts are pending the priority is external, software, timer.
+
+```asm
+csrr t0, mcause
+bgez t0, exception     # bit 31 clear: exception
+```
+
+#### mtval
+
+**Machine trap value** &nbsp;|&nbsp; address `0x343` &nbsp;|&nbsp; RW &nbsp;|&nbsp; reset `0x00000000`
+
+| 31:0 |
+|:-:|
+| **mtval** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:0 | `mtval` | RW | 0 | Trap-specific information. |
+
+**Use.** Illegal instruction (including illegal CSR access): the instruction word. ECALL, EBREAK and interrupts: 0.
+
+#### mcycle, mcycleh
+
+**Cycle counter (low and high halves)** &nbsp;|&nbsp; address `0xB00 / 0xB80` &nbsp;|&nbsp; RW &nbsp;|&nbsp; reset `0`
+
+| 31:0 |
+|:-:|
+| **mcycle[31:0] / mcycle[63:32]** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:0 | `mcycle[31:0] / mcycle[63:32]` | RW | 0 | `mcycle` (0xB00) holds the low half and `mcycleh` (0xB80) the high half of the 64-bit count. |
+
+**Use.** Counts every clock cycle after reset, including stalls, bubbles and debug halt, unless `mcountinhibit.CY` is set. Read-only aliases: `cycle` (`0xC00`) and `cycleh` (`0xC80`).
+
+```asm
+# 64-bit read without tearing
+1: csrr t1, mcycleh
+   csrr t0, mcycle
+   csrr t2, mcycleh
+   bne  t1, t2, 1b
+```
+
+#### minstret, minstreth
+
+**Retired-instruction counter (low and high halves)** &nbsp;|&nbsp; address `0xB02 / 0xB82` &nbsp;|&nbsp; RW &nbsp;|&nbsp; reset `0`
+
+| 31:0 |
+|:-:|
+| **minstret[31:0] / minstret[63:32]** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:0 | `minstret[31:0] / minstret[63:32]` | RW | 0 | `minstret` (0xB02) low half, `minstreth` (0xB82) high half. |
+
+**Use.** Counts instructions that leave the execute stage without trapping. ECALL, EBREAK, illegal instructions and interrupt-preempted instructions do not count; `MRET` and CSR instructions do. A CSR write to the counter wins over the increment of the same instruction. Read-only aliases: `instret` (`0xC02`) and `instreth` (`0xC82`).
+
+```asm
+csrr a, minstret
+# ... n instructions ...
+csrr b, minstret       # b - a = n + 1
+```
+
+#### mhpmcounter3 ... mhpmcounter31, mhpmcounter3h ... mhpmcounter31h
+
+**Programmable event counters (low and high halves)** &nbsp;|&nbsp; address `0xB03 - 0xB1F / 0xB83 - 0xB9F` &nbsp;|&nbsp; RW &nbsp;|&nbsp; reset `0`
+
+| 31:0 |
+|:-:|
+| **count[31:0] / count[63:32]** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:0 | `count[31:0] / count[63:32]` | RW | 0 | `mhpmcounterN` (0xB00 + N) low half and `mhpmcounterNh` (0xB80 + N) high half for N = 3 .. 2 + `HPM_COUNTERS`. |
+
+**Use.** Each counter increments in every cycle in which at least one event selected in `mhpmeventN` is active. Counters beyond `HPM_COUNTERS` do not exist: access is an illegal CSR access.
+
+#### mhpmevent3 ... mhpmevent31
+
+**Event selectors** &nbsp;|&nbsp; address `0x323 - 0x33F` &nbsp;|&nbsp; RW (WARL) &nbsp;|&nbsp; reset `0x00000000`
+
+| 31:13 | 12:0 |
+|:-:|:-:|
+| 0 | **events** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 12:0 | `events` | RW | 0 | One bit per event (table in Section 5). Bits above 12 read 0. |
+
+**Use.** Select the events counted by `mhpmcounterN`. A selector of 0 holds the counter. Several events selected together count a cycle once.
+
+#### mcountinhibit
+
+**Counter inhibit** &nbsp;|&nbsp; address `0x320` &nbsp;|&nbsp; RW (WARL) &nbsp;|&nbsp; reset `0x00000000`
+
+| 31:3 | 2 | 1 | 0 |
+|:-:|:-:|:-:|:-:|
+| **HPM** | **IR** | **-** | **CY** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:3 | `HPM` | RW | 0 | Bit `3 + n` stops `mhpmcounter(3 + n)`; only bits for existing counters are implemented (mask `0x7D` with four counters). |
+| 2 | `IR` | RW | 0 | Stops `minstret`. |
+| 1 | `-` | RO | 0 | Reads 0 (no `time` counter). |
+| 0 | `CY` | RW | 0 | Stops `mcycle`. |
+
+**Use.** Freeze counters to take an exact measurement or save power in a counter-heavy build. A change takes effect from the cycle after the write.
+
+```asm
+csrwi mcountinhibit, 1   # stop mcycle
+csrw   mcountinhibit, x0  # run all counters
+```
+
+#### mvendorid
+
+**Vendor id** &nbsp;|&nbsp; address `0xF11` &nbsp;|&nbsp; RO &nbsp;|&nbsp; reset `0`
+
+| 31:0 |
+|:-:|
+| **mvendorid** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:0 | `mvendorid` | RO | 0 | Not assigned. |
+
+**Use.** Identification.
+
+#### marchid
+
+**Architecture id** &nbsp;|&nbsp; address `0xF12` &nbsp;|&nbsp; RO &nbsp;|&nbsp; reset `0`
+
+| 31:0 |
+|:-:|
+| **marchid** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:0 | `marchid` | RO | 0 | Not assigned. |
+
+**Use.** Identification.
+
+#### mimpid
+
+**Implementation id** &nbsp;|&nbsp; address `0xF13` &nbsp;|&nbsp; RO &nbsp;|&nbsp; reset `0x00010000`
+
+| 31:0 |
+|:-:|
+| **mimpid** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:0 | `mimpid` | RO | `0x00010000` | Implementation revision 1.0. |
+
+**Use.** Identification.
+
+#### mhartid
+
+**Hart id** &nbsp;|&nbsp; address `0xF14` &nbsp;|&nbsp; RO &nbsp;|&nbsp; reset `HART_ID`
+
+| 31:0 |
+|:-:|
+| **mhartid** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:0 | `mhartid` | RO | `HART_ID` | Hart number (parameter; 0 in the SoC). |
+
+**Use.** Identify the hart in multi-hart code. The core is single-hart.
+
+#### mconfigptr
+
+**Configuration pointer** &nbsp;|&nbsp; address `0xF15` &nbsp;|&nbsp; RO &nbsp;|&nbsp; reset `0`
+
+| 31:0 |
+|:-:|
+| **mconfigptr** |
+
+| Bits | Field | Access | Reset | Description |
+|---|---|---|---|---|
+| 31:0 | `mconfigptr` | RO | 0 | No configuration data structure. |
+
+**Use.** Identification.
+<!-- END GENERATED: csr_boxes -->
+
+## 5. Performance monitors
+
+### 5.1 Counter behavior
 
 | Counter | Counts | Notes |
 |---|---|---|
 | `mcycle`/`mcycleh` | every clock cycle after reset | includes stalls, bubbles, debug halt |
-| `minstret`/`minstreth` | instructions that retire | an instruction retires when it leaves the execute stage without trapping. ECALL, EBREAK, illegal instructions and interrupt-preempted instructions do not retire; MRET and CSR instructions do. A CSR write to the counter wins over the increment of the same instruction |
+| `minstret`/`minstreth` | instructions that retire | an instruction retires when it leaves the execute stage without trapping |
+| `mhpmcounterN`/`N h` | selected events | `HPM_COUNTERS` (0 to 29, default 4) counters starting at `mhpmcounter3` |
 
-Both are 64 bits; the low half rolls into the high half. `cycle`, `cycleh`,
-`instret`, `instreth` read the same values (read-only). Because the CSR is read as
-the instruction executes, `csrr a, minstret` then `n` instructions then
-`csrr b, minstret` gives `b - a = n + 1`.
+All counters are 64 bits; the low half rolls into the high half. Because a CSR is read
+as the instruction executes, `csrr a, minstret`, `n` instructions, `csrr b, minstret`
+gives `b - a = n + 1`.
 
-### 4.2 Programmable counters
+A programmable counter increments in every cycle in which **at least one** selected
+event is active, so two events selected together that occur in the same cycle count
+once. A counter whose selector is 0 holds its value. An access to a counter or selector
+beyond `HPM_COUNTERS` is an illegal CSR access.
 
-`HPM_COUNTERS` (0 to 29, default 4) counters `mhpmcounter3` to
-`mhpmcounter(2 + HPM_COUNTERS)`, each 64 bits, each with a selector
-`mhpmeventN`. A counter increments in every cycle in which **at least one**
-selected event is active, so two selected events in one cycle count once. A counter
-whose selector is 0 holds its value. An access to a counter or selector beyond
-`HPM_COUNTERS` is an illegal CSR access.
+### 5.2 Events
 
 `mhpmeventN` selects events by bit; bits above 12 read 0.
 
@@ -176,23 +464,11 @@ whose selector is 0 holds its value. An access to a counter or selector beyond
 | 11 | Interrupt | an interrupt is taken |
 | 12 | CSR | a CSR instruction retires |
 
-Event 6 depends on instruction timing: with instruction-side wait states the
-consumer may not be fetched when the load leaves decode, in which case no bubble is
-needed and none is counted.
+Event 6 depends on instruction timing: with instruction-side wait states the consumer may
+not be fetched when the load leaves decode, in which case no bubble is needed and none
+is counted.
 
-### 4.3 `mcountinhibit` (0x320)
-
-| Bit | Name | Description |
-|---|---|---|
-| 0 | `CY` | Stops `mcycle` |
-| 2 | `IR` | Stops `minstret` |
-| `3 + n` | `HPMn` | Stops `mhpmcounter(3 + n)` for `n < HPM_COUNTERS` |
-| others | | Read 0, ignore writes |
-
-A bit takes effect from the cycle after the write. With four counters the writable
-mask is `0x0000007D`.
-
-### 4.4 Example
+### 5.3 Example
 
 Count loads, stores and taken branches in a code region and read the results:
 
@@ -216,27 +492,41 @@ Count loads, stores and taken branches in a code region and read the results:
     csrr  a2, mhpmcounter5
 ```
 
-Counters count from the cycle after their selector is written and stop in the cycle
-after it is cleared, so the CSR instructions that arm or stop a counter may
-themselves be counted by it; [`hpm.S`](../verify/compliance/isa/directed/hpm.S) derives
-exact counts including those instructions.
+Counters count from the cycle after their selector is written and stop in the cycle after
+it is cleared, so the CSR instructions that arm or stop a counter may themselves be
+counted by it; [`hpm.S`](../verify/compliance/isa/directed/hpm.S) derives exact counts
+including those instructions.
 
-## 5. Identification
+## 6. CSR instruction forms and pseudo-instructions
 
-| Register | Value | Meaning |
+The six CSR instructions (boxes in [`isa_reference.md`](isa_reference.md) Section 5.7)
+have the I-type layout:
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *csr* | *rs1* / *uimm* | `001`..`111` | *rd* | `1110011` |
+
+| Pseudo-instruction | Expands to | Use |
 |---|---|---|
-| `mvendorid` | 0 | Not registered with a vendor id |
-| `marchid` | 0 | Not registered with an architecture id |
-| `mimpid` | `0x00010000` | Implementation revision 1.0 |
-| `mhartid` | `HART_ID` | Hart id; 0 in the SoC |
-| `mconfigptr` | 0 | No configuration data structure |
+| `csrr rd, csr` | `csrrs rd, csr, x0` | Read a CSR |
+| `csrw csr, rs` | `csrrw x0, csr, rs` | Write a CSR |
+| `csrs csr, rs` | `csrrs x0, csr, rs` | Set bits |
+| `csrc csr, rs` | `csrrc x0, csr, rs` | Clear bits |
+| `csrwi csr, imm` | `csrrwi x0, csr, imm` | Write a 5-bit constant |
+| `csrsi csr, imm` | `csrrsi x0, csr, imm` | Set bits with a constant |
+| `csrci csr, imm` | `csrrci x0, csr, imm` | Clear bits with a constant |
+| `rdcycle rd` | `csrrs rd, cycle, x0` | Read the cycle counter |
+| `rdinstret rd` | `csrrs rd, instret, x0` | Read the retired-instruction counter |
 
-## 6. Verification
+## 7. Verification
 
-[`csr_access.S`](../verify/compliance/isa/directed/csr_access.S) checks the WARL
-masks, all CSR instruction forms, the identification registers, 64-bit counters and
+[`csr_access.S`](../verify/compliance/isa/directed/csr_access.S) checks the WARL masks,
+all CSR instruction forms, the identification registers, 64-bit counters and
 `mcountinhibit`; [`illegal_inst.S`](../verify/compliance/isa/directed/illegal_inst.S)
-checks the illegal-access rules; [`hpm.S`](../verify/compliance/isa/directed/hpm.S)
-checks every event; [`config.S`](../verify/compliance/isa/directed/config.S) checks
-`HART_ID`, `misa` and which counters exist for `HPM_COUNTERS` = 0, 1, 2 and 29.
-Run commands are in [`verify_spec.md`](verify_spec.md).
+checks the illegal-access rules; [`hpm.S`](../verify/compliance/isa/directed/hpm.S) checks
+every event; [`config.S`](../verify/compliance/isa/directed/config.S) checks `HART_ID`,
+`misa` and which counters exist for `HPM_COUNTERS` = 0, 1, 2 and 29. Run commands are in
+[`verify_spec.md`](verify_spec.md).
+
+The register boxes in Section 4 are generated by [`gen_reference.py`](gen_reference.py)
+(`python3 hw/core/doc/gen_reference.py`).

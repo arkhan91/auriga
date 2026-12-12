@@ -93,3 +93,5 @@ reported by the core interface.
 - Verification requirements and regression status: [`doc/verify_spec.md`](doc/verify_spec.md)
 - Waveform sources and renderer: [`doc/wavedrom/`](doc/wavedrom),
   [`doc/render_waveforms.py`](doc/render_waveforms.py)
+- Instruction and CSR boxes are generated and checked against the assembler by
+  [`doc/gen_reference.py`](doc/gen_reference.py)

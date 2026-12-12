@@ -1,10 +1,16 @@
 # Auriga Core Instruction Set Reference
 
-Instruction set of the Auriga core as implemented by `hw/core/rtl`: RV32I, the M
-extension, Zicsr, the machine-mode system instructions, and the Xauriga custom
-instructions. Architecture, interfaces and timing context are in
+Every instruction of the Auriga core as implemented by [`hw/core/rtl`](../rtl): RV32I,
+the M extension, Zicsr, the machine-mode system instructions, and the Xauriga custom
+instructions. Each instruction has a box with its bit fields, assembler syntax,
+operation, use and latency. Architecture, interfaces and timing context are in
 [`riscv_spec.md`](riscv_spec.md); CSR definitions are in
 [`csr_reference.md`](csr_reference.md).
+
+The instruction semantics follow the RISC-V Unprivileged and Privileged
+specifications ([references](riscv_spec.md#14-references)); this page documents what the
+Auriga implementation does, including its latencies, its reserved-encoding behavior and
+the non-standard Xauriga extension.
 
 ## 1. Summary
 
@@ -19,28 +25,56 @@ instructions. Architecture, interfaces and timing context are in
 | Not implemented | C (compressed), A, F, D, B, Zifencei semantics, S/U modes, SRET | Reserved encodings trap as illegal instructions |
 
 `misa` reads `0x40801100` with both options on (MXL = 1, I, M, X). The core has
-`XLEN = 32`, 32 integer registers, a fixed 32-bit instruction length (`IALIGN = 32`)
-and little-endian memory access.
+`XLEN = 32`, 32 integer registers (`x0` is hard-wired to zero), a fixed 32-bit
+instruction length (`IALIGN = 32`) and little-endian memory access.
 
 Every encoding not listed here is an illegal instruction: it raises an exception
-with `mcause = 2` and `mtval` = the instruction word (see Section 8).
+with `mcause = 2` and `mtval` = the instruction word (Section 7).
 
 ## 2. Instruction formats
 
-All instructions are 32 bits wide with bits `[1:0] = 11`. Register fields are
-`rd = [11:7]`, `rs1 = [19:15]`, `rs2 = [24:20]`.
+All instructions are 32 bits wide with bits `[1:0] = 11`. The register fields are in
+the same place in every format: `rd = [11:7]`, `rs1 = [19:15]`, `rs2 = [24:20]`,
+`funct3 = [14:12]`, `opcode = [6:0]`. Immediates are always sign-extended from bit 31.
 
-| Format | [31:25] | [24:20] | [19:15] | [14:12] | [11:7] | [6:0] |
-|---|---|---|---|---|---|---|
-| R | funct7 | rs2 | rs1 | funct3 | rd | opcode |
-| I | imm[11:5] | imm[4:0] | rs1 | funct3 | rd | opcode |
-| S | imm[11:5] | rs2 | rs1 | funct3 | imm[4:0] | opcode |
-| B | imm[12], imm[10:5] | rs2 | rs1 | funct3 | imm[4:1], imm[11] | opcode |
-| U | imm[31:12] (bits [31:12]) ||||| opcode, rd in [11:7] |
-| J | imm[20], imm[10:1], imm[11], imm[19:12] (bits [31:12]) ||||| opcode, rd in [11:7] |
+**R-type** register-register operations
 
-The same information as immediate construction, as implemented by
-`decode_immediate` in [`core_decoder_rv32m.sv`](../rtl/core_decoder_rv32m.sv):
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| *funct7* | *rs2* | *rs1* | *funct3* | *rd* | *opcode* |
+
+**I-type** register-immediate, loads, JALR, CSR and system instructions
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | *funct3* | *rd* | *opcode* |
+
+**S-type** stores
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:5]* | *rs2* | *rs1* | *funct3* | *imm[4:0]* | *opcode* |
+
+**B-type** conditional branches
+
+| 31 | 30:25 | 24:20 | 19:15 | 14:12 | 11:8 | 7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[12]* | *imm[10:5]* | *rs2* | *rs1* | *funct3* | *imm[4:1]* | *imm[11]* | *opcode* |
+
+**U-type** upper immediates
+
+| 31:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|
+| *imm[31:12]* | *rd* | *opcode* |
+
+**J-type** JAL
+
+| 31 | 30:21 | 20 | 19:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[20]* | *imm[10:1]* | *imm[11]* | *imm[19:12]* | *rd* | *opcode* |
+
+Immediate construction, as implemented by `decode_immediate` in
+[`core_decoder_rv32m.sv`](../rtl/core_decoder_rv32m.sv):
 
 | Format | Immediate | Used by |
 |---|---|---|
@@ -51,232 +85,1131 @@ The same information as immediate construction, as implemented by
 | J | `signext({inst[31], inst[19:12], inst[20], inst[30:21], 1'b0})` | JAL |
 | CSR | `zeroext(inst[19:15])` | CSRRWI, CSRRSI, CSRRCI |
 
-## 3. Timing conventions
+In an instruction box, a value in backticks (for example `0110011`) is a fixed field
+that the decoder checks; an italic name is an operand.
 
-The pipeline is described in [`riscv_spec.md`](riscv_spec.md) Section 2. The
-numbers in this document are for a memory that answers in the request cycle
-(`inst_grnt_i` and `data_mem_grnt_i` high with data valid); every wait state adds
-cycles as stated in Section 9.
+## 3. Opcode map
+
+| `inst[6:2]` | `opcode` | Name | Instructions |
+|---|---|---|---|
+| `00000` | `0000011` | LOAD | LB, LH, LW, LBU, LHU |
+| `00011` | `0001111` | MISC-MEM | FENCE, FENCE.I |
+| `00100` | `0010011` | OP-IMM | ADDI, SLTI, SLTIU, XORI, ORI, ANDI, SLLI, SRLI, SRAI |
+| `00101` | `0010111` | AUIPC | AUIPC |
+| `01000` | `0100011` | STORE | SB, SH, SW |
+| `01100` | `0110011` | OP | ADD, SUB, SLL, SLT, SLTU, XOR, SRL, SRA, OR, AND, M extension |
+| `01101` | `0110111` | LUI | LUI |
+| `11000` | `1100011` | BRANCH | BEQ, BNE, BLT, BGE, BLTU, BGEU |
+| `11001` | `1100111` | JALR | JALR |
+| `11011` | `1101111` | JAL | JAL |
+| `11100` | `1110011` | SYSTEM | ECALL, EBREAK, MRET, WFI, CSRRW, CSRRS, CSRRC, CSRRWI, CSRRSI, CSRRCI |
+| `00010` | `0001011` | custom-0 | Xauriga (AUR.*) |
+
+Other custom opcodes (`0101011`, `1011011`, `1111011`) and the floating-point, atomic
+and compressed spaces are illegal.
+
+## 4. Timing conventions
+
+The pipeline is described in [`riscv_spec.md`](riscv_spec.md) Section 2. The numbers in
+this document are for a memory that answers in the request cycle (`inst_grnt_i` and
+`data_mem_grnt_i` high with data valid); every wait state adds cycles as stated in
+Section 6.
 
 * **Cycles** is the distance, in clock cycles, between the execute slot of this
-  instruction and the execute slot of the next independent instruction that is
-  fetched in sequence. A value of 1 means the pipeline is not interrupted.
-* **Use penalty** is the number of bubbles inserted when the very next
-  instruction reads the result.
+  instruction and the execute slot of the next independent instruction fetched in
+  sequence. `1` means the pipeline is not interrupted. `w` is the number of bus wait
+  cycles. For branches the two values are taken / not taken.
+* Results are forwarded; a **use penalty** exists only for loads (one bubble when the
+  next instruction reads the loaded register).
 
 These values are checked cycle-exactly by the directed test
-[`timing.S`](../verify/compliance/isa/directed/timing.S), which reads `mcycle`
-around each sequence.
+[`timing.S`](../verify/compliance/isa/directed/timing.S), which reads `mcycle` around
+each sequence.
 
-## 4. RV32I
+## 5. Instruction reference
 
-### 4.1 Upper immediates and jumps
-
-| Instruction | Format | Encoding (opcode / funct3) | Operation | Cycles | Use penalty |
-|---|---|---|---|---|---|
-| `LUI rd, imm` | U | `0110111` | `rd = imm << 12` | 1 | 0 |
-| `AUIPC rd, imm` | U | `0010111` | `rd = pc + (imm << 12)` | 1 | 0 |
-| `JAL rd, offset` | J | `1101111` | `rd = pc + 4; pc = pc + offset` | 4 | 0 |
-| `JALR rd, offset(rs1)` | I | `1100111` / `000` | `rd = pc + 4; pc = (rs1 + offset) & ~1` | 4 | 0 |
-
-A jump redirects the fetch address from the memory-stage register, so the three
-instructions fetched behind it are squashed (Section 4.4 of the specification).
-The link value is written even when a jump is held by a stall. Jump targets that
-are not four-byte aligned are not detected (there is no instruction-address-misaligned
-exception).
-
-### 4.2 Conditional branches
-
-All are B-format, opcode `1100011`. The condition is evaluated in execute from
-the forwarded `rs1` and `rs2`.
-
-| Instruction | funct3 | Condition | Cycles taken / not taken |
-|---|---|---|---|
-| `BEQ rs1, rs2, offset` | `000` | `rs1 == rs2` | 4 / 1 |
-| `BNE rs1, rs2, offset` | `001` | `rs1 != rs2` | 4 / 1 |
-| `BLT rs1, rs2, offset` | `100` | `rs1 < rs2` signed | 4 / 1 |
-| `BGE rs1, rs2, offset` | `101` | `rs1 >= rs2` signed | 4 / 1 |
-| `BLTU rs1, rs2, offset` | `110` | `rs1 < rs2` unsigned | 4 / 1 |
-| `BGEU rs1, rs2, offset` | `111` | `rs1 >= rs2` unsigned | 4 / 1 |
-
-funct3 `010` and `011` are reserved (illegal instruction). There is no branch
-predictor: fetch is sequential and a taken branch costs three bubbles.
-
-### 4.3 Loads and stores
-
-I-format loads use opcode `0000011`; S-format stores use `0100011`. The effective
-address is `rs1 + signext(imm)`. Data is little-endian. See Section 5 of the
-specification for the lane mapping.
-
-| Instruction | funct3 | Operation | Cycles | Use penalty |
+<!-- BEGIN GENERATED: instructions -->
+| Instruction | Format | Extension | Cycles | Summary |
 |---|---|---|---|---|
-| `LB rd, offset(rs1)` | `000` | `rd = signext(mem8[addr])` | 1 | 1 |
-| `LH rd, offset(rs1)` | `001` | `rd = signext(mem16[addr])` | 1 | 1 |
-| `LW rd, offset(rs1)` | `010` | `rd = mem32[addr]` | 1 | 1 |
-| `LBU rd, offset(rs1)` | `100` | `rd = zeroext(mem8[addr])` | 1 | 1 |
-| `LHU rd, offset(rs1)` | `101` | `rd = zeroext(mem16[addr])` | 1 | 1 |
-| `SB rs2, offset(rs1)` | `000` | `mem8[addr] = rs2[7:0]` | 1 | n/a |
-| `SH rs2, offset(rs1)` | `001` | `mem16[addr] = rs2[15:0]` | 1 | n/a |
-| `SW rs2, offset(rs1)` | `010` | `mem32[addr] = rs2` | 1 | n/a |
+| [LUI](#lui) | U-type | RV32I | 1 | Load a 20-bit constant into the upper bits of `rd` and clear the low 12 bits |
+| [AUIPC](#auipc) | U-type | RV32I | 1 | Add a 20-bit upper immediate to the address of this instruction |
+| [JAL](#jal) | J-type | RV32I | 4 | Jump to `pc + offset` (range +/-1 MiB) and save the return address |
+| [JALR](#jalr) | I-type | RV32I | 4 | Indirect jump or call through a register; `jalr x0, 0(x1)` is `ret` |
+| [BEQ](#beq) | B-type | RV32I | 4 / 1 | Branch if the two registers are equal |
+| [BNE](#bne) | B-type | RV32I | 4 / 1 | Branch if the two registers differ (loop back-edges) |
+| [BLT](#blt) | B-type | RV32I | 4 / 1 | Branch if `rs1` is less than `rs2`, signed |
+| [BGE](#bge) | B-type | RV32I | 4 / 1 | Branch if `rs1` is greater than or equal to `rs2`, signed |
+| [BLTU](#bltu) | B-type | RV32I | 4 / 1 | Branch if `rs1` is less than `rs2`, unsigned (bounds checks) |
+| [BGEU](#bgeu) | B-type | RV32I | 4 / 1 | Branch if `rs1` is greater than or equal to `rs2`, unsigned |
+| [LB](#lb) | I-type | RV32I | 1 + w | Load a byte and sign-extend it |
+| [LH](#lh) | I-type | RV32I | 1 + w | Load a halfword and sign-extend it |
+| [LW](#lw) | I-type | RV32I | 1 + w | Load a 32-bit word |
+| [LBU](#lbu) | I-type | RV32I | 1 + w | Load a byte and zero-extend it |
+| [LHU](#lhu) | I-type | RV32I | 1 + w | Load a halfword and zero-extend it |
+| [SB](#sb) | S-type | RV32I | 1 + w | Store the low byte of `rs2` |
+| [SH](#sh) | S-type | RV32I | 1 + w | Store the low halfword of `rs2` |
+| [SW](#sw) | S-type | RV32I | 1 + w | Store the 32-bit register `rs2` |
+| [ADDI](#addi) | I-type | RV32I | 1 | Add a constant |
+| [SLTI](#slti) | I-type | RV32I | 1 | Set `rd` to 1 if `rs1` is less than the immediate, signed |
+| [SLTIU](#sltiu) | I-type | RV32I | 1 | Set `rd` to 1 if `rs1` is less than the sign-extended immediate, unsigned |
+| [XORI](#xori) | I-type | RV32I | 1 | Bitwise XOR with a constant |
+| [ORI](#ori) | I-type | RV32I | 1 | Bitwise OR with a constant (set bits) |
+| [ANDI](#andi) | I-type | RV32I | 1 | Bitwise AND with a constant (mask bits) |
+| [SLLI](#slli) | I-type (shift) | RV32I | 1 | Shift left by a constant (multiply by a power of two) |
+| [SRLI](#srli) | I-type (shift) | RV32I | 1 | Logical shift right by a constant (zero fill) |
+| [SRAI](#srai) | I-type (shift) | RV32I | 1 | Arithmetic shift right by a constant (sign fill) |
+| [ADD](#add) | R-type | RV32I | 1 | Add two registers |
+| [SUB](#sub) | R-type | RV32I | 1 | Subtract `rs2` from `rs1` |
+| [SLL](#sll) | R-type | RV32I | 1 | Shift left by the low 5 bits of `rs2` |
+| [SLT](#slt) | R-type | RV32I | 1 | Set `rd` to 1 if `rs1` is less than `rs2`, signed |
+| [SLTU](#sltu) | R-type | RV32I | 1 | Set `rd` to 1 if `rs1` is less than `rs2`, unsigned |
+| [XOR](#xor) | R-type | RV32I | 1 | Bitwise exclusive OR |
+| [SRL](#srl) | R-type | RV32I | 1 | Logical shift right by the low 5 bits of `rs2` |
+| [SRA](#sra) | R-type | RV32I | 1 | Arithmetic shift right by the low 5 bits of `rs2` |
+| [OR](#or) | R-type | RV32I | 1 | Bitwise OR |
+| [AND](#and) | R-type | RV32I | 1 | Bitwise AND |
+| [MUL](#mul) | R-type | M | 2 | Low 32 bits of the product |
+| [MULH](#mulh) | R-type | M | 2 | High 32 bits of the signed x signed product |
+| [MULHSU](#mulhsu) | R-type | M | 2 | High 32 bits of the signed x unsigned product |
+| [MULHU](#mulhu) | R-type | M | 2 | High 32 bits of the unsigned x unsigned product |
+| [DIV](#div) | R-type | M | 2 | Signed division, rounded toward zero |
+| [DIVU](#divu) | R-type | M | 2 | Unsigned division |
+| [REM](#rem) | R-type | M | 2 | Signed remainder (sign of the dividend) |
+| [REMU](#remu) | R-type | M | 2 | Unsigned remainder |
+| [CSRRW](#csrrw) | I-type (CSR) | Zicsr | 1 | Swap: write `rs1` to the CSR and return the old value |
+| [CSRRS](#csrrs) | I-type (CSR) | Zicsr | 1 | Set the bits given by `rs1` |
+| [CSRRC](#csrrc) | I-type (CSR) | Zicsr | 1 | Clear the bits given by `rs1` |
+| [CSRRWI](#csrrwi) | I-type (CSR immediate) | Zicsr | 1 | Write a 5-bit constant |
+| [CSRRSI](#csrrsi) | I-type (CSR immediate) | Zicsr | 1 | Set bits with a 5-bit constant (`csrsi mstatus, 8` enables interrupts) |
+| [CSRRCI](#csrrci) | I-type (CSR immediate) | Zicsr | 1 | Clear bits with a 5-bit constant (`csrci mstatus, 8` disables interrupts) |
+| [ECALL](#ecall) | I-type (system) | RV32I | trap | Request a service from the machine-mode handler (environment call) |
+| [EBREAK](#ebreak) | I-type (system) | RV32I | trap | Breakpoint trap for software debuggers |
+| [MRET](#mret) | I-type (system) | Privileged | 3 | Return from a machine-mode trap or interrupt handler |
+| [WFI](#wfi) | I-type (system) | Privileged | 1 | Hint that the hart may wait for an interrupt |
+| [FENCE](#fence) | I-type (fence) | RV32I | 1 | Order memory and I/O accesses |
+| [FENCE.I](#fencei) | I-type | Zifencei | 1 | Synchronize the instruction stream with prior stores (Zifencei) |
+| [AUR.ABS](#aurabs) | R-type | Xauriga | 1 | Absolute value of a signed integer |
+| [AUR.MIN](#aurmin) | R-type | Xauriga | 1 | Signed minimum (clamping) |
+| [AUR.MAX](#aurmax) | R-type | Xauriga | 1 | Signed maximum |
+| [AUR.MINU](#aurminu) | R-type | Xauriga | 1 | Unsigned minimum |
+| [AUR.MAXU](#aurmaxu) | R-type | Xauriga | 1 | Unsigned maximum |
+| [AUR.CLZ](#aurclz) | R-type | Xauriga | 1 | Count leading zero bits (normalization, log2) |
+| [AUR.CNT](#aurcnt) | R-type | Xauriga | 1 | Population count: number of set bits (parity, bitmap occupancy) |
+| [AUR.REV8](#aurrev8) | R-type | Xauriga | 1 | Reverse the byte order (big/little-endian conversion) |
 
-* Loads with funct3 `011`, `110`, `111` and stores with funct3 above `010` are
-  reserved (illegal instruction); they never reach the bus.
-* A load into `x0` never causes a use penalty.
-* The consumer of a load is also a consumer when it only uses the value as store
-  data (`lw x5, 0(x1)` then `sw x5, 8(x1)` waits one cycle).
-* Add `w` cycles for an access that the bus holds for `w` wait states.
-* Misaligned addresses are not detected: a halfword access ignores address bit 0
-  and a word access ignores address bits `[1:0]` on the lane selection; software must
-  align data (no `ma_data` support).
+### 5.1 Upper immediates and jumps
 
-### 4.4 Integer register-immediate and register-register
+Constants, position-independent addressing and unconditional control transfer. A jump redirects fetch from the memory-stage register, so the three instructions fetched behind it are squashed and a jump costs four cycles. Jump targets must be four-byte aligned; a misaligned target is not detected.
 
-OP-IMM is opcode `0010011`, OP is `0110011`. Each takes one cycle and its result
-is forwarded without penalty.
+#### LUI
 
-| Instruction | Format | funct7 / imm[11:5] | funct3 | Operation |
-|---|---|---|---|---|
-| `ADDI rd, rs1, imm` | I | - | `000` | `rd = rs1 + imm` |
-| `SLTI rd, rs1, imm` | I | - | `010` | `rd = (rs1 <s imm) ? 1 : 0` |
-| `SLTIU rd, rs1, imm` | I | - | `011` | `rd = (rs1 <u imm) ? 1 : 0` |
-| `XORI rd, rs1, imm` | I | - | `100` | `rd = rs1 ^ imm` |
-| `ORI rd, rs1, imm` | I | - | `110` | `rd = rs1 \| imm` |
-| `ANDI rd, rs1, imm` | I | - | `111` | `rd = rs1 & imm` |
-| `SLLI rd, rs1, shamt` | I | `0000000` | `001` | `rd = rs1 << shamt[4:0]` |
-| `SRLI rd, rs1, shamt` | I | `0000000` | `101` | `rd = rs1 >>u shamt[4:0]` |
-| `SRAI rd, rs1, shamt` | I | `0100000` | `101` | `rd = rs1 >>s shamt[4:0]` |
-| `ADD rd, rs1, rs2` | R | `0000000` | `000` | `rd = rs1 + rs2` |
-| `SUB rd, rs1, rs2` | R | `0100000` | `000` | `rd = rs1 - rs2` |
-| `SLL rd, rs1, rs2` | R | `0000000` | `001` | `rd = rs1 << rs2[4:0]` |
-| `SLT rd, rs1, rs2` | R | `0000000` | `010` | `rd = (rs1 <s rs2) ? 1 : 0` |
-| `SLTU rd, rs1, rs2` | R | `0000000` | `011` | `rd = (rs1 <u rs2) ? 1 : 0` |
-| `XOR rd, rs1, rs2` | R | `0000000` | `100` | `rd = rs1 ^ rs2` |
-| `SRL rd, rs1, rs2` | R | `0000000` | `101` | `rd = rs1 >>u rs2[4:0]` |
-| `SRA rd, rs1, rs2` | R | `0100000` | `101` | `rd = rs1 >>s rs2[4:0]` |
-| `OR rd, rs1, rs2` | R | `0000000` | `110` | `rd = rs1 \| rs2` |
-| `AND rd, rs1, rs2` | R | `0000000` | `111` | `rd = rs1 & rs2` |
+`lui rd, imm` &nbsp;|&nbsp; U-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
 
-Reserved: shift-immediate encodings with any other upper bits than shown, and
-OP encodings with funct7 other than `0000000`, `0100000` (only for ADD/SUB and
-SRL/SRA) or, when M is enabled, `0000001`.
+| 31:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|
+| *imm[31:12]* | *rd* | `0110111` |
 
-## 5. M extension
+| | |
+|---|---|
+| **Use** | Load a 20-bit constant into the upper bits of `rd` and clear the low 12 bits. With `ADDI` it builds any 32-bit constant (`li`). |
+| **Operation** | `x[rd] = imm << 12` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction. |
 
-Opcode `0110011`, funct7 `0000001`. With `M_EXT_EN = 0` these encodings are
-illegal instructions and the multiplier/divider is not built.
+#### AUIPC
 
-| Instruction | funct3 | Operation | Cycles | Use penalty |
-|---|---|---|---|---|
-| `MUL rd, rs1, rs2` | `000` | `rd = (rs1 * rs2)[31:0]` | 2 | 0 |
-| `MULH rd, rs1, rs2` | `001` | `rd = (rs1 *s rs2)[63:32]` | 2 | 0 |
-| `MULHSU rd, rs1, rs2` | `010` | `rd = (rs1 signed * rs2 unsigned)[63:32]` | 2 | 0 |
-| `MULHU rd, rs1, rs2` | `011` | `rd = (rs1 *u rs2)[63:32]` | 2 | 0 |
-| `DIV rd, rs1, rs2` | `100` | `rd = rs1 /s rs2` | 2 | 0 |
-| `DIVU rd, rs1, rs2` | `101` | `rd = rs1 /u rs2` | 2 | 0 |
-| `REM rd, rs1, rs2` | `110` | `rd = rs1 %s rs2` | 2 | 0 |
-| `REMU rd, rs1, rs2` | `111` | `rd = rs1 %u rs2` | 2 | 0 |
+`auipc rd, imm` &nbsp;|&nbsp; U-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
 
-Every M instruction freezes the pipeline for one cycle (`mul_busy`), after which
-the result replaces the execute result and is forwarded normally. Division by zero
-returns all ones (quotient) and the dividend (remainder); `INT_MIN / -1` returns
-`INT_MIN` (quotient) and 0 (remainder). The operation is a single combinational
-datapath, so the two-cycle latency does not grow with operand values.
+| 31:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|
+| *imm[31:12]* | *rd* | `0010111` |
 
-## 6. Zicsr and system instructions
+| | |
+|---|---|
+| **Use** | Add a 20-bit upper immediate to the address of this instruction. With `ADDI` or `JALR` it gives position-independent addressing (`la`, `call`). |
+| **Operation** | `x[rd] = pc + (imm << 12)` |
+| **Cycles** | 1 |
+| **Notes** | `pc` is the address of the AUIPC itself. |
 
-SYSTEM opcode `1110011`. CSR instructions read the CSR in execute and write it at
-the end of the same cycle; the old value goes to `rd`. They take one cycle and are
-forwarded without penalty. See [`csr_reference.md`](csr_reference.md) for the
-registers.
+#### JAL
 
-| Instruction | Format | funct3 | Operation |
-|---|---|---|---|
-| `CSRRW rd, csr, rs1` | I | `001` | `rd = csr; csr = rs1` |
-| `CSRRS rd, csr, rs1` | I | `010` | `rd = csr; csr = csr \| rs1` |
-| `CSRRC rd, csr, rs1` | I | `011` | `rd = csr; csr = csr & ~rs1` |
-| `CSRRWI rd, csr, uimm` | I | `101` | `rd = csr; csr = uimm` |
-| `CSRRSI rd, csr, uimm` | I | `110` | `rd = csr; csr = csr \| uimm` |
-| `CSRRCI rd, csr, uimm` | I | `111` | `rd = csr; csr = csr & ~uimm` |
+`jal rd, offset` &nbsp;|&nbsp; J-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 4 cycles
 
-* The CSR address is `inst[31:20]`; `uimm` is `inst[19:15]`.
-* CSRRS/CSRRC/CSRRSI/CSRRCI with `rs1 = x0` (or `uimm = 0`) do not write the CSR, so
-  they are legal on read-only CSRs.
-* An access to an unimplemented CSR, or a write to a read-only CSR, is an
-  illegal-instruction exception; the instruction does not write `rd`.
-* The written value is masked by the register's WARL rules.
+| 31 | 30:21 | 20 | 19:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[20]* | *imm[10:1]* | *imm[11]* | *imm[19:12]* | *rd* | `1101111` |
 
-| Instruction | Encoding | Operation | Cycles |
-|---|---|---|---|
-| `ECALL` | `0x00000073` | Exception, `mcause = 11` | trap |
-| `EBREAK` | `0x00100073` | Exception, `mcause = 3` | trap |
-| `MRET` | `0x30200073` | `pc = mepc; MIE = MPIE; MPIE = 1` | 3 |
-| `WFI` | `0x10500073` | No operation (there is no sleep state) | 1 |
+| | |
+|---|---|
+| **Use** | Jump to `pc + offset` (range +/-1 MiB) and save the return address. `rd = x1` is a call, `rd = x0` a plain jump (`j`). |
+| **Operation** | `x[rd] = pc + 4; pc = pc + sext(offset)` |
+| **Cycles** | 4 |
+| **Notes** | Link value is written even if the jump is held by a stall. |
 
-ECALL, EBREAK, MRET and WFI require `rd = rs1 = 0`; other bits make them illegal.
-`SRET` (`0x10200073`) is illegal: the core has no supervisor mode.
+#### JALR
 
-## 7. MISC-MEM
+`jalr rd, offset(rs1)` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 4 cycles
 
-Opcode `0001111`. Both execute as a one-cycle no-op.
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | `000` | *rd* | `1100111` |
 
-| Instruction | funct3 | Notes |
-|---|---|---|
-| `FENCE pred, succ` | `000` | Memory accesses are already performed in program order by a single outstanding request; no reordering exists |
-| `FENCE.I` | `001` | There is no instruction cache. Instructions already fetched are not discarded, so a store followed within the next four instructions by execution of the modified code is not guaranteed to be seen; this behavior is not verified (the riscv-tests `fence_i` test is excluded) |
+| | |
+|---|---|
+| **Use** | Indirect jump or call through a register; `jalr x0, 0(x1)` is `ret`. |
+| **Operation** | `t = (x[rs1] + sext(imm)) & ~1; x[rd] = pc + 4; pc = t` |
+| **Cycles** | 4 |
+| **Notes** | Bit 0 of the target is cleared. funct3 other than `000` is illegal. |
 
-funct3 above `001` is reserved (illegal instruction).
+### 5.2 Conditional branches
 
-## 8. Xauriga custom instructions
+Compare two registers in the execute stage and branch by a signed offset (range +/-4 KiB). All have the B-type format and opcode `1100011`. funct3 `010` and `011` are reserved and trap as illegal instructions.
 
-Xauriga is an Auriga-specific extension in the custom-0 opcode space. It is
-enabled by `XAURIGA_EN` (default 1), advertised by `misa` bit 23 (`X`), and every
-operation takes one cycle through the base ALU datapath with forwarding to the next
-instruction. With `XAURIGA_EN = 0` all custom-0 encodings are illegal instructions.
+#### BEQ
 
-Encoding: R-type, opcode `0001011` (`0x0B`), `funct7 = 0000000`.
+`beq rs1, rs2, offset` &nbsp;|&nbsp; B-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 4 / 1 cycles
+
+| 31 | 30:25 | 24:20 | 19:15 | 14:12 | 11:8 | 7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[12]* | *imm[10:5]* | *rs2* | *rs1* | `000` | *imm[4:1]* | *imm[11]* | `1100011` |
+
+| | |
+|---|---|
+| **Use** | Branch if the two registers are equal. |
+| **Operation** | `if (x[rs1] == x[rs2]) pc += sext(offset)` |
+| **Cycles** | 4 / 1 |
+| **Notes** | Taken: 4 cycles, not taken: 1 cycle. No branch prediction. |
+
+#### BNE
+
+`bne rs1, rs2, offset` &nbsp;|&nbsp; B-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 4 / 1 cycles
+
+| 31 | 30:25 | 24:20 | 19:15 | 14:12 | 11:8 | 7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[12]* | *imm[10:5]* | *rs2* | *rs1* | `001` | *imm[4:1]* | *imm[11]* | `1100011` |
+
+| | |
+|---|---|
+| **Use** | Branch if the two registers differ (loop back-edges). |
+| **Operation** | `if (x[rs1] != x[rs2]) pc += sext(offset)` |
+| **Cycles** | 4 / 1 |
+| **Notes** | Taken: 4 cycles, not taken: 1 cycle. No branch prediction. |
+
+#### BLT
+
+`blt rs1, rs2, offset` &nbsp;|&nbsp; B-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 4 / 1 cycles
+
+| 31 | 30:25 | 24:20 | 19:15 | 14:12 | 11:8 | 7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[12]* | *imm[10:5]* | *rs2* | *rs1* | `100` | *imm[4:1]* | *imm[11]* | `1100011` |
+
+| | |
+|---|---|
+| **Use** | Branch if `rs1` is less than `rs2`, signed. |
+| **Operation** | `if (x[rs1] <s x[rs2]) pc += sext(offset)` |
+| **Cycles** | 4 / 1 |
+| **Notes** | Taken: 4 cycles, not taken: 1 cycle. No branch prediction. |
+
+#### BGE
+
+`bge rs1, rs2, offset` &nbsp;|&nbsp; B-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 4 / 1 cycles
+
+| 31 | 30:25 | 24:20 | 19:15 | 14:12 | 11:8 | 7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[12]* | *imm[10:5]* | *rs2* | *rs1* | `101` | *imm[4:1]* | *imm[11]* | `1100011` |
+
+| | |
+|---|---|
+| **Use** | Branch if `rs1` is greater than or equal to `rs2`, signed. |
+| **Operation** | `if (x[rs1] >=s x[rs2]) pc += sext(offset)` |
+| **Cycles** | 4 / 1 |
+| **Notes** | Taken: 4 cycles, not taken: 1 cycle. No branch prediction. |
+
+#### BLTU
+
+`bltu rs1, rs2, offset` &nbsp;|&nbsp; B-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 4 / 1 cycles
+
+| 31 | 30:25 | 24:20 | 19:15 | 14:12 | 11:8 | 7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[12]* | *imm[10:5]* | *rs2* | *rs1* | `110` | *imm[4:1]* | *imm[11]* | `1100011` |
+
+| | |
+|---|---|
+| **Use** | Branch if `rs1` is less than `rs2`, unsigned (bounds checks). |
+| **Operation** | `if (x[rs1] <u x[rs2]) pc += sext(offset)` |
+| **Cycles** | 4 / 1 |
+| **Notes** | Taken: 4 cycles, not taken: 1 cycle. No branch prediction. |
+
+#### BGEU
+
+`bgeu rs1, rs2, offset` &nbsp;|&nbsp; B-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 4 / 1 cycles
+
+| 31 | 30:25 | 24:20 | 19:15 | 14:12 | 11:8 | 7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[12]* | *imm[10:5]* | *rs2* | *rs1* | `111` | *imm[4:1]* | *imm[11]* | `1100011` |
+
+| | |
+|---|---|
+| **Use** | Branch if `rs1` is greater than or equal to `rs2`, unsigned. |
+| **Operation** | `if (x[rs1] >=u x[rs2]) pc += sext(offset)` |
+| **Cycles** | 4 / 1 |
+| **Notes** | Taken: 4 cycles, not taken: 1 cycle. No branch prediction. |
+
+### 5.3 Loads and stores
+
+Little-endian accesses to `x[rs1] + sext(imm)`. Loads are I-type with opcode `0000011`, stores S-type with opcode `0100011`. The core requests the whole aligned word on the bus and selects the bytes itself; see the specification for the lane mapping. funct3 `011`, `110`, `111` (loads) and above `010` (stores) are reserved.
+
+#### LB
+
+`lb rd, offset(rs1)` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 + w cycles
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | `000` | *rd* | `0000011` |
+
+| | |
+|---|---|
+| **Use** | Load a byte and sign-extend it. |
+| **Operation** | `x[rd] = sext(mem8[x[rs1] + sext(imm)])` |
+| **Cycles** | 1 + w |
+| **Notes** | 1 cycle plus bus wait states. The next instruction waits one extra cycle if it reads `rd`. A load into `x0` never stalls. Misaligned addresses are not detected. |
+
+#### LH
+
+`lh rd, offset(rs1)` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 + w cycles
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | `001` | *rd* | `0000011` |
+
+| | |
+|---|---|
+| **Use** | Load a halfword and sign-extend it. |
+| **Operation** | `x[rd] = sext(mem16[x[rs1] + sext(imm)])` |
+| **Cycles** | 1 + w |
+| **Notes** | 1 cycle plus bus wait states. The next instruction waits one extra cycle if it reads `rd`. A load into `x0` never stalls. Misaligned addresses are not detected. |
+
+#### LW
+
+`lw rd, offset(rs1)` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 + w cycles
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | `010` | *rd* | `0000011` |
+
+| | |
+|---|---|
+| **Use** | Load a 32-bit word. |
+| **Operation** | `x[rd] = mem32[x[rs1] + sext(imm)]` |
+| **Cycles** | 1 + w |
+| **Notes** | 1 cycle plus bus wait states. The next instruction waits one extra cycle if it reads `rd`. A load into `x0` never stalls. Misaligned addresses are not detected. |
+
+#### LBU
+
+`lbu rd, offset(rs1)` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 + w cycles
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | `100` | *rd* | `0000011` |
+
+| | |
+|---|---|
+| **Use** | Load a byte and zero-extend it. |
+| **Operation** | `x[rd] = zext(mem8[x[rs1] + sext(imm)])` |
+| **Cycles** | 1 + w |
+| **Notes** | 1 cycle plus bus wait states. The next instruction waits one extra cycle if it reads `rd`. A load into `x0` never stalls. Misaligned addresses are not detected. |
+
+#### LHU
+
+`lhu rd, offset(rs1)` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 + w cycles
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | `101` | *rd* | `0000011` |
+
+| | |
+|---|---|
+| **Use** | Load a halfword and zero-extend it. |
+| **Operation** | `x[rd] = zext(mem16[x[rs1] + sext(imm)])` |
+| **Cycles** | 1 + w |
+| **Notes** | 1 cycle plus bus wait states. The next instruction waits one extra cycle if it reads `rd`. A load into `x0` never stalls. Misaligned addresses are not detected. |
+
+#### SB
+
+`sb rs2, offset(rs1)` &nbsp;|&nbsp; S-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 + w cycles
 
 | 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
-|---|---|---|---|---|---|
-| `0000000` | rs2 | rs1 | funct3 | rd | `0001011` |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:5]* | *rs2* | *rs1* | `000` | *imm[4:0]* | `0100011` |
 
-| Instruction | funct3 | rs2 field | Operation |
-|---|---|---|---|
-| `AUR.ABS rd, rs1` | `000` | must be 0 | `rd = (rs1 < 0) ? -rs1 : rs1` (`0x80000000` stays `0x80000000`) |
-| `AUR.MIN rd, rs1, rs2` | `001` | rs2 | `rd = min(rs1, rs2)` signed |
-| `AUR.MAX rd, rs1, rs2` | `010` | rs2 | `rd = max(rs1, rs2)` signed |
-| `AUR.MINU rd, rs1, rs2` | `011` | rs2 | `rd = min(rs1, rs2)` unsigned |
-| `AUR.MAXU rd, rs1, rs2` | `100` | rs2 | `rd = max(rs1, rs2)` unsigned |
-| `AUR.CLZ rd, rs1` | `101` | must be 0 | `rd =` number of leading zero bits of `rs1` (32 for 0) |
-| `AUR.CNT rd, rs1` | `110` | must be 0 | `rd =` number of set bits of `rs1` |
-| `AUR.REV8 rd, rs1` | `111` | must be 0 | `rd = {rs1[7:0], rs1[15:8], rs1[23:16], rs1[31:24]}` |
+| | |
+|---|---|
+| **Use** | Store the low byte of `rs2`. |
+| **Operation** | `mem8[x[rs1] + sext(imm)] = x[rs2][7:0]` |
+| **Cycles** | 1 + w |
+| **Notes** | Wait states stall the whole pipeline. Misaligned addresses are not detected. |
 
-A non-zero `funct7`, or a non-zero `rs2` field on a unary operation, is an illegal
-instruction. These operations exist so that firmware has a cheap absolute value,
-clamp, bit count and endian swap; they are not part of any ratified extension and
-must not be assumed by portable software.
+#### SH
 
-**Using them.** The GNU assembler has no mnemonics for them; use `.insn`:
+`sh rs2, offset(rs1)` &nbsp;|&nbsp; S-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 + w cycles
 
-```asm
-    .macro aur_cnt rd, rs1
-    .insn r 0x0b, 6, 0, \rd, \rs1, x0       # opcode, funct3, funct7, rd, rs1, rs2
-    .endm
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:5]* | *rs2* | *rs1* | `001` | *imm[4:0]* | `0100011` |
 
-    aur_cnt a0, a1                          # a0 = popcount(a1)
-```
+| | |
+|---|---|
+| **Use** | Store the low halfword of `rs2`. |
+| **Operation** | `mem16[x[rs1] + sext(imm)] = x[rs2][15:0]` |
+| **Cycles** | 1 + w |
+| **Notes** | Wait states stall the whole pipeline. Misaligned addresses are not detected. |
 
-The test [`xauriga.S`](../verify/compliance/isa/directed/xauriga.S) defines the same
-macros for all eight operations and checks operand corner cases, forwarding,
-load-use behavior, `x0` operands and the reserved encodings.
+#### SW
 
-**Adding another custom instruction.** Reserve the remaining custom opcodes
-(`custom-1` `0101011`, `custom-2` `1011011`, `custom-3` `1111011`) for the
-extension; today they are illegal. A new single-cycle operation is added by
-extending `xaur_op_t` in [`core_pkg.sv`](../rtl/core_pkg.sv), the result mux in
-[`alu.sv`](../rtl/alu.sv) and the legality check in the decoder, then a directed test
-and this table.
+`sw rs2, offset(rs1)` &nbsp;|&nbsp; S-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 + w cycles
 
-## 9. Latency summary
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:5]* | *rs2* | *rs1* | `010` | *imm[4:0]* | `0100011` |
+
+| | |
+|---|---|
+| **Use** | Store the 32-bit register `rs2`. |
+| **Operation** | `mem32[x[rs1] + sext(imm)] = x[rs2]` |
+| **Cycles** | 1 + w |
+| **Notes** | Wait states stall the whole pipeline. Misaligned addresses are not detected. |
+
+### 5.4 Integer register-immediate
+
+Operate on `rs1` and a sign-extended 12-bit immediate. Opcode `0010011`. Shift amounts are 5 bits; shift encodings with other upper bits set are reserved.
+
+#### ADDI
+
+`addi rd, rs1, imm` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | `000` | *rd* | `0010011` |
+
+| | |
+|---|---|
+| **Use** | Add a constant. `addi rd, rs1, 0` is `mv`, `addi x0, x0, 0` is `nop`, and with `LUI` it builds constants (`li`). |
+| **Operation** | `x[rd] = x[rs1] + sext(imm)` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### SLTI
+
+`slti rd, rs1, imm` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | `010` | *rd* | `0010011` |
+
+| | |
+|---|---|
+| **Use** | Set `rd` to 1 if `rs1` is less than the immediate, signed. |
+| **Operation** | `x[rd] = (x[rs1] <s sext(imm)) ? 1 : 0` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### SLTIU
+
+`sltiu rd, rs1, imm` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | `011` | *rd* | `0010011` |
+
+| | |
+|---|---|
+| **Use** | Set `rd` to 1 if `rs1` is less than the sign-extended immediate, unsigned. `sltiu rd, rs1, 1` is `seqz`. |
+| **Operation** | `x[rd] = (x[rs1] <u sext(imm)) ? 1 : 0` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### XORI
+
+`xori rd, rs1, imm` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | `100` | *rd* | `0010011` |
+
+| | |
+|---|---|
+| **Use** | Bitwise XOR with a constant. `xori rd, rs1, -1` is `not`. |
+| **Operation** | `x[rd] = x[rs1] ^ sext(imm)` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### ORI
+
+`ori rd, rs1, imm` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | `110` | *rd* | `0010011` |
+
+| | |
+|---|---|
+| **Use** | Bitwise OR with a constant (set bits). |
+| **Operation** | `x[rd] = x[rs1] \| sext(imm)` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### ANDI
+
+`andi rd, rs1, imm` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *imm[11:0]* | *rs1* | `111` | *rd* | `0010011` |
+
+| | |
+|---|---|
+| **Use** | Bitwise AND with a constant (mask bits). |
+| **Operation** | `x[rd] = x[rs1] & sext(imm)` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### SLLI
+
+`slli rd, rs1, shamt` &nbsp;|&nbsp; I-type (shift) &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *shamt* | *rs1* | `001` | *rd* | `0010011` |
+
+| | |
+|---|---|
+| **Use** | Shift left by a constant (multiply by a power of two). |
+| **Operation** | `x[rd] = x[rs1] << shamt` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### SRLI
+
+`srli rd, rs1, shamt` &nbsp;|&nbsp; I-type (shift) &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *shamt* | *rs1* | `101` | *rd* | `0010011` |
+
+| | |
+|---|---|
+| **Use** | Logical shift right by a constant (zero fill). |
+| **Operation** | `x[rd] = x[rs1] >>u shamt` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### SRAI
+
+`srai rd, rs1, shamt` &nbsp;|&nbsp; I-type (shift) &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0100000` | *shamt* | *rs1* | `101` | *rd* | `0010011` |
+
+| | |
+|---|---|
+| **Use** | Arithmetic shift right by a constant (sign fill). |
+| **Operation** | `x[rd] = x[rs1] >>s shamt` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+### 5.5 Integer register-register
+
+Operate on `rs1` and `rs2`. Opcode `0110011`. funct7 values other than `0000000`, `0100000` (SUB, SRA only) and `0000001` (M extension) are reserved.
+
+#### ADD
+
+`add rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *rs2* | *rs1* | `000` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Add two registers. |
+| **Operation** | `x[rd] = x[rs1] + x[rs2]` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### SUB
+
+`sub rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0100000` | *rs2* | *rs1* | `000` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Subtract `rs2` from `rs1`. `sub rd, x0, rs2` is `neg`. |
+| **Operation** | `x[rd] = x[rs1] - x[rs2]` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### SLL
+
+`sll rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *rs2* | *rs1* | `001` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Shift left by the low 5 bits of `rs2`. |
+| **Operation** | `x[rd] = x[rs1] << x[rs2][4:0]` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### SLT
+
+`slt rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *rs2* | *rs1* | `010` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Set `rd` to 1 if `rs1` is less than `rs2`, signed. |
+| **Operation** | `x[rd] = (x[rs1] <s x[rs2]) ? 1 : 0` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### SLTU
+
+`sltu rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *rs2* | *rs1* | `011` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Set `rd` to 1 if `rs1` is less than `rs2`, unsigned. `sltu rd, x0, rs2` is `snez`. |
+| **Operation** | `x[rd] = (x[rs1] <u x[rs2]) ? 1 : 0` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### XOR
+
+`xor rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *rs2* | *rs1* | `100` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Bitwise exclusive OR. |
+| **Operation** | `x[rd] = x[rs1] ^ x[rs2]` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### SRL
+
+`srl rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *rs2* | *rs1* | `101` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Logical shift right by the low 5 bits of `rs2`. |
+| **Operation** | `x[rd] = x[rs1] >>u x[rs2][4:0]` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### SRA
+
+`sra rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0100000` | *rs2* | *rs1* | `101` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Arithmetic shift right by the low 5 bits of `rs2`. |
+| **Operation** | `x[rd] = x[rs1] >>s x[rs2][4:0]` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### OR
+
+`or rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *rs2* | *rs1* | `110` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Bitwise OR. |
+| **Operation** | `x[rd] = x[rs1] \| x[rs2]` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+#### AND
+
+`and rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *rs2* | *rs1* | `111` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Bitwise AND. |
+| **Operation** | `x[rd] = x[rs1] & x[rs2]` |
+| **Cycles** | 1 |
+| **Notes** | Result is forwarded to the next instruction without penalty. |
+
+### 5.6 M extension: multiply and divide
+
+R-type, opcode `0110011`, funct7 `0000001`. Built only when `M_EXT_EN = 1`. Every instruction freezes the pipeline for one cycle.
+
+#### MUL
+
+`mul rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; M &nbsp;|&nbsp; 2 cycles
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000001` | *rs2* | *rs1* | `000` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Low 32 bits of the product. |
+| **Operation** | `x[rd] = (x[rs1] * x[rs2])[31:0]` |
+| **Cycles** | 2 |
+| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. |
+
+#### MULH
+
+`mulh rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; M &nbsp;|&nbsp; 2 cycles
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000001` | *rs2* | *rs1* | `001` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | High 32 bits of the signed x signed product. |
+| **Operation** | `x[rd] = (x[rs1] *s x[rs2])[63:32]` |
+| **Cycles** | 2 |
+| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. |
+
+#### MULHSU
+
+`mulhsu rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; M &nbsp;|&nbsp; 2 cycles
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000001` | *rs2* | *rs1* | `010` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | High 32 bits of the signed x unsigned product. |
+| **Operation** | `x[rd] = (x[rs1] *su x[rs2])[63:32]` |
+| **Cycles** | 2 |
+| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. |
+
+#### MULHU
+
+`mulhu rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; M &nbsp;|&nbsp; 2 cycles
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000001` | *rs2* | *rs1* | `011` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | High 32 bits of the unsigned x unsigned product. |
+| **Operation** | `x[rd] = (x[rs1] *u x[rs2])[63:32]` |
+| **Cycles** | 2 |
+| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. |
+
+#### DIV
+
+`div rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; M &nbsp;|&nbsp; 2 cycles
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000001` | *rs2* | *rs1* | `100` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Signed division, rounded toward zero. |
+| **Operation** | `x[rd] = x[rs1] /s x[rs2]` |
+| **Cycles** | 2 |
+| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. Division by zero gives -1; `INT_MIN / -1` gives `INT_MIN`. |
+
+#### DIVU
+
+`divu rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; M &nbsp;|&nbsp; 2 cycles
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000001` | *rs2* | *rs1* | `101` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Unsigned division. |
+| **Operation** | `x[rd] = x[rs1] /u x[rs2]` |
+| **Cycles** | 2 |
+| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. Division by zero gives all ones. |
+
+#### REM
+
+`rem rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; M &nbsp;|&nbsp; 2 cycles
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000001` | *rs2* | *rs1* | `110` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Signed remainder (sign of the dividend). |
+| **Operation** | `x[rd] = x[rs1] %s x[rs2]` |
+| **Cycles** | 2 |
+| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. Remainder by zero gives `rs1`; `INT_MIN % -1` gives 0. |
+
+#### REMU
+
+`remu rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; M &nbsp;|&nbsp; 2 cycles
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000001` | *rs2* | *rs1* | `111` | *rd* | `0110011` |
+
+| | |
+|---|---|
+| **Use** | Unsigned remainder. |
+| **Operation** | `x[rd] = x[rs1] %u x[rs2]` |
+| **Cycles** | 2 |
+| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. Remainder by zero gives `rs1`. |
+
+### 5.7 Zicsr: CSR access
+
+Atomic read-modify-write of one CSR. Opcode `1110011`; the CSR address is `inst[31:20]`. The register forms take the operand from `rs1`, the immediate forms from the 5-bit `uimm` in the `rs1` position. The old CSR value always goes to `rd`. `CSRRS`, `CSRRC`, `CSRRSI` and `CSRRCI` do not write when `rs1` / `uimm` is 0, so they can read read-only CSRs. See `csr_reference.md`.
+
+#### CSRRW
+
+`csrrw rd, csr, rs1` &nbsp;|&nbsp; I-type (CSR) &nbsp;|&nbsp; Zicsr &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *csr* | *rs1* | `001` | *rd* | `1110011` |
+
+| | |
+|---|---|
+| **Use** | Swap: write `rs1` to the CSR and return the old value. `csrw csr, rs1` is `csrrw x0, csr, rs1`. |
+| **Operation** | `t = CSR[csr]; CSR[csr] = x[rs1]; x[rd] = t` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle, result forwarded. The CSR is read in the execute cycle and written at its end. Unknown CSR or a write to a read-only CSR: illegal-instruction exception, `rd` unchanged. |
+
+#### CSRRS
+
+`csrrs rd, csr, rs1` &nbsp;|&nbsp; I-type (CSR) &nbsp;|&nbsp; Zicsr &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *csr* | *rs1* | `010` | *rd* | `1110011` |
+
+| | |
+|---|---|
+| **Use** | Set the bits given by `rs1`. `csrr rd, csr` is `csrrs rd, csr, x0` (read only). |
+| **Operation** | `t = CSR[csr]; CSR[csr] = t \| x[rs1]; x[rd] = t` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle, result forwarded. The CSR is read in the execute cycle and written at its end. Unknown CSR or a write to a read-only CSR: illegal-instruction exception, `rd` unchanged. |
+
+#### CSRRC
+
+`csrrc rd, csr, rs1` &nbsp;|&nbsp; I-type (CSR) &nbsp;|&nbsp; Zicsr &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *csr* | *rs1* | `011` | *rd* | `1110011` |
+
+| | |
+|---|---|
+| **Use** | Clear the bits given by `rs1`. |
+| **Operation** | `t = CSR[csr]; CSR[csr] = t & ~x[rs1]; x[rd] = t` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle, result forwarded. The CSR is read in the execute cycle and written at its end. Unknown CSR or a write to a read-only CSR: illegal-instruction exception, `rd` unchanged. |
+
+#### CSRRWI
+
+`csrrwi rd, csr, uimm` &nbsp;|&nbsp; I-type (CSR immediate) &nbsp;|&nbsp; Zicsr &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *csr* | *uimm* | `101` | *rd* | `1110011` |
+
+| | |
+|---|---|
+| **Use** | Write a 5-bit constant. `csrwi csr, uimm` is `csrrwi x0, csr, uimm`. |
+| **Operation** | `t = CSR[csr]; CSR[csr] = zext(uimm); x[rd] = t` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle, result forwarded. The CSR is read in the execute cycle and written at its end. Unknown CSR or a write to a read-only CSR: illegal-instruction exception, `rd` unchanged. |
+
+#### CSRRSI
+
+`csrrsi rd, csr, uimm` &nbsp;|&nbsp; I-type (CSR immediate) &nbsp;|&nbsp; Zicsr &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *csr* | *uimm* | `110` | *rd* | `1110011` |
+
+| | |
+|---|---|
+| **Use** | Set bits with a 5-bit constant (`csrsi mstatus, 8` enables interrupts). |
+| **Operation** | `t = CSR[csr]; CSR[csr] = t \| zext(uimm); x[rd] = t` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle, result forwarded. The CSR is read in the execute cycle and written at its end. Unknown CSR or a write to a read-only CSR: illegal-instruction exception, `rd` unchanged. |
+
+#### CSRRCI
+
+`csrrci rd, csr, uimm` &nbsp;|&nbsp; I-type (CSR immediate) &nbsp;|&nbsp; Zicsr &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| *csr* | *uimm* | `111` | *rd* | `1110011` |
+
+| | |
+|---|---|
+| **Use** | Clear bits with a 5-bit constant (`csrci mstatus, 8` disables interrupts). |
+| **Operation** | `t = CSR[csr]; CSR[csr] = t & ~zext(uimm); x[rd] = t` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle, result forwarded. The CSR is read in the execute cycle and written at its end. Unknown CSR or a write to a read-only CSR: illegal-instruction exception, `rd` unchanged. |
+
+### 5.8 System and fence
+
+Environment calls, trap return, wait-for-interrupt and the fence instructions. ECALL, EBREAK, MRET and WFI require `rs1 = rd = 0`; any other bit pattern is an illegal instruction. `SRET` (`0x10200073`) is illegal: the core has no supervisor mode.
+
+#### ECALL
+
+`ecall` &nbsp;|&nbsp; I-type (system) &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; trap cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| `000000000000` | `00000` | `000` | `00000` | `1110011` |
+
+| | |
+|---|---|
+| **Use** | Request a service from the machine-mode handler (environment call). |
+| **Operation** | `trap: mcause = 11; mepc = pc; mtval = 0` |
+| **Cycles** | trap |
+| **Notes** | Does not retire. The handler normally adds 4 to `mepc`. Entry: the first handler instruction executes 3 cycles after the ECALL. |
+
+#### EBREAK
+
+`ebreak` &nbsp;|&nbsp; I-type (system) &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; trap cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| `000000000001` | `00000` | `000` | `00000` | `1110011` |
+
+| | |
+|---|---|
+| **Use** | Breakpoint trap for software debuggers. |
+| **Operation** | `trap: mcause = 3; mepc = pc; mtval = 0` |
+| **Cycles** | trap |
+| **Notes** | Does not retire. There is no EBREAK-to-debug mode: it always traps. |
+
+#### MRET
+
+`mret` &nbsp;|&nbsp; I-type (system) &nbsp;|&nbsp; Privileged &nbsp;|&nbsp; 3 cycles
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| `001100000010` | `00000` | `000` | `00000` | `1110011` |
+
+| | |
+|---|---|
+| **Use** | Return from a machine-mode trap or interrupt handler. |
+| **Operation** | `pc = mepc; MIE = MPIE; MPIE = 1` |
+| **Cycles** | 3 |
+| **Notes** | The instruction at `mepc` executes 3 cycles after the MRET. `mepc` bits [1:0] are 0. |
+
+#### WFI
+
+`wfi` &nbsp;|&nbsp; I-type (system) &nbsp;|&nbsp; Privileged &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| `000100000101` | `00000` | `000` | `00000` | `1110011` |
+
+| | |
+|---|---|
+| **Use** | Hint that the hart may wait for an interrupt. |
+| **Operation** | `no operation` |
+| **Cycles** | 1 |
+| **Notes** | There is no sleep state: WFI executes as a no-op, so a wait loop must poll. |
+
+#### FENCE
+
+`fence pred, succ` &nbsp;|&nbsp; I-type (fence) &nbsp;|&nbsp; RV32I &nbsp;|&nbsp; 1 cycle
+
+| 31:28 | 27:24 | 23:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000` | *pred* | *succ* | `00000` | `000` | `00000` | `0001111` |
+
+| | |
+|---|---|
+| **Use** | Order memory and I/O accesses. `pred` and `succ` select I, O, R, W classes. |
+| **Operation** | `no operation` |
+| **Cycles** | 1 |
+| **Notes** | There is one outstanding access and accesses are performed in program order, so there is nothing to order. |
+
+#### FENCE.I
+
+`fence.i` &nbsp;|&nbsp; I-type &nbsp;|&nbsp; Zifencei &nbsp;|&nbsp; 1 cycle
+
+| 31:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|
+| `000000000000` | `00000` | `001` | `00000` | `0001111` |
+
+| | |
+|---|---|
+| **Use** | Synchronize the instruction stream with prior stores (Zifencei). |
+| **Operation** | `no operation` |
+| **Cycles** | 1 |
+| **Notes** | There is no instruction cache and instructions already fetched are not discarded; keep modified code at least four instructions after the store. Not verified. |
+
+### 5.9 Xauriga: custom-0 instructions
+
+Auriga-specific single-cycle operations in the custom-0 opcode space (`0001011`, `0x0B`), R-type with `funct7 = 0000000`. Advertised by `misa` bit 23 (`X`). They are not part of any ratified extension and must not be assumed by portable software. The GNU assembler has no mnemonics for them; use `.insn r 0x0b, funct3, 0, rd, rs1, rs2`.
+
+#### AUR.ABS
+
+`aur.abs rd, rs1` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; Xauriga &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | `00000` | *rs1* | `000` | *rd* | `0001011` |
+
+| | |
+|---|---|
+| **Use** | Absolute value of a signed integer. |
+| **Operation** | `x[rd] = (x[rs1] <s 0) ? -x[rs1] : x[rs1]` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle through the ALU, result forwarded. Enabled by `XAURIGA_EN`; otherwise an illegal instruction. `funct7` must be 0. `rs2` must be 0. `0x80000000` stays `0x80000000`. |
+
+#### AUR.MIN
+
+`aur.min rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; Xauriga &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *rs2* | *rs1* | `001` | *rd* | `0001011` |
+
+| | |
+|---|---|
+| **Use** | Signed minimum (clamping). |
+| **Operation** | `x[rd] = min_s(x[rs1], x[rs2])` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle through the ALU, result forwarded. Enabled by `XAURIGA_EN`; otherwise an illegal instruction. `funct7` must be 0. |
+
+#### AUR.MAX
+
+`aur.max rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; Xauriga &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *rs2* | *rs1* | `010` | *rd* | `0001011` |
+
+| | |
+|---|---|
+| **Use** | Signed maximum. |
+| **Operation** | `x[rd] = max_s(x[rs1], x[rs2])` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle through the ALU, result forwarded. Enabled by `XAURIGA_EN`; otherwise an illegal instruction. `funct7` must be 0. |
+
+#### AUR.MINU
+
+`aur.minu rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; Xauriga &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *rs2* | *rs1* | `011` | *rd* | `0001011` |
+
+| | |
+|---|---|
+| **Use** | Unsigned minimum. |
+| **Operation** | `x[rd] = min_u(x[rs1], x[rs2])` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle through the ALU, result forwarded. Enabled by `XAURIGA_EN`; otherwise an illegal instruction. `funct7` must be 0. |
+
+#### AUR.MAXU
+
+`aur.maxu rd, rs1, rs2` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; Xauriga &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | *rs2* | *rs1* | `100` | *rd* | `0001011` |
+
+| | |
+|---|---|
+| **Use** | Unsigned maximum. |
+| **Operation** | `x[rd] = max_u(x[rs1], x[rs2])` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle through the ALU, result forwarded. Enabled by `XAURIGA_EN`; otherwise an illegal instruction. `funct7` must be 0. |
+
+#### AUR.CLZ
+
+`aur.clz rd, rs1` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; Xauriga &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | `00000` | *rs1* | `101` | *rd* | `0001011` |
+
+| | |
+|---|---|
+| **Use** | Count leading zero bits (normalization, log2). |
+| **Operation** | `x[rd] = number of leading zeros of x[rs1]  (32 if zero)` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle through the ALU, result forwarded. Enabled by `XAURIGA_EN`; otherwise an illegal instruction. `funct7` must be 0. `rs2` must be 0. |
+
+#### AUR.CNT
+
+`aur.cnt rd, rs1` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; Xauriga &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | `00000` | *rs1* | `110` | *rd* | `0001011` |
+
+| | |
+|---|---|
+| **Use** | Population count: number of set bits (parity, bitmap occupancy). |
+| **Operation** | `x[rd] = number of ones in x[rs1]` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle through the ALU, result forwarded. Enabled by `XAURIGA_EN`; otherwise an illegal instruction. `funct7` must be 0. `rs2` must be 0. |
+
+#### AUR.REV8
+
+`aur.rev8 rd, rs1` &nbsp;|&nbsp; R-type &nbsp;|&nbsp; Xauriga &nbsp;|&nbsp; 1 cycle
+
+| 31:25 | 24:20 | 19:15 | 14:12 | 11:7 | 6:0 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| `0000000` | `00000` | *rs1* | `111` | *rd* | `0001011` |
+
+| | |
+|---|---|
+| **Use** | Reverse the byte order (big/little-endian conversion). |
+| **Operation** | `x[rd] = {x[rs1][7:0], x[rs1][15:8], x[rs1][23:16], x[rs1][31:24]}` |
+| **Cycles** | 1 |
+| **Notes** | 1 cycle through the ALU, result forwarded. Enabled by `XAURIGA_EN`; otherwise an illegal instruction. `funct7` must be 0. `rs2` must be 0. |
+<!-- END GENERATED: instructions -->
+
+## 6. Latency summary
 
 | Instruction class | Cycles | Notes |
 |---|---|---|
@@ -290,9 +1223,9 @@ and this table.
 | ECALL, EBREAK, illegal instruction | trap | first handler instruction executes three cycles after the trapping instruction's execute slot; the trapping instruction does not retire |
 | Interrupt entry | trap | same three-cycle distance from the preempted instruction |
 
-`w` is the number of cycles the data bus holds the request before granting it. A
-data wait freezes the whole pipeline. An instruction-side wait of `v` cycles delays
-the following instruction by `v` cycles because only one fetch is outstanding.
+`w` is the number of cycles the data bus holds the request before granting it. A data
+wait freezes the whole pipeline. An instruction-side wait of `v` cycles delays the
+following instruction by `v` cycles because only one fetch is outstanding.
 
 **Worked examples** (zero wait states, from `timing.S`):
 
@@ -305,14 +1238,15 @@ the following instruction by `v` cycles because only one fetch is outstanding.
 | `mul; add (dependent)` | 3 |
 | `li x10, 4; loop: addi x10, x10, -1; bnez x10, loop` | 18 |
 
-## 10. Illegal encodings, collected
+## 7. Illegal encodings, collected
 
-The decoder flags these as illegal; the execute stage turns the flag into an
-exception unless the instruction is on a squashed path.
+The decoder flags these as illegal; the execute stage turns the flag into an exception
+(`mcause = 2`, `mtval` = the instruction word) unless the instruction is on a squashed
+path. The instruction has no effect: it does not write `rd`, memory or a CSR.
 
 | Class | Illegal when |
 |---|---|
-| Opcode | not one of the opcodes above, or bits `[1:0] != 11` (compressed encodings), or custom-0 with `XAURIGA_EN = 0` |
+| Opcode | not one of the opcodes in Section 3, or bits `[1:0] != 11` (compressed encodings), or custom-0 with `XAURIGA_EN = 0` |
 | OP / OP-IMM | reserved funct7 combinations, shift-immediate with non-zero upper bits, M encodings with `M_EXT_EN = 0` |
 | LOAD | funct3 `011`, `110`, `111` |
 | STORE | funct3 above `010` |
@@ -324,6 +1258,31 @@ exception unless the instruction is on a squashed path.
 | Xauriga | `funct7 != 0`; unary operation with `rs2 != 0` |
 
 The directed test [`illegal_inst.S`](../verify/compliance/isa/directed/illegal_inst.S)
-executes at least one instruction of each class and checks `mcause`, `mepc`,
-`mtval`, that the destination register and memory are untouched, and that
-look-alike legal encodings (WFI, FENCE, FENCE.I, read-only CSR reads) do not trap.
+executes at least one instruction of each class and checks `mcause`, `mepc`, `mtval`,
+that the destination register and memory are untouched, and that look-alike legal
+encodings (WFI, FENCE, FENCE.I, read-only CSR reads) do not trap.
+
+## 8. Adding a custom instruction
+
+The remaining custom opcodes (`custom-1` `0101011`, `custom-2` `1011011`, `custom-3`
+`1111011`) are reserved for extensions; today they are illegal. A new single-cycle
+operation in custom-0 is added by extending `xaur_op_t` in
+[`core_pkg.sv`](../rtl/core_pkg.sv), the result multiplexer in [`alu.sv`](../rtl/alu.sv)
+and the legality check in the decoder, then a directed test (see
+[`xauriga.S`](../verify/compliance/isa/directed/xauriga.S)) and an entry in
+[`gen_reference.py`](gen_reference.py), which generates the boxes in Section 5.
+
+## 9. Maintaining this page
+
+The boxes in Section 5 are generated from the instruction table in
+[`gen_reference.py`](gen_reference.py):
+
+```sh
+python3 hw/core/doc/gen_reference.py            # rewrite the generated blocks
+python3 hw/core/doc/gen_reference.py --check    # fail if a page is out of date
+python3 hw/core/doc/gen_reference.py --verify   # assemble every example and compare
+                                                # the fixed fields with the box
+```
+
+`--verify` needs `riscv64-unknown-elf-gcc`; it checks the opcode, funct3, funct7 and
+other fixed fields of all instructions against the GNU assembler.

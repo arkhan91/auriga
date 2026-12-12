@@ -2,7 +2,8 @@
 
 Specification of the Auriga core as implemented by [`hw/core/rtl`](../rtl). It
 describes what the RTL does; verification evidence is summarized in Section 12 and
-detailed in [`verify_spec.md`](verify_spec.md). Companion documents:
+detailed in [`verify_spec.md`](verify_spec.md). The normative RISC-V specifications it
+builds on are listed in [Section 14](#14-references). Companion documents:
 
 | Document | Content |
 |---|---|
@@ -759,3 +760,23 @@ not read from the diagrams.
 * The single-cycle multiplier and divider are a timing risk at high frequency.
 * No area, timing or power results are claimed; the physical flow was not re-run with
   these changes.
+
+## 14. References
+
+The Auriga core implements subsets of the ratified RISC-V specifications. These are
+the normative sources for the behavior this document only summarizes; the library index
+is the [RISC-V Ratified Specifications Library](https://docs.riscv.org/reference/home/).
+
+| Specification | Link | Relevant to |
+|---|---|---|
+| RISC-V Unprivileged ISA (RV32I base, M extension, Zicsr, Zifencei, instruction formats, `FENCE`) | [docs.riscv.org/reference/isa/unpriv](https://docs.riscv.org/reference/isa/unpriv/unpriv-index.html) | [`isa_reference.md`](isa_reference.md), Sections 2 and 5 |
+| RISC-V Privileged ISA (machine-level CSRs, traps, interrupts, `mtvec` modes, `MRET`, counters, `mcountinhibit`, hardware performance monitors) | [docs.riscv.org/reference/isa/priv](https://docs.riscv.org/reference/isa/priv/priv-index.html) | [`csr_reference.md`](csr_reference.md), Section 7 |
+| RISC-V Debug Specification (halt/resume, abstract register access, `dcsr`, `dpc`) | [docs.riscv.org/reference/debug](https://docs.riscv.org/reference/debug/index.html) | Section 8.1 and [`hw/debug/jtag`](../../debug/jtag/README.md) |
+| Platform-Level Interrupt Controller | [docs.riscv.org/reference/plic](https://docs.riscv.org/reference/plic/index.html) | the SoC interrupt controller that drives `irq_external_i` |
+| Efficient Trace for RISC-V (E-Trace) | [docs.riscv.org/reference/e-trace](https://docs.riscv.org/reference/e-trace/index.html) | background for the retirement trace in Section 8.2 (the Auriga trace record is not an E-Trace encoding) |
+
+Where Auriga deviates from or restricts these specifications it is stated in the
+section concerned and collected in Section 13: no misaligned-access or access-fault
+exceptions, no C extension, machine mode only, `misa` and several CSRs are read-only
+or WARL, `WFI` does not sleep, and the Xauriga extension and the performance-event
+numbering are Auriga-specific.
