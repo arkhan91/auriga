@@ -74,7 +74,7 @@ make -C implementation/asic synth
 make -C hw/system/verilator_tb asic-wrapper-smoke
 ```
 
-The RTL pad-cell instances are not a completed pad ring or tapeout layout.
+The RTL pad-cell instances are not a completed pad ring or physical layout.
 Final implementation still requires pad/corner/filler placement, power-ring
 integration, package pin mapping, and electrical/ESD signoff for the selected
 SKY130A PDK and package.

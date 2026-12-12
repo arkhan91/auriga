@@ -10,7 +10,7 @@
 # current OpenROAD global-connection API.
 rename connect_by_abutment auriga_connect_by_abutment_openroad
 proc connect_by_abutment {} {
-    # EF bus-slice fillers carry six separate supply rails. LibreLane's generic
+    # The configured bus-slice fillers carry six separate supply rails. LibreLane's generic
     # standard-cell hookup assigns every matching pin to the primary core rail,
     # which shorts the domains and breaks PSM connectivity. Override only the
     # generated ring fillers with their documented rail mapping before the

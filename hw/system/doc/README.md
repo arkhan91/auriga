@@ -87,7 +87,7 @@ The CRU test checks asynchronous reset assertion, two-edge synchronous
 deassertion, register access, and software reset controls. The wrapper smoke
 test checks the integrated reset release and executes firmware. ASIC lint
 validates the RTL against the selected LibreLane/SKY130 setup; simulation and
-lint are not analog oscillator, CDC, or tapeout signoff.
+lint are not analog oscillator, CDC, or physical implementation signoff.
 
 `make -C implementation/asic sim-all` runs the broader system regression,
 including the independent JTAG-debug test.

@@ -1,10 +1,10 @@
 # ASIC RTL-to-GDS with LibreLane
 
-This directory configures the `Chip` LibreLane flow for the
+This directory configures the LibreLane `Chip` flow for the
 [`auriga_asic_wrapper`](../../hw/auriga/rtl/auriga_asic_wrapper.sv), targeting the
 SkyWater SKY130A process and `sky130_fd_sc_hd` standard-cell library. The
-configuration is a physical-design bring-up baseline, not a tapeout-ready
-chip, verified timing target, or area estimate.
+configuration is a physical-design bring-up baseline, not a verified timing
+target or implementation signoff.
 
 ## 1. Prerequisites
 
@@ -61,7 +61,7 @@ is defined declaratively in LibreLane's `Chip` flow:
 ```text
 implementation/asic/
 ├── constraints/                 SDC and I/O ordering
-├── macros/                      SRAM and Sky130 EF I/O macro models
+├── macros/                      SRAM and Sky130 I/O macro models
 ├── scripts/
 │   ├── preflight/                RTL/config/constraint checks
 │   ├── configuration/            run-local config and SRAM LEF preparation
@@ -104,7 +104,7 @@ complete.
 
 An earlier run using raw FD pad cells reported `PDN-0179` (96 unresolved
 `met1` channels) and 60 unconnected I/O supply pins (`PDN-0189`); those results
-predate the EF macro mapping and do not validate the current configuration.
+predate the current Sky130 I/O macro mapping and do not validate the current configuration.
 
 The wrapper keeps core (`VCCD`/`VSSD`), I/O (`VDDIO`/`VSSIO`), and analog
 (`VDDA`/`VSSA`) domains separate. Its core pad pins and standard-cell/SRAM grid
@@ -113,9 +113,9 @@ The analog and I/O rail pairs are listed as secondary domains. The custom
 `PAD_CFG` retains the project-specific GPIO placement offset and leaves global
 power registration to LibreLane's version-matched implementation. The current
 LibreLane/OpenROAD combination does not provide a validated multi-rail
-filler-abutment solution for this pad order. Following the Sky130 EF I/O
-wrappers, the top-level uses `sky130_ef_io__gpiov2_pad_wrapped` for GPIO and
-the EF clamped-pad macros for each supply bond pad. Synthesis black-box
+filler-abutment solution for this pad order. The top-level uses the
+`sky130_ef_io__gpiov2_pad_wrapped` GPIO wrapper and clamped Sky130 macros for
+each supply bond pad. Synthesis black-box
 declarations preserve these macro instances for physical implementation. The
 two AMUXBUS pins are shared across the pad cells. The auxiliary rail connections are:
 
@@ -304,7 +304,7 @@ tool/PDK versions with any reported PPA.
   `PAD_SOUTH`, and `PAD_WEST` assignments in `config.json`; those assignments,
   rather than the pin-order file, determine the physical pad-ring order.
 - [`auriga_asic_wrapper`](../../hw/auriga/rtl/auriga_asic_wrapper.sv) is the ASIC
-  top and directly instantiates SKY130 EF I/O macros. [`auriga_pinpads`](../../hw/auriga/rtl/auriga_pinpads.sv)
+  top and directly instantiates the configured Sky130 I/O macros. [`auriga_pinpads`](../../hw/auriga/rtl/auriga_pinpads.sv)
   maps SoC signals to GPIO, flash-SPI, clock/reset, and six supply pads. JTAG
   and UART share GPIO[6:0], selected by GPIO register bit 0 at offset `0x04`;
   that bit resets to 1 (JTAG/UART mode). GPIO remains output-only in GPIO mode.
@@ -313,7 +313,7 @@ tool/PDK versions with any reported PPA.
   for ASIC lint/synthesis. The Chip flow includes SKY130 pad-ring, corner, and
   filler placement. Package bond mapping, multi-domain power-ring signoff,
   ESD qualification, and package-specific verification are still required;
-  passing this flow alone does not establish tapeout readiness.
+  passing this flow alone does not establish implementation signoff.
 - The main RAM and TCM each use four 256 x 32 SRAM macros; the ROM is
   synthesized from the supplied image. The macro timing views are characterized
   at a limited set of corners and voltage/temperature conditions, so the
