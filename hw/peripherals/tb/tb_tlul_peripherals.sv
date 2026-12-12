@@ -67,10 +67,14 @@ module tb_tlul_peripherals;
         .host_i(uart_host), .device_o(uart_device), .RX(1'b1),
         .TX(uart_tx), .IRQ_TX(uart_irq_tx), .IRQ_RX(uart_irq_rx)
     );
-    spi_master_tlul u_spi (
+    spi_engine #(
+        .MASTER_MODE(1'b1)
+    ) u_spi (
         .clk_i(clk), .arst_ni(rst_n),
         .host_i(spi_host), .device_o(spi_device), .IRQ(spi_irq),
-        .SCLK(spi_sclk), .MOSI(spi_mosi), .MISO(1'b0), .SS(spi_ss)
+        .SCLK(spi_sclk), .MOSI(spi_mosi), .MISO(1'b0), .SS(spi_ss),
+        .SLV_SCLK_I(1'b0), .SLV_CS_N_I(1'b1),
+        .SLV_MOSI_I(1'b0), .SLV_MISO_O()
     );
 
     task automatic access_register(

@@ -15,7 +15,7 @@ same module and register interface with `MASTER_MODE=0`.
 
 ## 2. Features
 
-### Master (`spi_master_tlul`)
+### Master mode (`MASTER_MODE=1`)
 
 - 8-bit, single-byte, full-duplex transfers using `MOSI`, `MISO`, `SCLK`, and
   active-low `SS`.
@@ -25,7 +25,7 @@ same module and register interface with `MASTER_MODE=0`.
 - One transfer at a time; no FIFO or queuing.
 - 8-bit MSB-first transfers support CPOL/CPHA values 0-3 through `CONTROL`.
 
-### Slave (`spi_slave`)
+### Slave mode (`MASTER_MODE=0`)
 
 - 8-bit full-duplex transmit/receive shifting.
 - `CONTROL[3:4]` select CPOL/CPHA in unified slave mode.
@@ -110,7 +110,7 @@ unknown offset, corrupt request, or unsupported opcode is denied.
 
 ### 5.1 Master hardware API
 
-`spi_master_tlul` exposes a TileLink-UL device endpoint through `host_i` and
+`spi_engine` in master mode exposes a TileLink-UL device endpoint through `host_i` and
 `device_o`, plus `IRQ`, `SCLK`, `MOSI`, `MISO`, and `SS`. Integrators must
 connect the TileLink endpoint to a host/address decoder, connect the four SPI
 signals to the peripheral, and route the interrupt if needed. The RTL does not

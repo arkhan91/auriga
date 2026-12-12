@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-`i2c_tlul` is a single-beat, 32-bit **TileLink-UL (Uncached Lightweight)** I2C master peripheral for the Auriga SoC (`hw/peripherals/i2c/`). It mirrors the register layout, byte-mask semantics, and single-outstanding-transaction D-channel behavior of `spi_master_tlul` and `auriga_tlul_soc`.
+`i2c_tlul` is a single-beat, 32-bit **TileLink-UL (Uncached Lightweight)** I2C master peripheral for the Auriga SoC (`hw/peripherals/i2c/`). It mirrors the register layout, byte-mask semantics, and single-outstanding-transaction D-channel behavior of `spi_engine` and `auriga_tlul_soc`.
 
 - **Bus Interface**: 32-bit TileLink-UL (`tlul_pkg::tl_h2d_t` / `tlul_pkg::tl_d2h_t`)
 - **Supported Opcodes**: `TL_A_GET`, `TL_A_PUT_FULL`, `TL_A_PUT_PARTIAL`

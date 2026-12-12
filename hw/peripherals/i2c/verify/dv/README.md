@@ -1,6 +1,6 @@
 # SPI UVM verification
 
-This testbench verifies both `spi_master_tlul` and `spi_slave`. It uses a UVM
+This testbench verifies `i2c_tlul`. It uses a UVM
 sequencer/driver/monitor/scoreboard environment, with the master driven through
 its TileLink-UL register interface and both serial interfaces observed by a
 passive monitor.
