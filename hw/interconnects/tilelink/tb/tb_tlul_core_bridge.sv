@@ -55,8 +55,8 @@ module tb_tlul_core_bridge;
         #1 rst_n = 1'b0;
         repeat (2) @(posedge clk);
         rst_n = 1'b1;
-        u_imem.mem[16] = 32'h0050_0093;
-        u_imem.mem[17] = 32'h0010_0113;
+        u_imem.gen_ram.u_array.mem[16] = 32'h0050_0093;
+        u_imem.gen_ram.u_array.mem[17] = 32'h0010_0113;
 
         while (!inst_valid) @(negedge clk);
         if (!inst_grant || inst_error || inst_data != 32'h0050_0093)

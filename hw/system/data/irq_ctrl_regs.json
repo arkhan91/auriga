@@ -1,0 +1,19 @@
+{
+  "peripheral": "irq_ctrl",
+  "description": "Auriga platform interrupt controller (PLIC-style): pending, enable, edge/level trigger, threshold, per-source priority, claim and complete.",
+  "bus": "tlul",
+  "reg_width": 32,
+  "registers": [
+    {"name": "PENDING", "offset": "0x000", "access": "RO", "reset": "0x00000000"},
+    {"name": "ENABLE", "offset": "0x004", "access": "RW", "reset": "0x00000000"},
+    {"name": "TRIGGER", "offset": "0x008", "access": "RW", "reset": "0x00000000",
+     "description": "1 = edge triggered, 0 = level triggered"},
+    {"name": "THRESHOLD", "offset": "0x00C", "access": "RW", "reset": "0x00000000"},
+    {"name": "CLAIM", "offset": "0x010", "access": "RW", "reset": "0x00000000",
+     "description": "read: claim the best pending source (0 = none); write: complete the source"},
+    {"name": "ACTIVE", "offset": "0x014", "access": "RO", "reset": "0x00000000"},
+    {"name": "PENDING_SET", "offset": "0x018", "access": "WO", "reset": "0x00000000"},
+    {"name": "PRIORITY", "offset": "0x080", "access": "RW", "reset": "0x00000001",
+     "count": 31, "stride": 4, "description": "PRIORITY[n-1] belongs to source n"}
+  ]
+}

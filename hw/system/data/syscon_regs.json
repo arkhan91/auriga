@@ -1,0 +1,43 @@
+{
+  "peripheral": "syscon",
+  "description": "Auriga system controller: reset and clock-enable control, reset cause, SoC identification, software interrupt and scratch registers.",
+  "bus": "tlul",
+  "reg_width": 32,
+  "registers": [
+    {"name": "STATUS", "offset": "0x00", "access": "RO", "reset": "0x00000009",
+     "fields": [
+       {"name": "SYSTEM_RESET_RELEASED", "bits": "0:0", "access": "RO"},
+       {"name": "CORE_RESET_ACTIVE", "bits": "1:1", "access": "RO"},
+       {"name": "PERIPHERAL_RESET_ACTIVE", "bits": "2:2", "access": "RO"},
+       {"name": "PERIPHERAL_CLOCK_ENABLE", "bits": "3:3", "access": "RO"},
+       {"name": "DEBUG_HALTED", "bits": "4:4", "access": "RO"},
+       {"name": "SOFTWARE_IRQ", "bits": "5:5", "access": "RO"}
+     ]},
+    {"name": "RESET_CTRL", "offset": "0x04", "access": "RW", "reset": "0x00000000",
+     "fields": [
+       {"name": "CORE_RESET", "bits": "0:0", "access": "WO", "description": "write 1 to soft-reset the core after the write response"},
+       {"name": "PERIPHERAL_RESET_HOLD", "bits": "1:1", "access": "RW"}
+     ]},
+    {"name": "CLOCK_CTRL", "offset": "0x08", "access": "RW", "reset": "0x00000001",
+     "fields": [
+       {"name": "PERIPHERAL_CLOCK_ENABLE", "bits": "0:0", "access": "RW"}
+     ]},
+    {"name": "RESET_CAUSE", "offset": "0x0C", "access": "W1C", "reset": "0x00000001",
+     "fields": [
+       {"name": "EXTERNAL", "bits": "0:0", "access": "W1C"},
+       {"name": "SOFTWARE", "bits": "1:1", "access": "W1C"}
+     ]},
+    {"name": "SOC_ID", "offset": "0x10", "access": "RO", "reset": "0x41555247"},
+    {"name": "SOC_VERSION", "offset": "0x14", "access": "RO", "reset": "0x00010000"},
+    {"name": "SOC_CONFIG", "offset": "0x18", "access": "RO",
+     "fields": [
+       {"name": "IRQ_SOURCES", "bits": "7:0", "access": "RO"},
+       {"name": "HOSTS", "bits": "11:8", "access": "RO"},
+       {"name": "DEVICES", "bits": "15:12", "access": "RO"},
+       {"name": "DMA_HOSTS", "bits": "19:16", "access": "RO"}
+     ]},
+    {"name": "SW_IRQ", "offset": "0x1C", "access": "RW", "reset": "0x00000000"},
+    {"name": "SCRATCH0", "offset": "0x20", "access": "RW", "reset": "0x00000000"},
+    {"name": "SCRATCH1", "offset": "0x24", "access": "RW", "reset": "0x00000000"}
+  ]
+}

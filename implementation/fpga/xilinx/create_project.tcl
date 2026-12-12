@@ -1,3 +1,11 @@
+# Create a Vivado project for the Auriga SoC.
+#
+#   vivado -mode batch -source create_project.tcl -tclargs <part-number> ?project-directory?
+#
+# The RTL comes from hw/auriga/auriga_sim.f: the technology-independent design with
+# behavioral memory arrays, which Vivado infers as block RAM. No pad ring or SRAM
+# macro is involved. The top is auriga_soc, whose ports are plain signals; a board
+# wrapper and constraints must assign the physical pins.
 if {![llength $argv]} {
     error "Usage: vivado -mode batch -source create_project.tcl -tclargs <part-number> ?project-directory?"
 }
@@ -11,48 +19,36 @@ if {[llength $argv] > 1} {
     set project_dir [file join $script_dir build auriga_fpga]
 }
 
+# Expand a filelist: one path per line, `#` comments, `-F <list>` includes, paths
+# relative to the file that names them.
+proc read_filelist {path} {
+    set dir [file dirname $path]
+    set files {}
+    set handle [open $path r]
+    foreach line [split [read $handle] "\n"] {
+        set line [string trim $line]
+        if {$line eq "" || [string index $line 0] eq "#"} {
+            continue
+        }
+        if {[string match "-F*" $line]} {
+            set nested [file normalize [file join $dir [string trim [string range $line 2 end]]]]
+            lappend files {*}[read_filelist $nested]
+        } else {
+            lappend files [file normalize [file join $dir $line]]
+        }
+    }
+    close $handle
+    return $files
+}
+
 create_project auriga_fpga $project_dir -part $part_number
 
-set rtl_sources [list \
-    [file join $repo_root hw interconnects tilelink rtl tlul_pkg.sv] \
-    [file join $repo_root hw core rtl core_pkg.sv] \
-    [file join $repo_root hw core rtl core_regfile.sv] \
-    [file join $repo_root hw core rtl alu.sv] \
-    [file join $repo_root hw core rtl core_decoder_rv32m.sv] \
-    [file join $repo_root hw core rtl core_execution.sv] \
-    [file join $repo_root hw core rtl core_fetch.sv] \
-    [file join $repo_root hw core rtl core_mem.sv] \
-    [file join $repo_root hw core rtl core_writeback.sv] \
-    [file join $repo_root hw core rtl forwarding_unit.sv] \
-    [file join $repo_root hw core rtl hazard_detection_unit.sv] \
-    [file join $repo_root hw core rtl mul_div_unit.sv] \
-    [file join $repo_root hw core rtl csr_unit.sv] \
-    [file join $repo_root hw core rtl core.sv] \
-    [file join $repo_root hw interconnects tilelink rtl tlul_core_bridge.sv] \
-    [file join $repo_root hw interconnects tilelink rtl tlul_interconnect.sv] \
-    [file join $repo_root hw memory cache rtl tlul_cache.sv] \
-    [file join $repo_root hw debug jtag rtl riscv_debug_tap.sv] \
-    [file join $repo_root hw debug jtag rtl riscv_debug_module.sv] \
-    [file join $repo_root hw debug jtag rtl auriga_jtag_debug.sv] \
-    [file join $repo_root hw memory ram rtl tlul_ram.sv] \
-    [file join $repo_root hw memory ram rtl tlul_rom.sv] \
-    [file join $repo_root hw memory tcm rtl tlul_tcm.sv] \
-    [file join $repo_root hw peripherals gpio rtl gpio.sv] \
-    [file join $repo_root hw peripherals timer rtl timer.sv] \
-    [file join $repo_root hw peripherals uart rtl uart_tlul.sv] \
-    [file join $repo_root hw peripherals spi rtl spi_master_tlul.sv] \
-    [file join $repo_root hw dma rtl tlul_dma.sv] \
-    [file join $repo_root hw system rtl auriga_cru.sv] \
-    [file join $repo_root hw system rtl auriga_tlul_soc.sv] \
-    [file join $repo_root hw auriga rtl auriga_soc_wrapper.sv] \
-]
-
-foreach source $rtl_sources {
+foreach source [read_filelist [file join $repo_root hw auriga auriga_sim.f]] {
     add_files -norecurse $source
     set_property file_type SystemVerilog [get_files $source]
 }
 
 add_files -fileset constrs_1 -norecurse \
     [file join $script_dir constraints clock.xdc]
-set_property top auriga_soc_wrapper [current_fileset]
+set_property top auriga_soc [current_fileset]
 update_compile_order -fileset sources_1

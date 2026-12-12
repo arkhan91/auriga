@@ -1,10 +1,23 @@
 # ASIC RTL-to-GDS with LibreLane
 
 This directory configures the LibreLane `Chip` flow for the
-[`auriga_asic_wrapper`](../../hw/auriga/rtl/auriga_asic_wrapper.sv), targeting the
+[`auriga_asic_wrapper`](rtl/auriga_asic_wrapper.sv), targeting the
 SkyWater SKY130A process and `sky130_fd_sc_hd` standard-cell library. The
+wrapper is the ASIC top: it holds the Sky130 pad cells around the
+technology-independent [`auriga_chip`](../../hw/auriga/rtl/auriga_chip.sv), which
+lives with the design in `hw/auriga/`. Nothing under `hw/` mentions a technology;
+the two technology-specific RTL files are in [`rtl/`](rtl/) here. The
 configuration is a physical-design bring-up baseline, not a verified timing
 target or implementation signoff.
+
+| Technology RTL | Role |
+|---|---|
+| [`rtl/auriga_asic_wrapper.sv`](rtl/auriga_asic_wrapper.sv) | Pad ring: Sky130 EF I/O pad cells, six supply pads, behavioral pad models without `AURIGA_USE_SKY130_IO` |
+| [`rtl/auriga_ram_array_sky130.sv`](rtl/auriga_ram_array_sky130.sv) | `auriga_ram_array` built from four 256 x 32 SRAM macros; replaces the behavioral file of the same module name |
+
+[`auriga_asic.f`](auriga_asic.f) lists the design filelists plus those two files and
+is the source of truth for `VERILOG_FILES` in `config.json`
+(`make sync-filelist` updates it, `make check-config` fails if they differ).
 
 ## 1. Prerequisites
 
@@ -62,10 +75,13 @@ is defined declaratively in LibreLane's `Chip` flow:
 implementation/asic/
 ├── constraints/                 SDC and I/O ordering
 ├── macros/                      SRAM and Sky130 I/O macro models
+├── rtl/                         pad-ring wrapper and Sky130 RAM array (technology RTL)
+├── tb/                          ASIC-top smoke testbench
 ├── scripts/
 │   ├── preflight/                RTL/config/constraint checks
-│   ├── configuration/            run-local config and SRAM LEF preparation
+│   ├── configuration/            run-local config, SRAM LEF preparation, filelist sync
 │   └── padring/                  multi-domain pad-filler rail hookup
+├── auriga_asic.f                 filelist: design + technology RTL
 ├── config.json                   design, macros, pad ring, floorplan, flow settings
 └── Makefile                      named gates and full-flow entry point
 ```
@@ -138,19 +154,18 @@ SDC paths:
 make -C implementation/asic check-config
 ```
 
-Run the integrated wrapper test before physical implementation:
+Run the integrated tests before physical implementation:
 
 ```sh
-make -C implementation/asic sim
-make -C hw/system/verilator_tb wrapper-smoke
-make -C hw/system/verilator_tb asic-wrapper-smoke
+make -C implementation/asic sim                      # ASIC top with behavioral pads
+make -C hw/system/verilator_tb soc-smoke soc-irq     # the SoC itself
 ```
 
-The test uses generated firmware to exercise RAM, GPIO, timer, UART, SPI, and
-DMA/TCM integration. The ASIC wrapper smoke also exercises the GPIO-multiplexed
-JTAG/UART pads. These are RTL simulation checks, not physical-design signoff
-tests. `make -C implementation/asic sim-all` runs the full system Verilator
-test target.
+The firmware tests exercise RAM, GPIO, timer, UART, SPI, DMA/TCM and the interrupt
+path. The ASIC-top smoke runs the same firmware through the wrapper's behavioral
+pad models and checks the GPIO-multiplexed JTAG/UART pad routing. These are RTL
+simulation checks, not physical-design signoff tests. `make -C implementation/asic
+sim-all` runs the full system Verilator test target.
 
 ## 4. Run RTL checks and synthesis
 
@@ -247,9 +262,10 @@ make -C implementation/asic rtl2gds \
 Without `BOOT_ROM_INIT_FILE`, the ROM has no defined firmware contents and the
 result is only a hardware implementation baseline, not a bootable system. The
 SRAM macros are uninitialized, as normal for these SRAMs; their contents are
-only defined after software writes them. The macro path is selected for
-1024-word, writable `tlul_ram` instances when LibreLane defines
-`ASIC_SKY130_SRAM`; the default simulation path remains the behavioral RTL.
+only defined after software writes them. The macros enter the design only through
+`auriga_ram_array_sky130.sv`, which the ASIC filelist lists instead of the
+behavioral array; there is no `ifdef` and no macro name in the design RTL. It
+requires 1024-word RAMs, and a preloaded image is rejected.
 
 Each run's database, logs, intermediate results, reports, and final views are
 written under `implementation/asic/runs/<RUN_TAG>/` by default. Set `RUNS_DIR`
@@ -269,7 +285,8 @@ tool/PDK versions with any reported PPA.
 
 ## Configuration and constraints
 
-- [`config.json`](config.json) defines the top, package-first RTL list, SKY130A
+- [`config.json`](config.json) defines the top, the RTL list (generated from
+  `auriga_asic.f`, package first), SKY130A
   run settings, the SRAM macro timing/physical views and placements, Slang
   frontend, absolute floorplan, explicit PnR/signoff SDC files, and the custom
   PDN configuration. The SCL is `sky130_fd_sc_hd`.
@@ -291,9 +308,9 @@ tool/PDK versions with any reported PPA.
   assumptions with requirements for the actual chip and interface protocol.
   The asynchronous clock grouping is not a CDC verification result.
 - `clk_i` and active-low asynchronous `arst_ni` are external integration pins.
-  Reset deassertion is synchronized to `clk_i` in the CRU; the RTL does not
+  Reset deassertion is synchronized to `clk_i` in the reset controller; the RTL does not
   generate an internal oscillator, PLL, DLL, or gated clock. See the
-  [clock/reset specification](../../hw/system/doc/README.md) for reset sequencing
+  [system controller and reset specification](../../hw/system/doc/README.md) for reset sequencing
   and the current clock-enable limitations.
 - `CLOCK_PERIOD=25` ns and the fixed initial floorplan are bring-up values only. The
   input/output delay values and JTAG rate in the SDC are also placeholders.
@@ -303,9 +320,11 @@ tool/PDK versions with any reported PPA.
   The Chip flow places the pad instances using the `PAD_NORTH`, `PAD_EAST`,
   `PAD_SOUTH`, and `PAD_WEST` assignments in `config.json`; those assignments,
   rather than the pin-order file, determine the physical pad-ring order.
-- [`auriga_asic_wrapper`](../../hw/auriga/rtl/auriga_asic_wrapper.sv) is the ASIC
-  top and directly instantiates the configured Sky130 I/O macros. [`auriga_pinpads`](../../hw/auriga/rtl/auriga_pinpads.sv)
-  maps SoC signals to GPIO, flash-SPI, clock/reset, and six supply pads. JTAG
+- [`auriga_asic_wrapper`](rtl/auriga_asic_wrapper.sv) is the ASIC
+  top and directly instantiates the configured Sky130 I/O macros around
+  [`auriga_chip`](../../hw/auriga/rtl/auriga_chip.sv). The chip's
+  [`auriga_io_mux`](../../hw/auriga/rtl/auriga_io_mux.sv)
+  maps SoC signals to GPIO, flash-SPI, clock/reset pads; the six supply pads belong to the wrapper. JTAG
   and UART share GPIO[6:0], selected by GPIO register bit 0 at offset `0x04`;
   that bit resets to 1 (JTAG/UART mode). GPIO remains output-only in GPIO mode.
   Auriga is the SPI master for an external flash slave.
@@ -325,9 +344,15 @@ tool/PDK versions with any reported PPA.
   input pads where required.
 - Validate the production ROM image, SRAM behavior, macro power integrity,
   placement, routing, DRC, and LVS before any implementation release.
-- Interrupt outputs are exposed, but the current core does not consume
-  interrupt inputs. The peripheral clock-enable is a control output, not a
-  generated or gated clock.
+- Interrupts reach the core through the interrupt controller, the timer
+  interrupt directly and a software interrupt from the system controller. The
+  peripheral clock-enable is a control output, not a generated or gated clock.
+- The file arrangement (pad ring outside `hw/`, RAM macros behind
+  `auriga_ram_array`, filelist-driven source list) is covered by
+  `make check-config`, the ASIC-top simulation and a Verilator lint with the macro
+  blackboxes. The numbers and failures quoted in the physical-status section above
+  come from runs made before this reorganization and have not been reproduced on
+  it.
 
 For the address map and subsystem composition, see
 [`../../doc/TILELINK_SOC_GUIDE.md`](../../doc/TILELINK_SOC_GUIDE.md).

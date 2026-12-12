@@ -10,7 +10,8 @@ remain the authoritative references for RTL behavior, interfaces, and verificati
 | Understand the repository | [Project overview](../README.md) |
 | Locate files and documentation | [Repository structure](STRUCTURE.md) |
 | Build or run a simulation | [Build guide](BUILD.md) |
-| Understand the integrated SoC | [TileLink SoC guide](TILELINK_SOC_GUIDE.md) |
+| Understand the SoC architecture | [SoC architecture](SOC_ARCHITECTURE.md) |
+| Use or extend the TileLink fabric | [TileLink SoC guide](TILELINK_SOC_GUIDE.md) |
 | Trace RTL, firmware, and test relationships | [Project graph](PROJECT_GRAPH.md) |
 | Integrate or modify hardware | [Core README](../hw/core/README.md), [system README](../hw/system/doc/README.md), or [subsystem index](../hw/) |
 | Review verification scope | [Core verification specification](../hw/core/doc/verify_spec.md) |
@@ -23,7 +24,10 @@ remain the authoritative references for RTL behavior, interfaces, and verificati
 - Core: [integration README](../hw/core/README.md),
   [design specification](../hw/core/doc/riscv_spec.md),
   and [verification specification](../hw/core/doc/verify_spec.md)
-- Integrated wrapper: [wrapper README](../hw/auriga/doc/README.md)
+- SoC: [architecture](SOC_ARCHITECTURE.md), [chip and pad map](../hw/auriga/doc/README.md),
+  [generated address map](../hw/auriga/doc/address_map.md),
+  [system controller and interrupt controller](../hw/system/doc/README.md),
+  and [memory](../hw/memory/doc/README.md)
 - TileLink: [implementation README](../hw/interconnects/tilelink/README.md),
   [protocol profile](../hw/interconnects/tilelink/doc/TILELINK_UL_PROFILE.md),
   and [generator guide](../hw/interconnects/tilelink/doc/GENERATOR.md)

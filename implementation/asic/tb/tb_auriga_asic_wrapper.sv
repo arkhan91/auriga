@@ -24,10 +24,10 @@ module tb_auriga_asic_wrapper;
 
     assign clk_pad = clk;
     assign reset_n_pad = reset_n;
-    assign gpio_pad[0] = u_dut.gpio_altfunc ? 1'b0 : 1'bz;
-    assign gpio_pad[1] = u_dut.gpio_altfunc ? 1'b0 : 1'bz;
-    assign gpio_pad[2] = u_dut.gpio_altfunc ? 1'b1 : 1'bz;
-    assign gpio_pad[3] = u_dut.gpio_altfunc ? 1'b1 : 1'bz;
+    assign gpio_pad[0] = u_dut.u_chip.gpio_altfunc ? 1'b0 : 1'bz;
+    assign gpio_pad[1] = u_dut.u_chip.gpio_altfunc ? 1'b0 : 1'bz;
+    assign gpio_pad[2] = u_dut.u_chip.gpio_altfunc ? 1'b1 : 1'bz;
+    assign gpio_pad[3] = u_dut.u_chip.gpio_altfunc ? 1'b1 : 1'bz;
     assign flash_miso_pad = 1'b0;
 
     always #5 clk = ~clk;
@@ -50,16 +50,17 @@ module tb_auriga_asic_wrapper;
 
     initial begin
         if (!$value$plusargs("firmware=%s", firmware_file))
-            $fatal(1, "Pass +firmware=<path-to-soc_wrapper_smoke.mem>");
-        $readmemh(firmware_file, u_dut.u_soc.u_boot_rom.u_rom.mem);
+            $fatal(1, "Pass +firmware=<path-to-soc_smoke.mem>");
+        $readmemh(firmware_file,
+                  u_dut.u_chip.u_soc.u_memory.u_boot_rom.u_rom.gen_rom.u_array.mem);
 
         repeat (5) @(posedge clk);
         #1;
-        if (!u_dut.gpio_altfunc ||
-            u_dut.jtag_tck !== 1'b0 ||
-            u_dut.jtag_tms !== 1'b0 ||
-            u_dut.jtag_tdi !== 1'b1 ||
-            u_dut.jtag_trst_n !== 1'b1)
+        if (!u_dut.u_chip.gpio_altfunc ||
+            u_dut.u_chip.jtag_tck !== 1'b0 ||
+            u_dut.u_chip.jtag_tms !== 1'b0 ||
+            u_dut.u_chip.jtag_tdi !== 1'b1 ||
+            u_dut.u_chip.jtag_trst_n !== 1'b1)
             $fatal(1, "JTAG alternate-function GPIO pad routing failed");
         if (gpio_pad[6] !== 1'b1 || u_dut.pad_oe_n[6] !== 1'b0)
             $fatal(1, "UART TX alternate-function GPIO pad routing failed");
@@ -72,12 +73,12 @@ module tb_auriga_asic_wrapper;
             $display("AURIGA_ASIC_WRAPPER_SMOKE_PASS");
             $finish;
         end
-        if (reset_n && u_dut.u_soc.instruction_access_error_o)
+        if (reset_n && u_dut.u_chip.u_soc.instruction_access_error_o)
             $fatal(1, "ASIC wrapper firmware instruction access was denied at PC %08h (GPIO=%08h, mux=%b, data_error=%b)",
-                   u_dut.u_soc.u_soc.inst_addr,
-                   u_dut.gpio_out,
-                   u_dut.gpio_altfunc,
-                   u_dut.u_soc.data_access_error_o);
+                   u_dut.u_chip.u_soc.u_platform.u_core_complex.inst_addr,
+                   u_dut.u_chip.gpio_out,
+                   u_dut.u_chip.gpio_altfunc,
+                   u_dut.u_chip.u_soc.data_access_error_o);
     end
 
     initial begin

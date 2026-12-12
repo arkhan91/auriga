@@ -21,11 +21,13 @@ cause; ebreak-to-debug and single-step behavior are not implemented.
 
 ## SoC integration
 
-`auriga_tlul_soc` exposes `jtag_tck_i`, `jtag_tms_i`, `jtag_tdi_i`,
-`jtag_trst_ni`, `jtag_tdo_o`, and `jtag_tdo_oe_o`. The TDO output-enable is
+The SoC exposes `jtag_tck_i`, `jtag_tms_i`, `jtag_tdi_i`,
+`jtag_trst_ni`, `jtag_tdo_o`, and `jtag_tdo_oe_o` (the JTAG block sits in
+`auriga_core_complex`, inside `auriga_tlul_soc`; in the chip these share GPIO pads
+0 to 6, see [`hw/auriga/doc/README.md`](../../auriga/doc/README.md)). The TDO output-enable is
 asserted while a TAP shift register is selected for shifting. Connect these
-signals to the board's JTAG header and include the three RTL files in
-`rtl/` in the build:
+signals to the board's JTAG header and include the three RTL files listed in
+[`jtag.f`](jtag.f):
 
 - `riscv_debug_tap.sv`
 - `riscv_debug_module.sv`

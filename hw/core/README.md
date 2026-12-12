@@ -20,11 +20,11 @@ is no compressed-instruction support. `misa` reads `0x40001100` (RV32 I and M).
 ## Status
 
 The core passes the pinned riscv-tests `rv32ui` and `rv32um` suites and the
-Auriga directed tests (54 tests, 3 wait-state profiles, plus through the
-TileLink bridge), and the UVM and debug regressions. It is not certified fully
-RISC-V compliant: traps, interrupts, illegal-instruction exceptions,
-misaligned accesses and Zifencei are not covered. Details:
-[`doc/verify_spec.md`](doc/verify_spec.md).
+Auriga directed tests (55 tests, 3 wait-state profiles, and 54 of them through the
+TileLink bridge), including ECALL/EBREAK/MRET and machine interrupts, and the UVM
+and debug regressions. It is not certified fully RISC-V compliant:
+illegal-instruction exceptions, access faults, misaligned accesses and Zifencei
+are not implemented or not covered. Details: [`doc/verify_spec.md`](doc/verify_spec.md).
 
 ```sh
 make -C hw/core/verify regress UVM_HOME=/path/to/uvm
@@ -48,10 +48,12 @@ make -C hw/core/verify regress UVM_HOME=/path/to/uvm
    `debug_fetch_busy_i` inputs low and leave debug outputs unused. If debug is
    used, connect `debug_fetch_busy_i` to the instruction path's outstanding
    fetch indication; GPR writes are intended for a halted core.
-5. **Interrupts/faults:** The current public core interface has no interrupt,
-   memory-fault, protection, or translation inputs. The CSR block's interrupt
-   inputs are tied low internally; external logic cannot deliver interrupts
-   through this core top today.
+5. **Interrupts:** `irq_external_i`, `irq_timer_i` and `irq_software_i` are level
+   machine interrupt requests; tie them low if unused. The core takes an enabled
+   one when `mstatus.MIE` is set, squashing the instruction in the decode register
+   and saving its address in `mepc`. **Faults:** the interface has no
+   memory-fault, protection or translation inputs, and a denied bus response is
+   not turned into a trap.
 
 The core produces byte-addressed load/store accesses. Memories must honor the
 little-endian byte-lane strobes for SB, SH, and SW, and return the aligned word

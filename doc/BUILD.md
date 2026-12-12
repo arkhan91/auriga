@@ -199,17 +199,20 @@ make mem_ld           # Runs: python3 hex_to_mem.py ...
 
 ### TileLink-UL SoC and peripheral tests
 
-Run the self-checking TileLink memory, cache, fabric, CRU, and peripheral
-regressions with:
+Run the self-checking TileLink memory, cache, fabric, system controller,
+interrupt controller, DMA and SoC regressions with:
 
 ```bash
 make -C hw/memory/verilator_tb test
+make -C hw/dma/verilator_tb test
 make -C hw/system/verilator_tb test
 ```
 
-See [TILELINK_SOC_GUIDE.md](TILELINK_SOC_GUIDE.md) for the supported protocol
-subset, address-window configuration, device register maps, SoC parameters,
-and RTL source order.
+SoC firmware images come from `sw/simple` (`make soc_smoke.mem soc_irq.mem`) and
+need `riscv64-unknown-elf-gcc`. See [SOC_ARCHITECTURE.md](SOC_ARCHITECTURE.md) for
+the hierarchy and [TILELINK_SOC_GUIDE.md](TILELINK_SOC_GUIDE.md) for the supported
+protocol subset, address-window configuration and adding a device. RTL source
+order is kept in the `.f` filelists next to each block.
 
 ### Emulator Only
 

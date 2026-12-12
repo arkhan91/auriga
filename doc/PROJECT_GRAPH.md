@@ -31,51 +31,44 @@ the core has no compressed or predicted-branch path.
 
 ## SoC integration
 
+The module hierarchy, bus topology, interrupt and reset flow are drawn in
+[SOC_ARCHITECTURE.md](SOC_ARCHITECTURE.md); this page keeps the core pipeline
+and the verification paths.
+
 ```mermaid
 flowchart LR
-    subgraph CPU["RV32IM core"]
+    subgraph CPU["auriga_core_complex"]
         CORE["core"]
         JTAG["auriga_jtag_debug"]
         CORE <-->|"halt / resume, PC and GPR access"| JTAG
-    end
-
-    subgraph HOSTS["TileLink-UL host side"]
         BRIDGE["tlul_core_bridge"]
         CACHE["tlul_cache<br/>(optional data path)"]
-        DMA["External DMA master ports"]
+        CORE -->|"instruction"| BRIDGE
+        CORE -->|"data"| SELECT{"ENABLE_DCACHE"}
+        SELECT -->|"disabled"| BRIDGE
+        SELECT -->|"enabled"| CACHE
     end
 
-    CORE -->|"instruction request / response"| BRIDGE
-    CORE -->|"data request / response"| SELECT{"ENABLE_DCACHE"}
-    SELECT -->|"disabled"| BRIDGE
-    SELECT -->|"enabled"| CACHE
-    BRIDGE -->|"instruction host 0"| FABRIC["tlul_interconnect"]
-    BRIDGE -->|"data host 1, no cache"| FABRIC
-    CACHE -->|"data host 1, with cache"| FABRIC
-    DMA -->|"hosts 2 onward"| FABRIC
+    BRIDGE -->|"host 0 instruction, host 1 data"| FABRIC["tlul_interconnect<br/>(crossbar)"]
+    CACHE -->|"host 1, with cache"| FABRIC
+    DMA["tlul_dma host port"] -->|"host 2"| FABRIC
 
-    FABRIC -->|"internal device"| CRU["auriga_cru"]
-    CRU -->|"core reset"| CORE
-    CRU -->|"peripheral reset / clock-enable outputs"| EXTCTRL["External system logic"]
-    FABRIC <-->|"configurable device ports"| DEVS["External devices"]
-    DEVS --- MEMS["RAM / ROM / TCM"]
-    DEVS --- PERI["GPIO / timer / UART / SPI"]
+    FABRIC -->|"slot 0"| SYSCON["auriga_syscon"]
+    FABRIC -->|"slot 1"| IRQ["auriga_irq_ctrl"]
+    SYSCON -->|"core / system / peripheral reset"| CORE
+    SYSCON -->|"software interrupt"| CORE
+    IRQ -->|"machine external interrupt"| CORE
+    FABRIC <-->|"slots 2.. external devices"| DEVS["memory subsystem,<br/>peripheral subsystem,<br/>DMA control"]
 ```
 
-`auriga_tlul_soc` owns the core, core bridge, JTAG debug block, optional data
-cache, interconnect, and CRU. RAM, ROM, TCM, and peripherals are examples of
-modules that a system integrator connects through the external device ports;
-they are not instantiated by this SoC top. The fabric serializes transactions
-to one outstanding request. Its internal CRU consumes one device slot.
-
-The integrated [`auriga_soc_wrapper`](../hw/auriga/rtl/auriga_soc_wrapper.sv)
-connects the core to a 4 KiB boot ROM, 4 KiB main RAM, 4 KiB TCM, GPIO, timer,
-UART, SPI master, DMA, JTAG, and CRU. Its DMA master and control-register
-device interfaces are connected internally. The cache remains disabled
-because it is not coherent with DMA. Interrupt outputs are exposed externally
-because the current core does not accept interrupt inputs. The wrapper and its
-[integration testbench](../hw/auriga/tb/tb_auriga_soc_wrapper.sv) are
-colocated under `hw/auriga/`.
+`auriga_tlul_soc` (the platform) owns the core complex, the system controller,
+the interrupt controller and the crossbar. `auriga_soc` adds the memory
+subsystem, the peripheral subsystem and the DMA in their device slots, using the
+generated address map; `auriga_chip` adds the pin-function mux and presents pad
+vectors; the ASIC top, which holds the pad cells, is in
+`implementation/asic/rtl/`. The crossbar lets transfers between different
+host/device pairs run in parallel, with one request outstanding per host and per
+device. The cache stays disabled because it is not coherent with DMA.
 
 ## Firmware and verification paths
 
@@ -89,35 +82,40 @@ flowchart LR
     CONV --> IMAGE[".mem image"]
 
     IMAGE --> EMU["Verilator emulator / core harness"]
-    IMAGE --> SOC_TB["tb_auriga_soc_smoke<br/>(when invoked with +firmware=...)"]
-    SOC_TB --> SOC["auriga_tlul_soc"]
-    SOC --> RAM["Testbench-connected tlul_ram"]
-    IMAGE --> WRAPPER_TB["tb_auriga_soc_wrapper"]
-    WRAPPER_TB --> WRAPPER["auriga_soc_wrapper"]
-    WRAPPER --> ONCHIP["ROM / RAM / TCM and peripherals"]
-    CORE_TB["core testbenches"] --> CORE["core with testbench memories"]
+    IMAGE --> PLAT_TB["tb_auriga_soc_smoke<br/>(platform + testbench RAM)"]
+    PLAT_TB --> PLAT["auriga_tlul_soc"]
+    IMAGE --> SOC_TB["tb_auriga_soc<br/>+test=smoke / +test=irq"]
+    SOC_TB --> SOC["auriga_soc"]
+    SOC --> ONCHIP["ROM / RAM / TCM, peripherals,<br/>DMA, interrupt controller"]
+    IMAGE --> ASIC_TB["tb_auriga_asic_wrapper"]
+    ASIC_TB --> ASIC["auriga_asic_wrapper<br/>(behavioral pads) -> auriga_chip"]
+    CORE_TB["core testbenches and ISA tests"] --> CORE["core with testbench memories"]
 ```
 
-The emulator harness and the SoC smoke testbench are separate verification
-paths. The smoke testbench supplies a `tlul_ram` and loads a firmware image
-through its `+firmware` argument; it is not the emulator harness's top module.
-The wrapper smoke test exercises the integrated memories and peripherals.
+The emulator harness and the SoC testbenches are separate verification paths. The
+platform smoke testbench supplies a `tlul_ram` and loads a firmware image through
+`+firmware`; `tb_auriga_soc` runs firmware on the full SoC and `+test=irq` runs
+the interrupt firmware (DMA through the interrupt controller, machine timer and
+software interrupts). The ASIC-top test runs the SoC smoke firmware through the pad
+wrapper's behavioral models.
 
 ## Source map
 
 | Area | Main source location |
 | --- | --- |
 | Core pipeline | `hw/core/rtl/` |
-| SoC top and clock/reset controller | `hw/system/rtl/` |
-| Integrated SoC wrapper and testbench | `hw/auriga/` |
-| TileLink-UL package, fabric, and core bridge | `hw/interconnects/tilelink/rtl/` |
-| Memories and optional cache | `hw/memory/` |
+| Platform, core complex, system controller, interrupt controller | `hw/system/rtl/` |
+| SoC, chip, I/O mux, generated address map and testbench | `hw/auriga/` |
+| ASIC pad-ring wrapper, Sky130 RAM array, constraints | `implementation/asic/` |
+| TileLink-UL package, crossbar, register adapter and core bridge | `hw/interconnects/tilelink/rtl/` |
+| Memories, cache and memory subsystem | `hw/memory/` |
 | JTAG debug | `hw/debug/jtag/rtl/` |
 | DMA | `hw/dma/rtl/` |
-| Peripherals | `hw/peripherals/` |
-| Firmware examples and linker script | `sw/simple/` |
+| Peripherals and peripheral subsystem | `hw/peripherals/` |
+| Address-map generator and filelist tool | `tools/` |
+| Firmware examples, generated register header and linker script | `sw/simple/`, `sw/include/` |
 | Emulator harness | `emulator/` |
-| SoC and core testbenches | `hw/system/tb/`, `hw/core/tb/` |
+| SoC and core testbenches | `hw/system/tb/`, `hw/auriga/tb/`, `hw/core/tb/` |
 
 For build commands, see [BUILD.md](BUILD.md). For the TileLink interface,
 address mapping, and SoC composition details, see

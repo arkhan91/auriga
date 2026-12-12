@@ -151,7 +151,7 @@ module tb_tlul_memory;
             $fatal(1, "RAM did not deny an out-of-range request");
 
         $display("Testing ROM");
-        u_rom.u_rom.mem[0] = 32'h1234_5678;
+        u_rom.u_rom.gen_rom.u_array.mem[0] = 32'h1234_5678;
         access_target(1, TL_A_GET, 32'h0000_2000, '0, 4'b1111, result);
         if (result.denied || result.data != 32'h1234_5678)
             $fatal(1, "ROM read failed: denied=%b data=%h", result.denied, result.data);
@@ -168,10 +168,10 @@ module tb_tlul_memory;
             $fatal(1, "TCM readback mismatch: %h", result.data);
 
         $display("Testing cache");
-        u_cache_ram.mem[8] = 32'h0102_0304;
-        u_cache_ram.mem[9] = 32'h1112_1314;
-        u_cache_ram.mem[10] = 32'h2122_2324;
-        u_cache_ram.mem[11] = 32'h3132_3334;
+        u_cache_ram.gen_ram.u_array.mem[8] = 32'h0102_0304;
+        u_cache_ram.gen_ram.u_array.mem[9] = 32'h1112_1314;
+        u_cache_ram.gen_ram.u_array.mem[10] = 32'h2122_2324;
+        u_cache_ram.gen_ram.u_array.mem[11] = 32'h3132_3334;
         cache_access(1'b0, 32'h0000_0020, '0, 4'b0000, cache_result);
         if (cache_result != 32'h0102_0304)
             $fatal(1, "Cache miss fill read mismatch: %h", cache_result);
@@ -182,7 +182,7 @@ module tb_tlul_memory;
         cache_access(1'b0, 32'h0000_0020, '0, 4'b0000, cache_result);
         if (cache_result != 32'h0102_aa04)
             $fatal(1, "Cache write-through/update mismatch: %h", cache_result);
-        if (u_cache_ram.mem[8] != 32'h0102_aa04)
+        if (u_cache_ram.gen_ram.u_array.mem[8] != 32'h0102_aa04)
             $fatal(1, "Cache store did not reach backing RAM");
 
         $display("PASS: TileLink RAM, ROM, TCM, and cache tests");

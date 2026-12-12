@@ -10,9 +10,15 @@ sw/
 │   ├── link.ld         # Linker script for proper memory layout
 │   └── crt0.s          # C runtime startup (if needed)
 │
-├── simple/             # Hello World examples
+├── include/            # Generated headers
+│   └── auriga_soc_regs.h  # Device base addresses, register offsets and interrupt
+│                          # numbers, generated from hw/auriga/data/auriga_soc.json
+│
+├── simple/             # Hello World examples and SoC firmware tests
 │   ├── hello_world.c   # Simple approach (no linker script)
 │   ├── hello_world_ld.c# Professional approach (with linker.ld)
+│   ├── auriga_soc_smoke.c  # One operation on every device (make soc_smoke.mem)
+│   ├── auriga_soc_irq.c    # Interrupt handlers and the interrupt controller (make soc_irq.mem)
 │   └── Makefile
 │
 ├── benchmarks/         # Performance benchmarks

@@ -7,21 +7,23 @@ This document defines the verification scope, flow and evidence for the Auriga
 coverage matrix is in
 [`../verify/uvm/vp/verification_plan.md`](../verify/uvm/vp/verification_plan.md).
 
-**Status: all regressions listed below pass** on the commit that adds this
-document (parent `b6dc935`). ISA compliance was
-demonstrated for RV32I and RV32M with the pinned riscv-tests suites. The core is
-**not** claimed to be fully RISC-V compliant: traps, interrupts, illegal
-instructions, misaligned accesses, Zifencei and most CSRs are untested (Section 9).
+**Status: all regressions listed below pass** on the commit that adds the core
+interrupt delivery and the SoC architecture changes (parent `bcf3de0`). ISA
+compliance was demonstrated for RV32I and RV32M with the pinned riscv-tests suites,
+and machine traps and interrupts are covered by directed tests. The core is
+**not** claimed to be fully RISC-V compliant: illegal instructions, access faults,
+misaligned accesses, Zifencei, supervisor/user privilege and most CSRs are
+untested or unimplemented (Section 9).
 
 | Regression | Result |
 |---|---|
-| riscv-tests `rv32ui` (41) + `rv32um` (8) + directed (5), bare core, 3 wait-state profiles | **162 / 162** |
-| Same 54 tests through `tlul_core_bridge` in `auriga_tlul_soc` | **54 / 54** |
+| riscv-tests `rv32ui` (41) + `rv32um` (8) + directed (6), bare core, 3 wait-state profiles | **165 / 165** |
+| The 54 tests that do not need the core testbench's interrupt lines, through `tlul_core_bridge` in `auriga_tlul_soc` | **54 / 54** |
 | UVM directed suite (6 tests) | **6 / 6**, 0 UVM_ERROR / UVM_FATAL |
 | `core_tb` (arithmetic, byte/word memory, branch flush) | PASS |
 | `core_perf_tb` | PASS, CPI 1.005 |
 | `core_debug_tb` (`+iwait` 0, 1, 4, 9; 24 halt/resume rounds plus a jump loop) | PASS |
-| `make -C hw/system/verilator_tb jtag-debug-test soc-smoke wrapper-smoke` | PASS |
+| `make -C hw/system/verilator_tb test` (JTAG debug, SoC smoke, SoC interrupt firmware, platform, system and interrupt controller, ASIC top) | PASS |
 | UVM functional coverage (merged) | 27 / 33 bins (84.6%); misses are ACT-only bins and 3 store-mask bins |
 
 Before this work the same checks failed: all six UVM tests timed out at the
@@ -46,7 +48,7 @@ flowchart LR
     end
     subgraph L4["SoC level"]
         S1["same ELFs through<br/>tlul_core_bridge"]
-        S2["jtag-debug-test<br/>soc-smoke / wrapper-smoke"]
+        S2["jtag-debug-test<br/>soc-smoke / soc-irq"]
     end
     U1 --> V1 --> I1 --> S1
     U2 --> V2
@@ -78,7 +80,7 @@ make -C hw/core/verify isa             # bare core, waits 0:0, 3:3, 7:5
 make -C hw/core/verify isa-soc         # through the TileLink bridge
 make -C hw/core/verify uvm UVM_HOME=/path/to/uvm
 make -C hw/core/verify regress UVM_HOME=/path/to/uvm   # all of the above
-make -C hw/system/verilator_tb jtag-debug-test soc-smoke wrapper-smoke
+make -C hw/system/verilator_tb jtag-debug-test soc-smoke soc-irq
 make -C hw/core/verify clean
 ```
 
@@ -112,6 +114,7 @@ The ISA runner clones riscv-tests on first use into the git-ignored
 | `control_flow.S` | JAL/JALR link values and targets, bit-0 clearing, call/return, loops, all branch types, wrong-path suppression of stores, multiplies and CSR writes, JAL right behind a load |
 | `muldiv_forward.S` | M operands from every forwarding distance, back-to-back M results, high multiplies, divide by zero, signed overflow |
 | `x0_and_csr.S` | `x0` as destination and source, CSRRW/CSRRWI operand selection, `misa = 0x40001100` |
+| `trap_irq.S` | ECALL/EBREAK entry and return (`mepc`, `mcause`, return after the instruction, once only, also next to loads, stores, multiply and divide); interrupts masked by `mstatus.MIE` and by `mie`; precise preemption (the preempted instruction runs exactly once); timer, software and external causes; priority external > software > timer; a stress loop with an interrupt in every phase of loads, stores, multiplies and taken branches; a short loop hit in every phase, including the cycle a taken branch redirects. Needs the interrupt model in `tb_core_isa.sv`, so it runs on the bare core only; the SoC interrupt path is covered by the `soc-irq` firmware test |
 
 ## 6. Requirement matrix
 
@@ -130,7 +133,7 @@ The ISA runner clones riscv-tests on first use into the git-ignored
 | CORE-011 | Jumps, flush and wrong-path isolation | `control_flow.S`; `rv32ui` `jal/jalr/b*` | Closed |
 | CORE-012 | Behavior through the TileLink bridge | `isa-soc`, 54 / 54 | Closed |
 | CORE-013 | No lost or duplicated instruction across halt/resume | `core_debug_tb` | Closed |
-| CORE-014 | Illegal instruction, trap and interrupt behavior | none | **Open**: not implemented / not tested |
+| CORE-014 | Trap and interrupt behavior | `trap_irq.S` (bare core, 3 profiles), `soc-irq` (SoC) | Closed for ECALL/EBREAK/MRET and machine interrupts. **Open**: illegal-instruction exceptions are not implemented |
 | CORE-015 | Misaligned access, access faults | none | **Open**: not supported |
 
 ## 7. Defects found and test sensitivity
@@ -166,6 +169,11 @@ against the standard suite:
 | Link address `pc + 8` | `control_flow.S` fails |
 | JALR keeps target bit 0 | `control_flow.S` test 6 fails (first version of the test did not detect this; it was strengthened) |
 | `flush_i` while stalled clears R2 | Survives. By analysis the condition cannot occur in the current design (Section 4.2 of the spec), so the mutant is treated as equivalent |
+| Interrupted instruction not squashed | `trap_irq.S` fails (all profiles) |
+| `mret` does not return to `mepc` | `trap_irq.S` fails (all profiles) |
+| Interrupt priority changed | `trap_irq.S` fails (all profiles) |
+| Interrupt taken while an older branch redirects | `trap_irq.S` fails in one of the three profiles (the first version of the test used delays that never hit that cycle; it was changed) |
+| Interrupt taken while the pipeline is stalled; ECALL acted on while stalled | Survive. A taken interrupt or trap flushes the instruction in R1 anyway, so these guards are conservative and equivalent in the current design |
 
 ## 8. Acceptance and reporting rules
 
@@ -182,8 +190,9 @@ against the standard suite:
 ## 9. Exclusions and open work
 
 - ACT4/Sail certification was not run; the adapter is unexercised here.
-- No tests for illegal-instruction, ECALL/EBREAK trap flow, interrupts, `mret`,
-  `minstret`, or CSR read-modify-write beyond `mscratch` and `misa`.
+- No tests for illegal-instruction exceptions, vectored `mtvec`, `mtval`, SRET, the
+  supervisor CSRs, `minstret`, or CSR read-modify-write beyond `mscratch`, `mstatus`,
+  `mie`, `mepc`, `mcause` and `misa`.
 - No misaligned or faulting accesses; no Zifencei; no RV32C.
 - No gate-level, timing, power or area claims. CPI 1.005 is a property of one
   small workload.

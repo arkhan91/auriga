@@ -1,0 +1,292 @@
+# Auriga SoC architecture
+
+This is the reference for how the Auriga SoC is put together: the module
+hierarchy, what each level owns, how the bus, interrupts and resets work, and how
+the design is kept separate from the pad ring and from any technology. Behavior
+of individual blocks is specified beside their RTL; this page links to those.
+
+Status of every claim is simulation only (Verilator) unless stated otherwise. No
+timing, area, power or silicon result is implied.
+
+## 1. Hierarchy
+
+The design is layered so that each level has one job. Nothing below the ASIC
+wrapper mentions a technology or a pad cell.
+
+```mermaid
+flowchart TB
+    subgraph IMPL["implementation/asic  (physical layer)"]
+        WRAP["auriga_asic_wrapper<br/>Sky130 pad cells, power pads,<br/>behavioral pad models for simulation"]
+        SRAM["auriga_ram_array (Sky130)<br/>4 x 256x32 SRAM macros"]
+    end
+    subgraph DESIGN["hw/  (technology independent design)"]
+        CHIP["auriga_chip<br/>pad vectors: pad_in / pad_out / pad_oe_n"]
+        IO["auriga_io_mux<br/>JTAG, UART and GPIO share pads 0..6"]
+        SOC["auriga_soc<br/>address map and interrupt numbers from auriga_soc_map_pkg"]
+        PLAT["auriga_tlul_soc  (platform)"]
+        MEM["auriga_memory_subsystem<br/>boot ROM, main RAM, TCM"]
+        PER["auriga_peripheral_subsystem<br/>GPIO, timer, UART, SPI master"]
+        DMA["tlul_dma"]
+    end
+    WRAP --> CHIP
+    CHIP --> IO
+    CHIP --> SOC
+    SOC --> PLAT
+    SOC --> MEM
+    SOC --> PER
+    SOC --> DMA
+    SRAM -. "replaces behavioral<br/>auriga_ram_array" .-> MEM
+```
+
+The platform is where the system policy lives:
+
+```mermaid
+flowchart LR
+    subgraph PLAT["auriga_tlul_soc"]
+        CC["auriga_core_complex<br/>core, tlul_core_bridge,<br/>optional dcache, JTAG debug"]
+        XB["tlul_interconnect<br/>crossbar"]
+        SC["auriga_syscon<br/>+ auriga_reset_ctrl"]
+        IC["auriga_irq_ctrl"]
+    end
+    CC -- "host 0 instruction<br/>host 1 data" --> XB
+    DMAH["DMA host (external)"] -- "host 2" --> XB
+    XB -- "slot 0" --> SC
+    XB -- "slot 1" --> IC
+    XB -- "slots 2.. external devices" --> DEV["ROM, RAM, TCM, GPIO,<br/>timer, UART, SPI, DMA control"]
+    SC -- "core / system / peripheral reset" --> CC
+    SC -- "software interrupt (MSIP)" --> CC
+    IC -- "machine external (MEIP)" --> CC
+    TMR["timer"] -- "machine timer (MTIP)" --> CC
+    SRC["uart_tx, uart_rx, spi, dma,<br/>4 external inputs"] -- "sources 1..8" --> IC
+```
+
+| Level | Module | Owns | Source |
+| --- | --- | --- | --- |
+| ASIC top | `auriga_asic_wrapper` | Pad cells, supply pads, pad-to-index wiring, the Sky130 RAM macros | [`implementation/asic/rtl/`](../implementation/asic/rtl/) |
+| Chip | `auriga_chip` | The pad list as three vectors; instantiates the I/O mux and the SoC | [`hw/auriga/rtl/auriga_chip.sv`](../hw/auriga/rtl/auriga_chip.sv) |
+| I/O mux | `auriga_io_mux` | Which function drives each pad (JTAG/UART/GPIO), pad polarity | [`auriga_io_mux.sv`](../hw/auriga/rtl/auriga_io_mux.sv) |
+| SoC | `auriga_soc` | Connecting every block to its slot and interrupt number; no addresses of its own | [`auriga_soc.sv`](../hw/auriga/rtl/auriga_soc.sv) |
+| Platform | `auriga_tlul_soc` | Hosts, internal devices, fabric; takes the external device windows as arrays | [`hw/system/rtl/auriga_tlul_soc.sv`](../hw/system/rtl/auriga_tlul_soc.sv) |
+| Core complex | `auriga_core_complex` | Core, TileLink bridge, optional data cache, JTAG debug | [`auriga_core_complex.sv`](../hw/system/rtl/auriga_core_complex.sv) |
+| Memory | `auriga_memory_subsystem` | Memory sizes and window checks | [`hw/memory/subsystem/`](../hw/memory/subsystem/rtl/auriga_memory_subsystem.sv) |
+| Peripherals | `auriga_peripheral_subsystem` | The four peripherals and their pins/interrupts | [`hw/peripherals/subsystem/`](../hw/peripherals/subsystem/rtl/auriga_peripheral_subsystem.sv) |
+
+Design rules this layering enforces:
+
+- **The chip has no pad cells.** `auriga_chip` exposes `pad_in_i`, `pad_out_o` and
+  `pad_oe_ni_o` (active-low output enable), indexed by
+  [`auriga_chip_pkg`](../hw/auriga/rtl/auriga_chip_pkg.sv). An FPGA wrapper or a
+  testbench connects the same vectors to its own pins.
+- **The design has no technology.** A check in
+  [`tools/filelist/test_filelist.py`](../tools/filelist/test_filelist.py) fails if
+  any design source mentions `sky130`. RAM macros enter through one replaceable
+  module (section 6), pads through the wrapper.
+- **The address map is not in RTL.** `auriga_soc` imports
+  [`auriga_soc_map_pkg`](../hw/auriga/rtl/auriga_soc_map_pkg.sv), generated from
+  [`auriga_soc.json`](../hw/auriga/data/auriga_soc.json) (section 7).
+- **One file list per block.** Each directory has a `.f` filelist; simulation,
+  FPGA and ASIC flows compose the same lists.
+
+## 2. TileLink fabric
+
+[`tlul_interconnect`](../hw/interconnects/tilelink/rtl/tlul_interconnect.sv) is a
+crossbar for the single-beat TileLink-UL profile described in
+[`TILELINK_UL_PROFILE.md`](../hw/interconnects/tilelink/doc/TILELINK_UL_PROFILE.md).
+
+- Each host decodes its own address against the device windows
+  (`(address & mask) == (base & mask)`).
+- Each device has its own round-robin arbiter, so transfers from different hosts
+  to different devices proceed **in parallel**: the CPU can fetch from the ROM
+  while the DMA copies into the RAM.
+- A host has one request in flight and a device has one request in flight;
+  responses return in order, routed by ownership rather than by source id.
+- A request that matches no window, or more than one, is answered by the fabric
+  with a denied response and never reaches a device.
+- A grant that is not accepted is held, so the request a device sees stays
+  stable until it asserts `a_ready`.
+- The path is combinational pass-through; the fabric adds no pipeline latency.
+  It assumes a device's `a_ready` does not depend on its own `a_valid`.
+
+Up to 16 hosts and 16 device slots are supported. Devices are written either by
+hand or on top of
+[`tlul_reg_adapter`](../hw/interconnects/tilelink/rtl/tlul_reg_adapter.sv), which
+turns a TileLink access into a one-cycle register access, checks the protocol
+(opcode, size, alignment, mask, corrupt), gates side effects on a rejected
+access and returns the denied response. The system controller, interrupt
+controller and DMA control port use it.
+
+Verification: `make -C hw/memory/verilator_tb test` (routing, error response,
+parallel transfers, response isolation, fairness, register adapter, generated
+fabric).
+
+## 3. System controller and reset
+
+[`auriga_syscon`](../hw/system/rtl/auriga_syscon.sv) sits at slot 0
+(`0xF000_0000`) and [`auriga_reset_ctrl`](../hw/system/rtl/auriga_reset_ctrl.sv)
+does the reset sequencing. Registers: `STATUS`, `RESET_CTRL`, `CLOCK_CTRL`,
+`RESET_CAUSE`, `SOC_ID` (`0x41555247`, "AURG"), `SOC_VERSION`, `SOC_CONFIG`,
+`SW_IRQ`, `SCRATCH0/1`; see [`hw/system/doc/README.md`](../hw/system/doc/README.md).
+
+```mermaid
+flowchart LR
+    PIN["arst_ni<br/>(external, async)"] --> SYNC["2-stage release<br/>synchronizer"]
+    SYNC --> SYSR["system reset<br/>fabric, memories, DMA,<br/>IRQ controller, JTAG logic"]
+    SYSR --> COREA{{"AND"}}
+    SOFT["soft core reset<br/>(RESET_CTRL.CORE_RESET,<br/>2 cycles, after the write response)"] --> COREA
+    COREA --> CORER["core reset<br/>core, bridge, cache"]
+    SYSR --> PERA{{"AND"}}
+    HOLD["RESET_CTRL.PERIPHERAL_RESET_HOLD"] --> PERA
+    PERA --> PERR["peripheral reset<br/>GPIO, timer, UART, SPI"]
+```
+
+- Assertion is asynchronous; release is synchronized to `clk_i` and takes two
+  rising edges. A stopped clock prevents release, and software reset needs a
+  running clock.
+- `RESET_CAUSE` and the scratch registers are reset only by the external reset,
+  so firmware can tell a software core reset from a power-on after the core
+  restarts. `SCRATCH0/1` carry data across it.
+- The core soft reset starts only after the response to the writing request has
+  been accepted, so the response is not lost with the requester.
+- `peripheral_clock_enable_o` is a control output, not a clock gate. No RTL
+  gates or divides a clock; a real gate would be a characterized cell.
+
+## 4. Interrupts
+
+```mermaid
+flowchart LR
+    subgraph SRC["sources"]
+        U1["uart_tx 1"] --- IC
+        U2["uart_rx 2"] --- IC
+        S3["spi 3"] --- IC
+        D4["dma 4"] --- IC
+        E5["external 0..3 -> 5..8"] --- IC
+    end
+    IC["auriga_irq_ctrl<br/>gateways, priority,<br/>threshold, claim/complete"] -- "irq_o" --> MEI["mip.MEIP (cause 11)"]
+    TM["timer compare"] --> MTI["mip.MTIP (cause 7)"]
+    SW["syscon SW_IRQ"] --> MSI["mip.MSIP (cause 3)"]
+    MEI --> CORE["core trap logic"]
+    MTI --> CORE
+    MSI --> CORE
+```
+
+[`auriga_irq_ctrl`](../hw/system/rtl/auriga_irq_ctrl.sv) is a PLIC-style
+controller for up to 31 sources with one output. Each source has a gateway (level
+or edge), an enable, a priority (reset 1; 0 disables) and a shared threshold.
+Reading `CLAIM` returns the highest-priority pending source (lowest number on a
+tie), clears its pending bit and marks it in service; writing the number back
+completes it. A claim of 0 means nothing is pending, which a handler must
+tolerate.
+
+The core takes machine interrupts: a pending, enabled interrupt with
+`mstatus.MIE` set preempts the instruction in the decode register. That
+instruction is squashed, its address goes to `mepc`, and it runs once after
+`mret`. Priority is external, then software, then timer. `mtvec` supports direct
+and vectored mode, `mcause[31]` marks an interrupt, and `ecall`/`ebreak`/`mret`
+use the same redirect. Details and limits are in
+[`riscv_spec.md`](../hw/core/doc/riscv_spec.md).
+
+Verification: `make -C hw/system/verilator_tb irq-ctrl-test soc-irq` and the core
+`trap_irq` test (see section 8).
+
+## 5. DMA
+
+[`tlul_dma`](../hw/dma/rtl/tlul_dma.sv) copies 32-bit words between two address
+ranges with one request in flight. Beyond the basic copy it supports a fixed
+source or destination address (for a peripheral data register), an abort that
+stops after the word in flight, a `REMAINING` word count, and a four-bit error
+code (configuration, denied read, denied write, protocol). It is host 2 on the
+fabric and a device on slot 9; because the fabric is a crossbar it competes with
+the CPU only for the device both want. Specification:
+[`TLUL_DMA_SPEC.md`](../hw/dma/doc/TLUL_DMA_SPEC.md). The data cache is not
+coherent with DMA; it is disabled in this SoC.
+
+## 6. Memory
+
+[`auriga_memory_subsystem`](../hw/memory/subsystem/rtl/auriga_memory_subsystem.sv)
+holds the boot ROM, main RAM and TCM. It checks at elaboration that every memory
+fits a naturally aligned power-of-two window and that windows do not overlap;
+requests inside a window but beyond the memory are denied, never wrapped.
+
+The array behind each `tlul_ram` is a separate primitive so that the technology
+is replaceable without touching the design:
+
+| Primitive | Used by | Simulation / FPGA | ASIC |
+| --- | --- | --- | --- |
+| `auriga_rom_array` | boot ROM | behavioral, preloaded from `BOOT_ROM_INIT_FILE` (synthesized as logic) | same |
+| `auriga_ram_array` | main RAM, TCM | [behavioral](../hw/memory/ram/rtl/auriga_ram_array.sv) (inferred block RAM) | [four Sky130 SRAM macros](../implementation/asic/rtl/auriga_ram_array_sky130.sv), same module name and ports |
+
+The ASIC filelist lists the Sky130 file and leaves out the behavioral one; no
+`ifdef` and no macro name appears in the design. Macro contents are undefined
+after power-up and cannot be preloaded. Details:
+[`hw/memory/doc/README.md`](../hw/memory/doc/README.md).
+
+## 7. Generated files and file lists
+
+One JSON description drives the address map everywhere:
+
+```mermaid
+flowchart LR
+    JSON["hw/auriga/data/auriga_soc.json<br/>hosts, windows, interrupts"] --> GEN["tools/tilelink_soc_generator"]
+    REGS["register maps<br/>(syscon, irq_ctrl, dma, gpio,<br/>timer, uart, spi *.json)"] --> GEN
+    GEN --> PKG["auriga_soc_map_pkg.sv<br/>(RTL)"]
+    GEN --> HDR["sw/include/auriga_soc_regs.h<br/>(firmware)"]
+    GEN --> DOC["hw/auriga/doc/address_map.md<br/>(documentation)"]
+    GEN -. "optional" .-> FAB["crossbar wrapper<br/>for custom compositions"]
+```
+
+```sh
+make -C hw/system/verilator_tb generate          # regenerate all three
+make -C hw/system/verilator_tb check-generated   # fail if any is stale
+python3 tools/tilelink_soc_generator/test_generate_tilelink_soc.py
+```
+
+The tests also compare the register offsets in RTL (`OFF_*` constants of the
+system controller, interrupt controller and DMA) with their JSON register maps.
+The full address map is in [`address_map.md`](../hw/auriga/doc/address_map.md);
+generator reference: [`GENERATOR.md`](../hw/interconnects/tilelink/doc/GENERATOR.md).
+
+File lists (`.f`, Verilator `-F` syntax, paths relative to the list):
+
+| List | Contents |
+| --- | --- |
+| `hw/*/…/*.f` | one list per block: `tilelink.f`, `core.f`, `jtag.f`, `memory.f`, `memory_sim.f`, `dma.f`, `peripherals.f`, `system.f`, `auriga.f` |
+| `hw/system/platform_sim.f` | platform with behavioral memories (platform tests, SoC ISA tests) |
+| `hw/auriga/auriga_sim.f` | the whole chip for simulation and FPGA |
+| `implementation/asic/auriga_asic.f` | the same design plus the Sky130 RAM array and the pad ring; source of truth for `VERILOG_FILES` in `config.json` (`make -C implementation/asic sync-filelist`) |
+
+[`tools/filelist/filelist.py`](../tools/filelist/filelist.py) expands a list, and
+rejects missing, duplicated and looping entries.
+
+## 8. Verification
+
+| What | Command | Result |
+| --- | --- | --- |
+| Core ISA compliance (riscv-tests rv32ui/rv32um + 6 directed incl. traps and interrupts), 3 wait-state profiles | `make -C hw/core/verify isa` | 165 / 165 |
+| Same tests through the bridge and fabric (`trap_irq` excluded: it needs the core testbench's interrupt lines) | `make -C hw/core/verify isa-soc` | 54 / 54 |
+| Core unit, debug and UVM | `make -C hw/core/verify unit`, `… uvm UVM_HOME=…` | pass, 6 / 6 |
+| Fabric, memory, subsystem, register adapter, generated fabric, generator | `make -C hw/memory/verilator_tb test` | pass, 30 generator tests |
+| DMA | `make -C hw/dma/verilator_tb test` | pass |
+| System controller, interrupt controller, platform, SoC, SoC interrupts, ASIC top, JTAG | `make -C hw/system/verilator_tb test` | pass |
+| ASIC inputs and filelist | `make -C implementation/asic check-config` | pass |
+| File lists | `python3 tools/filelist/test_filelist.py` | pass |
+
+`soc-irq` runs C firmware on the full SoC: a DMA interrupt through the interrupt
+controller, a threshold test that masks and then releases it, a machine timer
+interrupt and a machine software interrupt, plus identity, scratch and reset
+cause checks. Mutating the DMA interrupt wiring, the controller's threshold or
+claim logic, the timer and software routes, the `SW_IRQ` register, the cause
+register and the DMA interrupt output each make it fail.
+
+## 9. Limits
+
+- Simulation only. Lint and an elaboration of the Sky130 path with the macro
+  blackboxes are clean; no synthesis, timing, power, place-and-route or silicon
+  result is claimed for this architecture change. The ASIC flow's earlier open
+  items (power grid, routing) are described in
+  [`implementation/asic/README.md`](../implementation/asic/README.md).
+- The fabric is a crossbar for one outstanding request per host and per device;
+  there are no bursts, atomics or coherence.
+- Interrupts are machine-mode only. The core still has no illegal-instruction or
+  access-fault exceptions; the interrupt controller has no per-hart contexts.
+- The timer interrupt is wired directly to the core, not through the controller.
+- The data cache is not coherent with DMA and is disabled.

@@ -3,11 +3,13 @@
 ![Status](https://img.shields.io/badge/Status-Work%20in%20Progress-orange)
 
 
-A SystemVerilog RISC-V processor project (RV32IM) with software-toolchain and
+A SystemVerilog RISC-V SoC project (RV32IM) with software-toolchain and
 simulation support. The core passes the riscv-tests `rv32ui` and `rv32um` suites
-(see [`hw/core/doc/verify_spec.md`](hw/core/doc/verify_spec.md)); traps,
-interrupts and the compressed extension are not implemented, so full ISA
-compliance is not claimed.
+and takes machine traps and interrupts (see
+[`hw/core/doc/verify_spec.md`](hw/core/doc/verify_spec.md)); illegal-instruction
+exceptions and the compressed extension are not implemented, so full ISA
+compliance is not claimed. The SoC architecture is described in
+[`doc/SOC_ARCHITECTURE.md`](doc/SOC_ARCHITECTURE.md).
 
 ## 🎯 Features
 
@@ -20,7 +22,7 @@ compliance is not claimed.
 - ✅ **Branch Handling** - Taken branches and jumps redirect fetch and flush younger pipeline work (static not-taken policy)
 - ✅ **Advanced Forwarding** - 3-level data forwarding (EX→EX, MEM→EX, WB→EX)
 - ✅ **Hazard Detection** - RAW dependencies, one-bubble load-use handling
-- **Configurable SoC fabric** - TileLink-UL with RAM, ROM, TCM, optional cache, DMA host slots, TileLink peripherals, and a programmable clock/reset controller
+- **SoC architecture** - Technology-independent chip (`auriga_chip`) kept separate from the ASIC pad-ring wrapper; TileLink-UL crossbar with parallel transfers, system controller (reset, ID, scratch, software interrupt), PLIC-style interrupt controller, DMA with fixed-address and abort, memory subsystem with a technology-replaceable RAM array; address map generated from one JSON file
 
 ### Performance
 - **CPI/IPC:** Reported by the core performance testbench for its specific simulated workload; not a silicon performance guarantee
@@ -102,6 +104,7 @@ open hw/core/doc/riscv_spec.md  # Core architecture
 | Document | Purpose |
 |----------|---------|
 | [Build guide](doc/BUILD.md) | Prerequisites and reproducible build commands |
+| [SoC architecture](doc/SOC_ARCHITECTURE.md) | Module hierarchy, TileLink fabric, system controller, interrupts, DMA, memory, generated files, verification |
 | [Core integration guide](hw/core/README.md) | Core port wiring, memory contract, and debug integration |
 | [Core design specification](hw/core/doc/riscv_spec.md) | Authoritative core behavior, interface contract and pipeline figures |
 | [Core verification specification](hw/core/doc/verify_spec.md) | Verification flow, ISA compliance evidence, requirements and results |
@@ -110,7 +113,8 @@ open hw/core/doc/riscv_spec.md  # Core architecture
 | [implementation/README.md](implementation/README.md) | ASIC LibreLane and FPGA implementation setup |
 | [implementation/asic/README.md](implementation/asic/README.md) | SKY130A RTL-to-GDS flow and limitations |
 | [implementation/fpga/README.md](implementation/fpga/README.md) | Xilinx Vivado project setup |
-| [doc/TILELINK_SOC_GUIDE.md](doc/TILELINK_SOC_GUIDE.md) | Configurable TileLink-UL SoC integration |
+| [doc/TILELINK_SOC_GUIDE.md](doc/TILELINK_SOC_GUIDE.md) | TileLink-UL fabric: address map, composing a SoC, adding a device |
+| [hw/auriga/doc/address_map.md](hw/auriga/doc/address_map.md) | Generated address map and interrupt numbers |
 | [doc/STRUCTURE.md](doc/STRUCTURE.md) | Project organization |
 | [sw/simple/LINKER_SCRIPT_GUIDE.md](sw/simple/LINKER_SCRIPT_GUIDE.md) | Linker script explanation |
 
@@ -145,21 +149,23 @@ auriga/
 ├── README.md             # This file
 ├── .gitignore            # Git ignore rules
 │
-├── doc/                  # Project-wide documentation and navigation
+├── doc/                  # Project-wide documentation (start with SOC_ARCHITECTURE.md)
 │
-├── hw/                   # Hardware RTL
-│   ├── auriga/           # Integrated Auriga SoC wrapper
-│   │   ├── auriga_soc_wrapper.sv
-│   │   └── tb/            # Wrapper integration testbench
-│   │       └── tb_auriga_soc_wrapper.sv
-│   ├── core/             # CPU core
+├── hw/                   # Hardware RTL (technology independent)
+│   ├── auriga/           # Chip and SoC top: auriga_chip, auriga_io_mux, auriga_soc, generated map
+│   │   ├── rtl/          # Design files; no pad cells, no technology
+│   │   ├── data/         # auriga_soc.json: address map and interrupts (source of truth)
+│   │   ├── doc/          # Chip documentation and the generated address map
+│   │   └── tb/           # SoC firmware testbench
+│   ├── core/             # RV32IM core, verification and compliance tests
 │   ├── debug/jtag/        # JTAG transport and RISC-V debug module
-│   ├── interconnects/tilelink/ # TileLink-UL package, fabric, core bridge, and documentation
-│   ├── memory/           # TileLink RAM, ROM, TCM, cache and tests
-│   ├── peripherals/      # TileLink GPIO, timer, UART and SPI
-│   └── system/           # Configurable SoC top, CRU, and tests
+│   ├── dma/              # TileLink DMA
+│   ├── interconnects/tilelink/ # TileLink-UL package, crossbar, register adapter, core bridge
+│   ├── memory/           # TileLink RAM, ROM, TCM, cache, memory subsystem
+│   ├── peripherals/      # GPIO, timer, UART, SPI master, peripheral subsystem
+│   └── system/           # Platform top, core complex, system controller, interrupt controller
 ├── implementation/       # Separate ASIC and FPGA implementation flows
-│   ├── asic/             # LibreLane SKY130A configuration
+│   ├── asic/             # LibreLane SKY130A flow: pad-ring wrapper (rtl/), Sky130 RAM array, constraints
 │   ├── fpga/xilinx/      # Vivado project generator
 │   └── legacy_genus/     # Archived former syn/ setup
 │
@@ -234,13 +240,14 @@ The core regressions (standalone testbenches, riscv-tests ISA compliance on the
 core and through the TileLink bridge, UVM, debug) run with
 `make -C hw/core/verify regress UVM_HOME=/path/to/uvm`; see
 [`hw/core/verify/README.md`](hw/core/verify/README.md). They do not establish
-complete ISA compliance (no trap, interrupt, RV32C or Zifencei coverage).
+complete ISA compliance (no illegal-instruction, RV32C or Zifencei coverage).
 
 ### TileLink SoC tests
 
 ```bash
-make -C hw/memory/verilator_tb test
+make -C hw/memory/verilator_tb test    # fabric, memories, register adapter, generator
 make -C hw/dma/verilator_tb test
+make -C hw/system/verilator_tb test    # system/interrupt controller, SoC firmware, ASIC top
 ```
 
 The supported protocol profile, configurable address map, register maps, and

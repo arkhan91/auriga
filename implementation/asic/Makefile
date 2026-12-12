@@ -41,7 +41,7 @@ ifneq ($(strip $(PDK_ROOT)),)
 ASIC_ARGS += --manual-pdk --pdk-root $(PDK_ROOT)
 endif
 
-.PHONY: all check-config check-tools check-rom-image prepare-run-dir lint synth run rtl2gds \
+.PHONY: all check-config sync-filelist check-tools check-rom-image prepare-run-dir lint synth run rtl2gds \
 	stage resume rtl_lint synthesis pre_pnr floorplan padring macro_place pdn \
 	placement cts global_route detailed_route post_route_timing timing signoff \
 	sim sim-all help
@@ -50,6 +50,10 @@ all: rtl2gds
 
 check-config: check-rom-image
 	python3 scripts/preflight/check_config.py
+
+# Rewrite VERILOG_FILES in config.json from auriga_asic.f
+sync-filelist:
+	python3 scripts/configuration/sync_filelist.py
 
 check-tools:
 	@command -v $(firstword $(LIBRELANE)) >/dev/null 2>&1 || { \
@@ -140,14 +144,15 @@ timing:
 signoff: rtl2gds
 
 sim:
-	$(MAKE) -C "$(REPO_ROOT)/hw/system/verilator_tb" wrapper-smoke
+	$(MAKE) -C "$(REPO_ROOT)/hw/system/verilator_tb" asic-wrapper-smoke
 
 sim-all:
 	$(MAKE) -C "$(REPO_ROOT)/hw/system/verilator_tb" test
 
 help:
 	@echo "ASIC RTL-to-GDS targets:"
-	@echo "  make check-config  Validate RTL and SDC inputs"
+	@echo "  make check-config  Validate RTL, filelist and SDC inputs"
+	@echo "  make sync-filelist Update VERILOG_FILES in config.json from auriga_asic.f"
 	@echo "  make check-tools   Verify the LibreLane executable is available"
 	@echo "  make lint          Run RTL lint steps in LibreLane"
 	@echo "  make synth         Run RTL lint and synthesis checks"

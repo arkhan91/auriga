@@ -1,0 +1,28 @@
+{
+  "peripheral": "dma",
+  "description": "TileLink-UL word DMA: source, destination, length, control, status and remaining word count.",
+  "bus": "tlul",
+  "reg_width": 32,
+  "registers": [
+    {"name": "SRC", "offset": "0x00", "access": "RW", "reset": "0x00000000"},
+    {"name": "DST", "offset": "0x04", "access": "RW", "reset": "0x00000000"},
+    {"name": "LENGTH", "offset": "0x08", "access": "RW", "reset": "0x00000000"},
+    {"name": "CTRL", "offset": "0x0C", "access": "RW", "reset": "0x00000000",
+     "fields": [
+       {"name": "START", "bits": "0:0", "access": "WO"},
+       {"name": "IRQ_ENABLE", "bits": "1:1", "access": "RW"},
+       {"name": "SRC_FIXED", "bits": "2:2", "access": "RW"},
+       {"name": "DST_FIXED", "bits": "3:3", "access": "RW"},
+       {"name": "ABORT", "bits": "4:4", "access": "WO"}
+     ]},
+    {"name": "STATUS", "offset": "0x10", "access": "W1C", "reset": "0x00000000",
+     "fields": [
+       {"name": "BUSY", "bits": "0:0", "access": "RO"},
+       {"name": "DONE", "bits": "1:1", "access": "W1C"},
+       {"name": "ERROR", "bits": "2:2", "access": "W1C"},
+       {"name": "ABORTED", "bits": "3:3", "access": "W1C"},
+       {"name": "ERROR_CODE", "bits": "11:8", "access": "RO"}
+     ]},
+    {"name": "REMAINING", "offset": "0x14", "access": "RO", "reset": "0x00000000"}
+  ]
+}

@@ -1,103 +1,108 @@
-# TileLink SoC Generator
+# TileLink SoC generator
 
-`tools/tilelink_soc_generator/generate_tilelink_soc.py` turns a JSON
-description of the bus endpoints, address map, and optional registers into a
-SystemVerilog wrapper around `tlul_interconnect`. It can also generate a C
-driver header with device base addresses, sizes, and register offsets. It
-creates the fabric connection shell, not the arbitrary master/device RTL
-instances, peripheral register RTL, or complete system top.
+[`tools/tilelink_soc_generator/generate_tilelink_soc.py`](../../../../tools/tilelink_soc_generator/generate_tilelink_soc.py)
+turns one JSON description of a SoC (hosts, device address windows, register maps
+and interrupts) into the pieces that must agree with each other:
 
-## Generate the wrapper
+| Output | Flag | Used by |
+| --- | --- | --- |
+| Crossbar wrapper with named master/device ports | `--output` | custom compositions (RTL) |
+| Address-map package (`<soc>_soc_map_pkg`) | `--package` | RTL: window bases, masks, device indices, interrupt numbers |
+| C header | `--driver-header` | firmware: base addresses, register offsets, interrupt numbers |
+| Markdown address map | `--doc` | people |
+| Freshness check | `--check` | CI: fail if a generated file differs from the file on disk |
 
-From the repository root:
+Generated files are deterministic; edit the JSON, not the output. It creates the
+connection shell and the maps, not the module instances, register RTL or a
+complete top.
+
+## Auriga's own map
+
+```sh
+make -C hw/system/verilator_tb generate          # rewrite the three Auriga outputs
+make -C hw/system/verilator_tb check-generated   # fail if any is out of date
+```
+
+These run the generator on [`hw/auriga/data/auriga_soc.json`](../../../auriga/data/auriga_soc.json)
+and write `hw/auriga/rtl/auriga_soc_map_pkg.sv`, `sw/include/auriga_soc_regs.h` and
+`hw/auriga/doc/address_map.md`. A custom SoC can use the same flags, for example:
 
 ```sh
 python3 tools/tilelink_soc_generator/generate_tilelink_soc.py \
   hw/interconnects/tilelink/examples/auriga_custom_soc.json \
   --output build/auriga_custom_tlul_fabric.sv \
-  --driver-header build/auriga_custom_tilelink_regs.h
+  --package build/auriga_custom_soc_map_pkg.sv \
+  --driver-header build/auriga_custom_tilelink_regs.h \
+  --doc build/auriga_custom_address_map.md
 ```
 
-The output module name is `<soc.name>_tlul_fabric`. If `--output` is omitted,
-the generator writes `<soc.name>_tlul_fabric.sv` to the current directory.
-Generated source is deterministic for a given configuration and may be
-re-created at any time; edit the JSON source, not the generated RTL.
+The output module name is `<soc.name>_tlul_fabric`. With no output flags the
+generator writes `<soc.name>_tlul_fabric.sv` to the current directory.
 
 ## Configuration fields
 
-The example file is the canonical complete configuration. The same register
-metadata drives the fabric's address windows and the optional C header.
+Two schema versions are accepted. Version 1 is the original fabric description;
+version 2 adds the fields marked below. Version 1 files that use a version 2 field
+are rejected.
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `schema_version` | yes | Currently `1`. |
-| `soc.name` | yes | SystemVerilog identifier used to name the generated fabric module. |
-| `soc.description` | no | Human-readable description. |
-| `soc.clock` | yes | Clock metadata; currently requires `port: "clk_i"` and a positive integer `frequency_hz`. |
-| `soc.reset` | yes | Reset metadata; currently requires asynchronous active-low `port: "arst_ni"`. |
-| `bus.protocol` | yes | Must be `TileLink-UL`. |
-| `bus.data_width` | yes | Must be 32 for the current RTL. |
-| `bus.source_width` | yes | Must be 4 for the current RTL. |
-| `masters[]` | yes | One to sixteen named hosts. Each entry has `name`, `module`, `instance`, `tilelink.request_port`, and `tilelink.response_port`; `role` and `parameters` are optional. |
-| `slaves[]` | yes | One to sixteen devices. Each entry has `name`, `module`, `instance`, `tilelink.request_port`, `tilelink.response_port`, `base`, and `size`; `description`, `parameters`, and `registers` are optional. |
-| `slaves[].registers[]` | no | Optional register metadata: unique `name`, aligned `offset`, and non-empty `access` string. Offsets are relative to the device base. |
+| `schema_version` | yes | `1` or `2` |
+| `soc.name` | yes | Identifier; names the generated module and package |
+| `soc.description` | no | Free text |
+| `soc.version` | no (2) | `"major.minor.patch"`, each at most 255; becomes `SOC_VERSION` |
+| `soc.clock` | yes | `port: "clk_i"` and a positive integer `frequency_hz` |
+| `soc.reset` | yes | Asynchronous active-low `port: "arst_ni"` |
+| `bus` | yes | `protocol: "TileLink-UL"`, `data_width: 32`, `source_width: 4` |
+| `masters[]` | yes | 1-16 hosts, in fabric order: `name`, `module`, `instance`, `tilelink.request_port`, `tilelink.response_port`; optional `role`, `parameters` |
+| `slaves[]` | yes | 1-16 devices, in fabric order: the same fields plus `base`, `size`; optional `description`, `parameters`, `registers` |
+| `slaves[].internal` | no (2) | `true` for a device owned by the platform (not in the external device arrays) |
+| `slaves[].register_map` | no (2) | Path, relative to the SoC file, to a register-map JSON whose `registers` are merged in |
+| `slaves[].registers[]` | no | `name`, word-aligned `offset`, non-empty `access`, optional `reset`; optional `count` and `stride` for an array of registers |
+| `irqs[]` | no (2) | `name` and exactly one of `id` (a controller source number, 1..31) or `route` (a direct connection); ids must be consecutive from 1 |
 
-Address and size values can be JSON integers or quoted strings in decimal or
-`0x` hexadecimal notation. Device windows must have a power-of-two size of at
-least four bytes, be aligned to their size, fit in the 32-bit address space,
-and not overlap. Register offsets must be word-aligned and fit completely
-inside their device's window. Parameters are metadata for the user to apply
-when instantiating the module; the generated fabric does not interpret module
-parameter values.
+Addresses and sizes are JSON integers or strings in decimal or `0x` hexadecimal.
+Windows are power-of-two sized (at least four bytes), aligned to their size, inside
+the 32-bit space and non-overlapping across **all** devices, internal and external.
+Registers must fit their window, and names and offsets must be unique. Every
+`name`, `module` and `instance` is checked as an identifier; names are unique per
+list.
 
-Every `name`, `module`, and `instance` is checked as a SystemVerilog
-identifier. Endpoint names must be unique within their respective master or
-device lists. Master and device names may match each other.
+## Generated package
 
-## Generated connections
+For `soc.name = auriga` the package is `auriga_soc_map_pkg` and contains
+`SOC_VERSION`, `NUM_HOSTS`, `NUM_INTERNAL_DEVICES`, `NUM_DEVICES` (external),
+`NUM_IRQ_SOURCES`; `HOST_<NAME>` indices; for each internal device
+`<NAME>_BASE`, `_SIZE`, `_MASK`; for each external device also `<NAME>_INDEX`; the
+functions `device_base(index)` and `device_mask(index)` over the external devices;
+and `IRQ_<NAME>` for each numbered interrupt. Colliding names are rejected.
 
-The generated top has `clk_i` and active-low asynchronous `arst_ni` inputs.
-For every master called `cpu_instruction`, it exposes:
+## Generated C header
 
-```systemverilog
-input  tlul_pkg::tl_h2d_t master_cpu_instruction_tl_i,
-output tlul_pkg::tl_d2h_t master_cpu_instruction_tl_o
-```
+Per device: `<SOC>_<DEVICE>_BASE_ADDR` and `_SIZE`; per register
+`..._OFFSET` and `..._ADDR`; for a register array `..._OFFSET`, `..._COUNT` and
+`..._STRIDE`; and `<SOC>_NUM_IRQ_SOURCES` and `<SOC>_IRQ_<NAME>`.
 
-For every device called `main_ram`, it exposes:
+## Generated fabric
 
-```systemverilog
-output tlul_pkg::tl_h2d_t device_main_ram_tl_o,
-input  tlul_pkg::tl_d2h_t device_main_ram_tl_i
-```
-
-Here `_tl_i` carries the endpoint's outgoing request (A channel and D-ready),
-and `_tl_o` carries its incoming response (A-ready and D channel). This
-direction follows the endpoint: master requests enter the fabric, while
-device requests leave it.
-
-For a `tlul_core_bridge` instance, connect `inst_tl_o` to the generated
-instruction master `_tl_i` and the instruction master `_tl_o` to `inst_tl_i`.
-Connect the data TileLink pair in the same way. For a TileLink RAM or
-peripheral, connect its `host_i` to the generated device `_tl_o` and its
-`device_o` to the generated device `_tl_i`.
-
-Compile in dependency order:
+The wrapper has `clk_i` and `arst_ni`. A master `cpu_instruction` becomes
+`master_cpu_instruction_tl_i` (its request) and `_tl_o` (its response); a device
+`main_ram` becomes `device_main_ram_tl_o` (its request) and `_tl_i` (its
+response). Compile in dependency order and add the master and device RTL:
 
 ```sh
-verilator --lint-only --top-module auriga_custom_tlul_fabric \
-  hw/interconnects/tilelink/rtl/tlul_pkg.sv \
-  hw/interconnects/tilelink/rtl/tlul_interconnect.sv \
+verilator --lint-only --top-module auriga_custom_tlul_fabric -F hw/interconnects/tilelink/tilelink.f \
   build/auriga_custom_tlul_fabric.sv
 ```
 
-Then include the master and device RTL sources when compiling the user's
-system top. Use `auriga_tlul_soc` when the built-in core, CRU, optional cache,
-and standard DMA/device-array integration is desired; use the generated
-fabric wrapper when assembling a custom module composition.
-
-Validate the example and the generator's rejection cases with:
+## Tests
 
 ```sh
 python3 tools/tilelink_soc_generator/test_generate_tilelink_soc.py
 ```
+
+30 tests: the original validation cases, schema 2 features and their rejections,
+deterministic output, the committed Auriga outputs being current, `--check`
+detecting an edited or missing file, and the register offsets in the system
+controller, interrupt controller and DMA RTL (`OFF_*`) being equal to their
+register-map JSON.

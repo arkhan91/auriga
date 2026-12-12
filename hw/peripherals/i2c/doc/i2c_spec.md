@@ -14,7 +14,7 @@
 
 ## 2. Suggested SoC Address Map Integration
 
-In `auriga_soc_wrapper.sv` / `auriga_tlul_soc.sv`, assign the next 4 KiB peripheral window after `DMA` (`0x4000_4000`):
+In `auriga_soc.sv`, assign the next 4 KiB peripheral window after `DMA` (`0x4000_5000`) in `hw/auriga/data/auriga_soc.json`, regenerate the address map, and connect the I2C device in the peripheral subsystem:
 
 | Peripheral | Base Address | Address Mask | Window Size |
 | :--- | :--- | :--- | :--- |

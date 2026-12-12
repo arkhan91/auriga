@@ -48,6 +48,7 @@ module csr_unit (
 
     // Exception/Trap interface
     input  logic         exception_i,
+    input  logic         exc_interrupt_i,    // The trap is an interrupt (mcause[31])
     input  exc_cause_t   exc_cause_i,
     input  logic [31:0]  exc_pc_i,
     input  logic [31:0]  exc_tval_i,
@@ -57,8 +58,13 @@ module csr_unit (
     // Privilege level
     output priv_level_t  priv_level_o,
 
-    // Trap vector output
+    // Trap vector output and trap-return target
     output logic [31:0]  trap_vector_o,
+    output logic [31:0]  mepc_o,
+
+    // Machine interrupt that can be taken now, and its cause code
+    output logic         interrupt_pending_o,
+    output logic [4:0]   interrupt_code_o,
 
     // Interrupt signals
     input  logic         ext_interrupt_i,
@@ -337,42 +343,17 @@ module csr_unit (
             endcase
         end
 
-        // Exception handling
+        // Exception and interrupt entry. Every trap is taken in machine mode;
+        // supervisor and user entry are delegated to it. For an interrupt the
+        // cause carries the interrupt flag in bit 31.
         if (exception_i) begin
-            case (priv_level_q)
-                PRIV_M: begin
-                    // Machine mode trap
-                    mcause_d = {27'h0, exc_cause_i};
-                    mepc_d   = exc_pc_i;
-                    mtval_d  = exc_tval_i;
-                    mstatus_d[12:11] = priv_level_q; // MPP
-                    mstatus_d[7] = mstatus_q[3];     // MPIE = MIE
-                    mstatus_d[3] = 1'b0;             // MIE = 0
-                    priv_level_d = PRIV_M;           // Stay in M-mode
-                end
-
-                PRIV_S: begin
-                    // Supervisor mode trap - delegate to machine mode for now
-                    mcause_d = {27'h0, exc_cause_i};
-                    mepc_d   = exc_pc_i;
-                    mtval_d  = exc_tval_i;
-                    mstatus_d[12:11] = priv_level_q; // MPP
-                    mstatus_d[7] = mstatus_q[3];     // MPIE = MIE
-                    mstatus_d[3] = 1'b0;             // MIE = 0
-                    priv_level_d = PRIV_M;
-                end
-
-                default: begin
-                    // User mode trap - delegate to machine mode
-                    mcause_d = {27'h0, exc_cause_i};
-                    mepc_d   = exc_pc_i;
-                    mtval_d  = exc_tval_i;
-                    mstatus_d[12:11] = priv_level_q; // MPP
-                    mstatus_d[7] = mstatus_q[3];     // MPIE = MIE
-                    mstatus_d[3] = 1'b0;             // MIE = 0
-                    priv_level_d = PRIV_M;
-                end
-            endcase
+            mcause_d = {exc_interrupt_i, 26'h0, exc_cause_i};
+            mepc_d   = exc_pc_i;
+            mtval_d  = exc_tval_i;
+            mstatus_d[12:11] = priv_level_q; // MPP
+            mstatus_d[7] = mstatus_q[3];     // MPIE = MIE
+            mstatus_d[3] = 1'b0;             // MIE = 0
+            priv_level_d = PRIV_M;
         end
 
         // MRET handling
@@ -393,8 +374,36 @@ module csr_unit (
         end
     end
 
-    // Trap vector output
-    assign trap_vector_o = (priv_level_q == PRIV_M) ? mtvec_q : stvec_q;
+    // Trap vector. mtvec[1:0] is the mode: 0 direct, 1 vectored (interrupts only).
+    // Traps are always taken in machine mode.
+    always_comb begin
+        trap_vector_o = {mtvec_q[31:2], 2'b00};
+        if (mtvec_q[0] && exc_interrupt_i)
+            trap_vector_o = {mtvec_q[31:2], 2'b00} + {25'h0, exc_cause_i, 2'b00};
+    end
+
+    // Machine interrupts that are pending, enabled and globally enabled. Priority
+    // follows the privileged specification: external, software, then timer.
+    always_comb begin
+        logic [31:0] active;
+        active = mip_d & mie_q;
+        interrupt_pending_o = 1'b0;
+        interrupt_code_o = 5'd0;
+        if (priv_level_q != PRIV_M || mstatus_q[3]) begin
+            if (active[11]) begin
+                interrupt_pending_o = 1'b1;
+                interrupt_code_o = 5'd11;
+            end else if (active[3]) begin
+                interrupt_pending_o = 1'b1;
+                interrupt_code_o = 5'd3;
+            end else if (active[7]) begin
+                interrupt_pending_o = 1'b1;
+                interrupt_code_o = 5'd7;
+            end
+        end
+    end
+
+    assign mepc_o = mepc_q;
     assign priv_level_o = priv_level_q;
 
 endmodule : csr_unit

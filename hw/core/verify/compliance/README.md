@@ -44,6 +44,13 @@ fail. The memory image is linked at address 0 (`isa/link.ld`, 256 KiB). Add a
 directed test by dropping a `.S` file using the riscv-tests macros into
 `isa/directed/`; avoid `x3` (test number) and `x7` (used by `TEST_CASE`).
 
+**Interrupt model.** The core testbench `isa/tb_core_isa.sv` lets a test control
+three interrupt lines (external, timer, software) by storing into a 64-byte window
+at `0x0003_FF00`: a store of `d` to `+8n` raises line `n` after `d` cycles, a store
+to `+8n+4` lowers it. `directed/trap_irq.S` uses it. The SoC testbench has no such
+model, so `trap_irq` is excluded from `--dut soc`; the SoC interrupt path is tested
+by `make -C hw/system/verilator_tb soc-irq`.
+
 Results are written to `isa/work/` (git-ignored), including `results.json`.
 
 ## 2. ACT4 (`Makefile`, `run_act.py`)

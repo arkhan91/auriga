@@ -47,6 +47,23 @@ module tb_core_isa;
     logic        tohost_seen_q;
     logic [31:0] tohost_value_q;
 
+    // ------------------------------------------------------------------
+    // Interrupt model. Programs control three interrupt lines (external, timer,
+    // software) by storing into a 64-byte window at IRQ_BASE; the stores are
+    // also written to memory. For line n (0 external, 1 timer, 2 software):
+    //   IRQ_BASE + 8n     store d: raise the line after d clock cycles
+    //   IRQ_BASE + 8n + 4 store any value: lower the line (acknowledge)
+    // ------------------------------------------------------------------
+    localparam logic [31:0] IRQ_BASE = 32'h0003_FF00;
+    logic [2:0]  irq_level_q;
+    logic [2:0]  irq_arm_q;
+    int unsigned irq_delay_q [3];
+    logic        irq_cmd_toggle_q;
+    logic        irq_cmd_seen_q;
+    logic [1:0]  irq_cmd_line_q;
+    logic        irq_cmd_clear_q;
+    logic [31:0] irq_cmd_delay_q;
+
     function automatic logic [31:0] xorshift(input logic [31:0] state);
         logic [31:0] x;
         x = state;
@@ -69,6 +86,9 @@ module tb_core_isa;
         .debug_gpr_addr_i(5'b0),
         .debug_gpr_wdata_i(32'b0),
         .debug_gpr_rdata_o(),
+        .irq_external_i(irq_level_q[0]),
+        .irq_timer_i(irq_level_q[1]),
+        .irq_software_i(irq_level_q[2]),
         .inst_req_o(inst_req),
         .inst_grnt_i(inst_grnt),
         .inst_addr_o(inst_addr),
@@ -169,6 +189,12 @@ module tb_core_isa;
                     word[lane * 8 +: 8] = data_wdata[lane * 8 +: 8];
             end
             mem[data_addr[17:2]] <= word;
+            if (data_addr[31:6] == IRQ_BASE[31:6] && data_addr[4:3] != 2'b11) begin
+                irq_cmd_toggle_q <= ~irq_cmd_toggle_q;
+                irq_cmd_line_q <= data_addr[4:3];
+                irq_cmd_clear_q <= data_addr[2];
+                irq_cmd_delay_q <= data_wdata;
+            end
             if ({data_addr[31:2], 2'b00} == tohost_addr) begin
                 tohost_seen_q <= 1'b1;
                 tohost_value_q <= word;
@@ -185,6 +211,10 @@ module tb_core_isa;
             d_cnt_q <= 0;
             tohost_seen_q <= 1'b0;
             tohost_value_q <= '0;
+            irq_cmd_toggle_q <= 1'b0;
+            irq_cmd_line_q <= '0;
+            irq_cmd_clear_q <= 1'b0;
+            irq_cmd_delay_q <= '0;
         end else if (dwait_max == 0) begin
             if (data_req && data_valid && data_wen)
                 apply_store();
@@ -217,6 +247,36 @@ module tb_core_isa;
             d_rng_q <= (32'hc0ffee11 ^ (seed * 32'h9e3779b1)) | 32'h1;
         else
             d_rng_q <= xorshift(d_rng_q);
+    end
+
+    always_ff @(posedge clk or negedge arst_n) begin
+        if (!arst_n) begin
+            irq_level_q <= '0;
+            irq_arm_q <= '0;
+            irq_cmd_seen_q <= 1'b0;
+            for (int line = 0; line < 3; line++)
+                irq_delay_q[line] <= 0;
+        end else begin
+            irq_cmd_seen_q <= irq_cmd_toggle_q;
+            for (int line = 0; line < 3; line++) begin
+                if (irq_cmd_seen_q != irq_cmd_toggle_q && int'(irq_cmd_line_q) == line) begin
+                    if (irq_cmd_clear_q) begin
+                        irq_level_q[line] <= 1'b0;
+                        irq_arm_q[line] <= 1'b0;
+                    end else begin
+                        irq_arm_q[line] <= 1'b1;
+                        irq_delay_q[line] <= int'(irq_cmd_delay_q);
+                    end
+                end else if (irq_arm_q[line]) begin
+                    if (irq_delay_q[line] == 0) begin
+                        irq_level_q[line] <= 1'b1;
+                        irq_arm_q[line] <= 1'b0;
+                    end else begin
+                        irq_delay_q[line] <= irq_delay_q[line] - 1;
+                    end
+                end
+            end
+        end
     end
 
     // ------------------------------------------------------------------

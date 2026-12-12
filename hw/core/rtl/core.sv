@@ -49,6 +49,10 @@ module core #(
     input  logic [4:0]   debug_gpr_addr_i,
     input  logic [31:0]  debug_gpr_wdata_i,
     output logic [31:0]  debug_gpr_rdata_o,
+    // Machine interrupt requests (level, active high)
+    input  logic         irq_external_i,
+    input  logic         irq_timer_i,
+    input  logic         irq_software_i,
     // Instruction Memory Interface
     output logic         inst_req_o,
     input  logic         inst_grnt_i,
@@ -116,13 +120,31 @@ module core #(
     logic [31:0] csr_wdata;
     logic [31:0] csr_rdata;
     logic        csr_valid;
-    logic        exception;
+    logic        exception;          // ECALL/EBREAK raised by the instruction in R1
     exc_cause_t  exc_cause;
     logic [31:0] exc_pc;
     logic [31:0] exc_tval;
     logic        mret;
     logic        sret;
     logic [31:0] trap_vector;
+    logic [31:0] csr_mepc;
+
+    // Interrupts and trap redirection. An interrupt preempts the instruction in
+    // R1 when it is valid and the pipeline is neither frozen nor being redirected
+    // by an older branch. The preempted instruction is squashed and its address is
+    // saved in mepc, so it executes once the handler returns.
+    logic        irq_pending;
+    logic [4:0]  irq_code;
+    logic        irq_take;
+    logic        trap_redirect;
+    logic [31:0] trap_target;
+    exc_cause_t  trap_cause;
+
+    assign irq_take = irq_pending && core_ctrl_dec.valid &&
+                      !pipeline_stall && !branch_redirect;
+    assign trap_cause = irq_take ? exc_cause_t'(irq_code) : exc_cause;
+    assign trap_redirect = exception || irq_take || mret;
+    assign trap_target = mret ? csr_mepc : trap_vector;
 
     assign debug_pc_o = pc_fetch;
 
@@ -160,9 +182,9 @@ module core #(
         .inst_data_i(inst_data_i),
         .inst_valid_i(inst_valid_i),
         .flush_i(branch_redirect),
-        .exception_i(exception),
+        .exception_i(trap_redirect),
         .branch_i(branch_redirect),
-        .pc_next_i(trap_vector),
+        .pc_next_i(trap_target),
         .branch_pc_i(alu_result_exe.branch_target),
         .instruction_o(instruction),
         .instruction_valid_o(instruction_valid),
@@ -176,7 +198,7 @@ module core #(
         .arst_ni(arst_ni),
         .stall_i(pipeline_stall),
         .bubble_i(load_use_stall),
-        .flush_i(branch_redirect),
+        .flush_i(branch_redirect || trap_redirect),
         .instruction_valid_i(instruction_valid),
         .instruction_i(instruction),
         .program_cnt_i(instruction_pc),
@@ -229,6 +251,7 @@ module core #(
         .arst_ni(arst_ni),
         .stall_i(pipeline_stall),
         .flush_i(branch_redirect),
+        .irq_take_i(irq_take),
         .operands_i(operands_fwd),
         .core_ctrl_i(core_ctrl_dec),
         .program_cnt_i(pc_dec),
@@ -296,17 +319,21 @@ module core #(
         .csr_wdata_i(csr_wdata),
         .csr_rdata_o(csr_rdata),
         .csr_valid_o(csr_valid),
-        .exception_i(exception),
-        .exc_cause_i(exc_cause),
+        .exception_i(exception || irq_take),
+        .exc_interrupt_i(irq_take),
+        .exc_cause_i(trap_cause),
         .exc_pc_i(exc_pc),
         .exc_tval_i(exc_tval),
         .mret_i(mret),
         .sret_i(sret),
         .priv_level_o(),
         .trap_vector_o(trap_vector),
-        .ext_interrupt_i(1'b0),    // TODO: connect external interrupt
-        .timer_interrupt_i(1'b0),  // TODO: connect timer interrupt
-        .sw_interrupt_i(1'b0)      // TODO: connect software interrupt
+        .mepc_o(csr_mepc),
+        .interrupt_pending_o(irq_pending),
+        .interrupt_code_o(irq_code),
+        .ext_interrupt_i(irq_external_i),
+        .timer_interrupt_i(irq_timer_i),
+        .sw_interrupt_i(irq_software_i)
     );
 
 endmodule : core

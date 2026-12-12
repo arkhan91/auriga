@@ -105,6 +105,19 @@ def main() -> int:
         return 1
 
     errors = check_local_paths(config, config_path.parent)
+
+    # VERILOG_FILES must equal the ASIC filelist (the single source of truth)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "configuration"))
+    try:
+        from sync_filelist import expected_entries  # noqa: E402
+
+        if config.get("VERILOG_FILES") != expected_entries():
+            errors.append(
+                "VERILOG_FILES does not match auriga_asic.f; run make sync-filelist"
+            )
+    except Exception as error:  # FilelistError or a missing source
+        errors.append(f"filelist: {error}")
+
     rtl_files = config.get("VERILOG_FILES")
     if not isinstance(rtl_files, list) or not rtl_files:
         errors.append("VERILOG_FILES must be a non-empty list")

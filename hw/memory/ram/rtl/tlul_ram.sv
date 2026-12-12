@@ -1,5 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 arkhan91
+//
+// TileLink-UL RAM/ROM device: request checking in front of a memory array.
+//
+// The array is a separate, technology-replaceable primitive: auriga_ram_array
+// for RAM (replaced by SRAM macros in an ASIC flow) and auriga_rom_array for
+// READ_ONLY (always behavioral, initialized from INIT_FILE). This module knows
+// nothing about the technology.
+//
+// One request is accepted at a time. A request is denied (response with `denied`
+// set, no array access) if it is outside [BASE_ADDR, BASE_ADDR + 4 * DEPTH),
+// misaligned, has an unsupported size or opcode, an inconsistent byte mask, or
+// writes a READ_ONLY device. The response is returned the cycle after the
+// request; read data comes straight from the array's registered output.
 module tlul_ram #(
     parameter int unsigned DEPTH = 1024,
     parameter logic [31:0] BASE_ADDR = 32'h0000_0000,
@@ -14,32 +27,25 @@ module tlul_ram #(
     import tlul_pkg::*;
 
     localparam int unsigned IndexWidth = $clog2(DEPTH);
-    localparam logic [31:0] EndAddr = BASE_ADDR + DEPTH * 4;
 
-    logic [31:0] mem [DEPTH];
-    logic d_valid_q;
+    logic       d_valid_q;
     tl_d_chan_t d_q;
-    logic [31:0] request_word;
+    logic [31:0] array_rdata;
     logic [IndexWidth-1:0] request_index;
-    logic request_fire;
+    logic       request_fire;
     logic [3:0] expected_mask;
-    logic request_in_range;
-    logic request_aligned;
-    logic request_supported;
-    logic request_bad;
-
-`ifdef ASIC_SKY130_SRAM
-    localparam bit UseSky130Sram = (DEPTH == 1024) && !READ_ONLY;
-`else
-    localparam bit UseSky130Sram = 1'b0;
-`endif
+    logic       request_in_range;
+    logic       request_aligned;
+    logic       request_supported;
+    logic       request_bad;
+    logic       array_access;
+    logic       array_write;
 
     assign device_o.a_ready = !d_valid_q;
     assign device_o.d_valid = d_valid_q;
     assign request_fire = host_i.a_valid && device_o.a_ready;
 
     always_comb begin
-        request_word = 32'b0;
         request_index = IndexWidth'((host_i.a.address - BASE_ADDR) >> 2);
         expected_mask = 4'b0000;
         request_in_range = (host_i.a.address - BASE_ADDR) < DEPTH * 4;
@@ -47,9 +53,7 @@ module tlul_ram #(
         request_supported = 1'b1;
 
         case (host_i.a.size)
-            2'd0: begin
-                expected_mask = 4'b0001 << host_i.a.address[1:0];
-            end
+            2'd0: expected_mask = 4'b0001 << host_i.a.address[1:0];
             2'd1: begin
                 expected_mask = 4'b0011 << {host_i.a.address[1], 1'b0};
                 request_aligned = !host_i.a.address[0];
@@ -63,135 +67,70 @@ module tlul_ram #(
 
         request_bad = host_i.a.corrupt || !request_in_range ||
                       !request_aligned || !request_supported;
-        if (host_i.a.opcode == TL_A_GET) begin
+        if (host_i.a.opcode == TL_A_GET || host_i.a.opcode == TL_A_PUT_FULL)
             request_bad = request_bad || (host_i.a.mask != expected_mask);
-        end else if (host_i.a.opcode == TL_A_PUT_FULL) begin
-            request_bad = request_bad || (host_i.a.mask != expected_mask);
-        end else if (host_i.a.opcode == TL_A_PUT_PARTIAL) begin
+        else if (host_i.a.opcode == TL_A_PUT_PARTIAL)
             request_bad = request_bad || (host_i.a.mask == 4'b0000) ||
                           ((host_i.a.mask & ~expected_mask) != 4'b0000);
-        end else begin
+        else
             request_bad = 1'b1;
-        end
         if (READ_ONLY && host_i.a.opcode != TL_A_GET)
             request_bad = 1'b1;
-
-        // The behavioral array is intentionally absent from the ASIC SRAM
-        // implementation. Avoid reading its undriven placeholder in that
-        // configuration; requests are served by the selected SRAM macro.
-        if (request_in_range && !UseSky130Sram)
-            request_word = mem[request_index];
     end
 
+    assign array_access = request_fire && !request_bad;
+    assign array_write = host_i.a.opcode != TL_A_GET;
+
     generate
-        if (UseSky130Sram) begin : gen_asic_sram
-            localparam int unsigned MacroBanks = 4;
-            logic [31:0] macro_data [MacroBanks];
-            logic [1:0] response_bank_q;
-            logic [31:0] response_data;
-
-            always_comb begin
-                response_data = 32'b0;
-                for (int bank = 0; bank < MacroBanks; bank++) begin
-                    if (response_bank_q == bank[1:0])
-                        response_data = macro_data[bank];
-                end
-
-                device_o.d = d_q;
-                if (d_q.opcode == TL_D_ACCESS_ACK_DATA && !d_q.denied)
-                    device_o.d.data = response_data;
-            end
-
-            for (genvar bank = 0; bank < MacroBanks; bank++) begin : gen_bank
-                logic bank_selected;
-
-                assign bank_selected = request_index[9:8] == bank;
-
-                sram_1rw1r_32_256_8_sky130 u_macro (
-                    .clk0(clk_i),
-                    .csb0(!(request_fire && !request_bad && bank_selected)),
-                    .web0(host_i.a.opcode == TL_A_GET),
-                    .wmask0(host_i.a.mask),
-                    .addr0(request_index[7:0]),
-                    .din0(host_i.a.data),
-                    .dout0(macro_data[bank]),
-                    .clk1(1'b0),
-                    .csb1(1'b1),
-                    .addr1(8'b0),
-                    .dout1()
-                );
-            end
-
-            always_ff @(posedge clk_i or negedge arst_ni) begin
-                if (!arst_ni) begin
-                    d_valid_q <= 1'b0;
-                    d_q <= '0;
-                    response_bank_q <= 2'b0;
-                end else begin
-                    if (d_valid_q && host_i.d_ready)
-                        d_valid_q <= 1'b0;
-
-                    if (request_fire) begin
-                        d_valid_q <= 1'b1;
-                        d_q <= '0;
-                        d_q.opcode <= (host_i.a.opcode == TL_A_GET) ?
-                                      TL_D_ACCESS_ACK_DATA : TL_D_ACCESS_ACK;
-                        d_q.size <= host_i.a.size;
-                        d_q.source <= host_i.a.source;
-                        d_q.denied <= request_bad;
-                        response_bank_q <= request_index[9:8];
-                    end
-                end
-            end
-
-            initial begin
-                if (INIT_FILE != "")
-                    $fatal(1, "ASIC SKY130 SRAM does not support initialized contents");
-            end
-        end else begin : gen_behavioral
-            assign device_o.d = d_q;
-
-            initial begin
-                if (DEPTH < 2)
-                    $fatal(1, "tlul_ram DEPTH must be at least 2");
-                if (INIT_FILE != "")
-                    $readmemh(INIT_FILE, mem);
-            end
-
-            always_ff @(posedge clk_i or negedge arst_ni) begin
-                if (!arst_ni) begin
-                    d_valid_q <= 1'b0;
-                    d_q <= '0;
-                end else begin
-                    if (d_valid_q && host_i.d_ready)
-                        d_valid_q <= 1'b0;
-
-                    if (request_fire) begin
-                        d_valid_q <= 1'b1;
-                        d_q <= '0;
-                        d_q.opcode <= (host_i.a.opcode == TL_A_GET) ?
-                                      TL_D_ACCESS_ACK_DATA : TL_D_ACCESS_ACK;
-                        d_q.size <= host_i.a.size;
-                        d_q.source <= host_i.a.source;
-                        d_q.denied <= request_bad;
-                        if (!request_bad && host_i.a.opcode == TL_A_GET)
-                            d_q.data <= request_word;
-                    end
-                end
-            end
-
-            if (!READ_ONLY) begin : gen_memory_write
-                always_ff @(posedge clk_i) begin
-                    if (arst_ni && request_fire && !request_bad &&
-                        host_i.a.opcode != TL_A_GET) begin
-                        for (int lane = 0; lane < 4; lane++) begin
-                            if (host_i.a.mask[lane])
-                                mem[request_index][lane*8 +: 8] <=
-                                    host_i.a.data[lane*8 +: 8];
-                        end
-                    end
-                end
-            end
+        if (READ_ONLY) begin : gen_rom
+            auriga_rom_array #(
+                .DEPTH(DEPTH),
+                .INIT_FILE(INIT_FILE)
+            ) u_array (
+                .clk_i(clk_i),
+                .ce_i(array_access),
+                .addr_i(request_index),
+                .rdata_o(array_rdata)
+            );
+        end else begin : gen_ram
+            auriga_ram_array #(
+                .DEPTH(DEPTH),
+                .INIT_FILE(INIT_FILE)
+            ) u_array (
+                .clk_i(clk_i),
+                .ce_i(array_access),
+                .we_i(array_write),
+                .be_i(host_i.a.mask),
+                .addr_i(request_index),
+                .wdata_i(host_i.a.data),
+                .rdata_o(array_rdata)
+            );
         end
     endgenerate
-endmodule
+
+    always_comb begin
+        device_o.d = d_q;
+        if (d_q.opcode == TL_D_ACCESS_ACK_DATA && !d_q.denied)
+            device_o.d.data = array_rdata;
+    end
+
+    always_ff @(posedge clk_i or negedge arst_ni) begin
+        if (!arst_ni) begin
+            d_valid_q <= 1'b0;
+            d_q <= '0;
+        end else begin
+            if (d_valid_q && host_i.d_ready)
+                d_valid_q <= 1'b0;
+
+            if (request_fire) begin
+                d_valid_q <= 1'b1;
+                d_q <= '0;
+                d_q.opcode <= (host_i.a.opcode == TL_A_GET) ? TL_D_ACCESS_ACK_DATA
+                                                            : TL_D_ACCESS_ACK;
+                d_q.size <= host_i.a.size;
+                d_q.source <= host_i.a.source;
+                d_q.denied <= request_bad;
+            end
+        end
+    end
+endmodule : tlul_ram

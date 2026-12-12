@@ -21,6 +21,7 @@ module core_execution #(
     input  logic                     arst_ni,           // Asynchronous reset (active low)
     input  logic                     stall_i,           // stalling
     input  logic                     flush_i,
+    input  logic                     irq_take_i,        // Interrupt preempts the instruction in R1
     input  operands_t                operands_i,        // Operands for ALU operations
     input  logic [DATA_WIDTH-1:0]    program_cnt_i,     // Current program counter
     input  core_ctrl_t               core_ctrl_i,       // Input control signals
@@ -63,12 +64,18 @@ module core_execution #(
 
     // Decode system instructions. A wrong-path instruction being flushed by a taken
     // branch/jump must have no side effects, so every action is qualified by !flush_i.
+    // An instruction that is preempted by an interrupt (irq_take_i) is squashed
+    // before it does anything and is re-executed after the handler returns.
+    // Traps and returns are acted on once, when the pipeline is not stalled.
+    logic issue;
+    assign issue = core_ctrl_i.valid && !flush_i && !irq_take_i;
+
     always_comb begin
-        is_csr_instr = core_ctrl_i.valid && !flush_i && (core_ctrl_i.csr_ctrl.csr_op != CSR_NOP);
-        is_ecall     = core_ctrl_i.valid && !flush_i && core_ctrl_i.sys_op == SYS_ECALL;
-        is_ebreak    = core_ctrl_i.valid && !flush_i && core_ctrl_i.sys_op == SYS_EBREAK;
-        is_mret      = core_ctrl_i.valid && !flush_i && core_ctrl_i.sys_op == SYS_MRET;
-        is_sret      = core_ctrl_i.valid && !flush_i && core_ctrl_i.sys_op == SYS_SRET;
+        is_csr_instr = issue && (core_ctrl_i.csr_ctrl.csr_op != CSR_NOP);
+        is_ecall     = issue && !stall_i && core_ctrl_i.sys_op == SYS_ECALL;
+        is_ebreak    = issue && !stall_i && core_ctrl_i.sys_op == SYS_EBREAK;
+        is_mret      = issue && !stall_i && core_ctrl_i.sys_op == SYS_MRET;
+        is_sret      = issue && !stall_i && core_ctrl_i.sys_op == SYS_SRET;
         is_mul_instr = core_ctrl_i.mul_ctrl.mul_en;
     end
 
@@ -88,7 +95,7 @@ module core_execution #(
         .operand_a_i    (operands_i.op_a),
         .operand_b_i    (operands_i.op_b),
         .mul_op_i       (core_ctrl_i.mul_ctrl.mul_op),
-        .valid_i        (is_mul_instr && !stall_i && !flush_i),
+        .valid_i        (is_mul_instr && !stall_i && !flush_i && !irq_take_i),
         .result_o       (mul_result),
         .result_valid_o (mul_result_valid),
         .busy_o         (mul_busy)
@@ -138,7 +145,7 @@ module core_execution #(
             core_ctrl_o  <= '0;
             store_data_o <= '0;
         end else if (!stall_i) begin
-            if (flush_i) begin
+            if (flush_i || irq_take_i) begin
                 alu_result_o <= '0;
                 core_ctrl_o  <= '0;
                 store_data_o <= '0;

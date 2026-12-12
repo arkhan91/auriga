@@ -26,7 +26,7 @@ make clean
 The SoC-level JTAG debug and smoke tests live in `hw/system/verilator_tb`:
 
 ```sh
-make -C hw/system/verilator_tb jtag-debug-test soc-smoke wrapper-smoke
+make -C hw/system/verilator_tb jtag-debug-test soc-smoke soc-irq
 ```
 
 Build output goes to git-ignored `build/` and `compliance/isa/work/`.

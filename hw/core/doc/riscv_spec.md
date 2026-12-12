@@ -7,13 +7,15 @@ core as implemented by `hw/core/rtl/core.sv` and the modules it instantiates.
 It describes what the RTL does today; verification evidence is kept in
 [`verify_spec.md`](verify_spec.md).
 
-**Conformance claim.** The core implements RV32I and RV32M, M-mode only, with a
-small CSR subset. It passes the pinned riscv-tests `rv32ui` and `rv32um`
-suites (excluding `fence_i` and `ma_data`) plus the Auriga directed tests, on the
-bare core with randomized memory wait states and through the TileLink bridge in
-`auriga_tlul_soc`. It is **not** certified RISC-V compliant: traps, interrupts,
-illegal-instruction exceptions, misaligned accesses, Zifencei and the full CSR
-set are not covered. Section 10 lists the limits.
+**Conformance claim.** The core implements RV32I and RV32M with a small CSR subset
+and machine-mode traps and interrupts. It passes the pinned riscv-tests `rv32ui`
+and `rv32um` suites (excluding `fence_i` and `ma_data`) plus the Auriga directed
+tests, which also cover ECALL/EBREAK/MRET and machine interrupts, on the bare core
+with randomized memory wait states and through the TileLink bridge in
+`auriga_tlul_soc`. It is **not** certified RISC-V compliant: illegal-instruction
+exceptions, access faults, misaligned accesses, Zifencei, supervisor/user
+privilege and the full CSR set are not implemented or not covered. Section 10
+lists the limits.
 
 ## 2. Architectural summary
 
@@ -86,6 +88,18 @@ declared but not propagated to the register file.
 
 Without debug, tie the request, resume, write and `debug_fetch_busy_i` inputs low.
 
+### Interrupts
+
+| Signal | Direction | Meaning |
+|---|---|---|
+| `irq_external_i` | In | Machine external interrupt request, level, active high (`mip.MEIP`, cause 11) |
+| `irq_timer_i` | In | Machine timer interrupt request (`mip.MTIP`, cause 7) |
+| `irq_software_i` | In | Machine software interrupt request (`mip.MSIP`, cause 3) |
+
+The requests are levels: the source holds a line until software clears it. An
+interrupt is taken when it is pending in `mip`, enabled in `mie`, and
+`mstatus.MIE` is set. Tie the lines low if unused.
+
 ### Instruction memory
 
 | Signal | Direction | Meaning |
@@ -153,6 +167,8 @@ Misaligned accesses and access faults are neither detected nor reported.
 | `pipeline_stall` | `mul_div_busy` OR `memory_stall` OR `debug_halted` | Freezes every stage and blocks the regfile write |
 | `load_use_stall` | Instruction in the fetch register reads the `rd` of a load in R1 | Holds fetch and the fetch register and inserts a bubble into R1 |
 | `branch_redirect` | Taken branch or jump in R2 | Loads the branch target into the PC, clears the fetch register and R1; R2 is also cleared unless the pipeline is stalled |
+| `trap_redirect` | `ecall`, `ebreak`, `mret` or a taken interrupt in R1 | Loads `mtvec` (or `mepc` for `mret`) into the PC and clears the fetch register and R1; see Section 8 |
+| `irq_take` | Pending interrupt and R1 valid, not stalled, no older branch redirecting | Squashes the instruction in R1 (it becomes a bubble in R2) and takes the trap |
 
 When a redirect coincides with a global stall, the redirecting instruction in R2 is
 held until it can advance, because a JAL/JALR must still write its link value.
@@ -303,10 +319,28 @@ The CSR unit starts in machine privilege and holds machine CSRs (`mstatus`,
 - `misa` reads `0x40001100` (RV32, I and M). It is currently writable by
   CSRRW, which a compliant WARL implementation would not allow.
 - `mcycle` increments every cycle; `minstret` is **not** incremented.
-- ECALL and EBREAK raise an exception and MRET/SRET produce return controls;
-  the vector is `mtvec` in M mode, else `stvec`. ECALL always reports the machine
-  cause. Delegation, vectored traps and interrupt delivery are not implemented.
-- The interrupt inputs of the CSR unit are tied low in `core`.
+- ECALL and EBREAK raise an exception: `mepc` is the address of the instruction,
+  `mcause` is 11 (ECALL, always reported as from machine mode) or 3, `mtval` is 0,
+  `mstatus.MPIE` takes `MIE` and `MIE` clears. The instruction after them is
+  squashed and fetch continues at the trap vector. MRET restores `MIE` from `MPIE`
+  and continues at `mepc`; SRET produces a return control but there is no supervisor
+  execution.
+- **Interrupts.** A pending (`mip`), enabled (`mie`) machine interrupt is taken when
+  `mstatus.MIE` is set. The core takes it on the instruction in R1 when that
+  instruction is valid, the pipeline is not frozen and no older branch is
+  redirecting. That instruction is squashed with no side effect (no register,
+  memory, CSR or multiply effect), `mepc` holds its address, and it runs exactly
+  once after `mret`. Handler entry sets `mcause[31]`, with code 11 (external),
+  3 (software) or 7 (timer); several pending interrupts are taken in that order
+  of priority (external, software, timer). The latency is a few cycles when the
+  pipeline is running.
+- `mtvec[1:0]` selects the mode: 0 direct (all traps to the base), 1 vectored
+  (interrupts to base + 4 * cause, exceptions to the base). Traps are always
+  taken in machine mode; delegation is not implemented.
+- A handler must acknowledge the interrupt source and let that take effect before
+  `mret`, for example by reading a register of the source after clearing it; a
+  level that is still high is taken again.
+- `mip` is read-only and mirrors the three request inputs.
 
 CSRRS/CSRRC are implemented only for `mstatus`, `mie`, `sstatus` and `sie`; the
 other CSRs accept CSRRW/CSRRWI.
@@ -340,10 +374,16 @@ the core has no compressed or predicted-branch path.
 - `illegal_inst` is decoded but not delivered as an exception.
 - No instruction/data access faults and no misaligned access support; accesses
   must be naturally aligned.
-- No interrupt delivery; `minstret` is not counted; `misa` is writable.
+- Interrupts are machine-mode only, with no delegation and no per-hart contexts;
+  `minstret` is not counted; `misa` is writable.
 - CSR read-modify-write is partial (Section 8).
-- The CSR unit's `mstatus`/`mie` handling, exceptions and trap return are not
-  checked by any test; only `mscratch` read/write and `misa` are.
+- ECALL, EBREAK, MRET, `mepc`/`mcause`/`mscratch`/`mie`/`mstatus` and the three
+  machine interrupts are exercised by `trap_irq.S` (bare core) and by the SoC
+  interrupt firmware test. Vectored `mtvec`, `mtval`, SRET and the supervisor CSRs
+  are not tested.
+- Taking an interrupt while the pipeline is stalled is deliberately deferred. A
+  mutation that removes the stall guard, and one that lets ECALL act while stalled,
+  are behaviorally equivalent in the current design and no test distinguishes them.
 - The core does not provide bus protection, caches or translation.
 
 ## 11. Integration checklist
@@ -355,8 +395,9 @@ the core has no compressed or predicted-branch path.
    `data_mem_grnt_i`** and honors `data_mem_wstrb_o`.
 4. Tie unused debug inputs low; drive `debug_fetch_busy_i` with the instruction-side
    outstanding-transaction flag when debug halt is used.
-5. Compile in dependency order starting with `core_pkg.sv`. The source list is
-   in `hw/core/verify/Makefile`.
+5. Drive `irq_external_i`, `irq_timer_i` and `irq_software_i` from level sources, or
+   tie them low.
+6. Compile with `hw/core/core.f`, which lists the sources in dependency order.
 
 ## 12. Related documents and RTL
 

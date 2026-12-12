@@ -63,6 +63,9 @@ core u_core (
   .debug_gpr_addr_i(5'b0),
   .debug_gpr_wdata_i(32'b0),
   .debug_gpr_rdata_o(),
+  .irq_external_i(1'b0),
+  .irq_timer_i(1'b0),
+  .irq_software_i(1'b0),
   // Instruction memory interface
   .inst_req_o(inst_req_o),
   .inst_grnt_i(mock_inst_grnt),

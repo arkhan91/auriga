@@ -1,0 +1,157 @@
+{
+  "schema_version": 2,
+  "soc": {
+    "name": "auriga",
+    "description": "Auriga RV32IM SoC: CPU, DMA, boot ROM, RAM, TCM, GPIO, timer, UART and SPI on a TileLink-UL crossbar.",
+    "version": "1.0.0",
+    "clock": {
+      "port": "clk_i",
+      "frequency_hz": 40000000
+    },
+    "reset": {
+      "port": "arst_ni",
+      "polarity": "active_low",
+      "asynchronous": true
+    }
+  },
+  "bus": {
+    "protocol": "TileLink-UL",
+    "data_width": 32,
+    "source_width": 4
+  },
+  "masters": [
+    {
+      "name": "cpu_instruction",
+      "module": "auriga_core_complex",
+      "instance": "u_core_complex",
+      "tilelink": {"request_port": "inst_tl_o", "response_port": "inst_tl_i"},
+      "role": "CPU instruction fetch"
+    },
+    {
+      "name": "cpu_data",
+      "module": "auriga_core_complex",
+      "instance": "u_core_complex",
+      "tilelink": {"request_port": "data_tl_o", "response_port": "data_tl_i"},
+      "role": "CPU loads and stores"
+    },
+    {
+      "name": "dma",
+      "module": "tlul_dma",
+      "instance": "u_dma",
+      "tilelink": {"request_port": "dma_host_o", "response_port": "dma_device_i"},
+      "role": "DMA memory master"
+    }
+  ],
+  "slaves": [
+    {
+      "name": "syscon",
+      "internal": true,
+      "module": "auriga_syscon",
+      "instance": "u_syscon",
+      "tilelink": {"request_port": "host_i", "response_port": "device_o"},
+      "description": "System controller (reset, clock enable, ID, scratch, software interrupt)",
+      "base": "0xF0000000",
+      "size": "0x1000",
+      "register_map": "../../system/data/syscon_regs.json"
+    },
+    {
+      "name": "irq_ctrl",
+      "internal": true,
+      "module": "auriga_irq_ctrl",
+      "instance": "u_irq_ctrl",
+      "tilelink": {"request_port": "host_i", "response_port": "device_o"},
+      "description": "Platform interrupt controller",
+      "base": "0xF0001000",
+      "size": "0x1000",
+      "register_map": "../../system/data/irq_ctrl_regs.json"
+    },
+    {
+      "name": "boot_rom",
+      "module": "tlul_rom",
+      "instance": "u_boot_rom",
+      "tilelink": {"request_port": "host_i", "response_port": "device_o"},
+      "description": "Boot ROM, initialized from the boot image",
+      "base": "0x00000000",
+      "size": "0x1000"
+    },
+    {
+      "name": "main_ram",
+      "module": "tlul_ram",
+      "instance": "u_main_ram",
+      "tilelink": {"request_port": "host_i", "response_port": "device_o"},
+      "description": "Main RAM",
+      "base": "0x00001000",
+      "size": "0x1000"
+    },
+    {
+      "name": "tcm",
+      "module": "tlul_tcm",
+      "instance": "u_tcm",
+      "tilelink": {"request_port": "host_i", "response_port": "device_o"},
+      "description": "Tightly coupled memory",
+      "base": "0x00002000",
+      "size": "0x1000"
+    },
+    {
+      "name": "gpio",
+      "module": "gpio",
+      "instance": "u_gpio",
+      "tilelink": {"request_port": "host_i", "response_port": "device_o"},
+      "description": "GPIO outputs and pin-function select",
+      "base": "0x40000000",
+      "size": "0x1000",
+      "register_map": "../../peripherals/gpio/data/gpio_regs.json"
+    },
+    {
+      "name": "timer",
+      "module": "timer",
+      "instance": "u_timer",
+      "tilelink": {"request_port": "host_i", "response_port": "device_o"},
+      "description": "Timer with compare interrupt",
+      "base": "0x40001000",
+      "size": "0x1000",
+      "register_map": "../../peripherals/timer/data/timer_regs.json"
+    },
+    {
+      "name": "uart",
+      "module": "uart_tlul",
+      "instance": "u_uart",
+      "tilelink": {"request_port": "host_i", "response_port": "device_o"},
+      "description": "UART",
+      "base": "0x40002000",
+      "size": "0x1000",
+      "register_map": "../../peripherals/uart/data/uart_regs.json"
+    },
+    {
+      "name": "spi",
+      "module": "spi_engine",
+      "instance": "u_spi_master",
+      "tilelink": {"request_port": "host_i", "response_port": "device_o"},
+      "description": "SPI master",
+      "base": "0x40003000",
+      "size": "0x1000",
+      "register_map": "../../peripherals/spi/data/spi_regs.json"
+    },
+    {
+      "name": "dma_ctrl",
+      "module": "tlul_dma",
+      "instance": "u_dma",
+      "tilelink": {"request_port": "control_host_i", "response_port": "control_device_o"},
+      "description": "DMA control registers",
+      "base": "0x40004000",
+      "size": "0x1000",
+      "register_map": "../../dma/data/dma_regs.json"
+    }
+  ],
+  "irqs": [
+    {"name": "uart_tx", "id": 1, "description": "UART transmitter ready"},
+    {"name": "uart_rx", "id": 2, "description": "UART receive data"},
+    {"name": "spi", "id": 3, "description": "SPI transfer done"},
+    {"name": "dma", "id": 4, "description": "DMA done, error or aborted"},
+    {"name": "external0", "id": 5, "description": "External interrupt input 0"},
+    {"name": "external1", "id": 6, "description": "External interrupt input 1"},
+    {"name": "external2", "id": 7, "description": "External interrupt input 2"},
+    {"name": "external3", "id": 8, "description": "External interrupt input 3"},
+    {"name": "timer", "route": "machine_timer", "description": "Timer compare, wired to the core's machine timer interrupt"}
+  ]
+}

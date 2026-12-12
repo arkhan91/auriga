@@ -1,15 +1,35 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 arkhan91
+//
+// Auriga SoC platform: the technology-independent, configurable core of the SoC.
+//
+//   auriga_tlul_soc
+//   |-- auriga_core_complex   core, bridge, optional data cache, JTAG debug
+//   |-- auriga_syscon         reset/clock control, ID, scratch, software interrupt
+//   |-- auriga_irq_ctrl       platform interrupt controller -> core external interrupt
+//   `-- tlul_interconnect     crossbar joining the hosts and all devices
+//
+// The platform owns policy and composition; it does not own the address map. The
+// two internal devices (system controller, interrupt controller) take fabric
+// slots 0 and 1. Every other device, and the DMA hosts, are external: the
+// integrator supplies one base/mask per device slot and wires the device ports.
+// auriga_soc (hw/auriga) does that from the generated address map.
+//
+// Host order on the fabric: 0 instruction fetch, 1 core data, 2.. DMA hosts.
 module auriga_tlul_soc #(
     parameter int unsigned NUM_DMA_MASTERS = 1,
     parameter int unsigned NUM_DEVICES = 4,
     parameter int unsigned NUM_DMA_PORTS =
         (NUM_DMA_MASTERS == 0) ? 1 : NUM_DMA_MASTERS,
+    parameter int unsigned NUM_IRQ_SOURCES = 4,
     parameter bit ENABLE_DCACHE = 1'b0,
     parameter int unsigned DCACHE_SIZE_BYTES = 256,
     parameter int unsigned DCACHE_LINE_WORDS = 4,
-    parameter logic [31:0] CRU_BASE_ADDR = 32'hF000_0000,
-    parameter logic [31:0] CRU_ADDR_MASK = 32'hFFFF_F000
+    parameter logic [31:0] SYSCON_BASE_ADDR = 32'hF000_0000,
+    parameter logic [31:0] SYSCON_ADDR_MASK = 32'hFFFF_F000,
+    parameter logic [31:0] IRQ_CTRL_BASE_ADDR = 32'hF000_1000,
+    parameter logic [31:0] IRQ_CTRL_ADDR_MASK = 32'hFFFF_F000,
+    parameter logic [31:0] SOC_VERSION = 32'h0001_0000
 ) (
     input  logic                       clk_i,
     input  logic                       arst_ni,
@@ -26,6 +46,10 @@ module auriga_tlul_soc #(
     output logic                       peripheral_clock_enable_o,
     output logic                       instruction_access_error_o,
     output logic                       data_access_error_o,
+    input  logic [NUM_IRQ_SOURCES-1:0] irq_source_i,
+    input  logic                       irq_timer_i,
+    output logic                       irq_external_o,
+    output logic                       irq_software_o,
     input  logic [31:0]                device_base_i [NUM_DEVICES],
     input  logic [31:0]                device_mask_i [NUM_DEVICES],
     input  tlul_pkg::tl_h2d_t          dma_host_i [NUM_DMA_PORTS],
@@ -34,226 +58,116 @@ module auriga_tlul_soc #(
     input  tlul_pkg::tl_d2h_t          device_host_i [NUM_DEVICES]
 );
     localparam int unsigned NUM_HOSTS = NUM_DMA_MASTERS + 2;
-    localparam int unsigned NUM_FABRIC_DEVICES = NUM_DEVICES + 1;
+    localparam int unsigned NUM_INTERNAL_DEVICES = 2;
+    localparam int unsigned NUM_FABRIC_DEVICES = NUM_DEVICES + NUM_INTERNAL_DEVICES;
+    localparam int unsigned FABRIC_SYSCON = 0;
+    localparam int unsigned FABRIC_IRQ_CTRL = 1;
 
-    logic inst_req;
-    logic inst_grant;
-    logic [31:0] inst_addr;
-    logic [31:0] inst_data;
-    logic inst_valid;
-    logic inst_error;
+    initial begin
+        if (NUM_FABRIC_DEVICES > 16)
+            $fatal(1, "auriga_tlul_soc: at most %0d external devices fit the fabric",
+                   16 - NUM_INTERNAL_DEVICES);
+    end
 
-    logic data_req;
-    logic data_grant;
-    logic [31:0] data_addr;
-    logic [31:0] data_rdata;
-    logic [31:0] data_wdata;
-    logic [3:0] data_wstrb;
-    logic data_valid;
-    logic data_read;
-    logic data_write;
-    logic data_error;
-
-    tlul_pkg::tl_h2d_t inst_tl;
-    tlul_pkg::tl_d2h_t inst_tl_rsp;
-    tlul_pkg::tl_h2d_t direct_data_tl;
-    tlul_pkg::tl_d2h_t direct_data_rsp;
-    tlul_pkg::tl_h2d_t cache_tl;
-    tlul_pkg::tl_d2h_t cache_tl_rsp;
     tlul_pkg::tl_h2d_t host_i [NUM_HOSTS];
     tlul_pkg::tl_d2h_t host_o [NUM_HOSTS];
     tlul_pkg::tl_h2d_t fabric_device_host [NUM_FABRIC_DEVICES];
     tlul_pkg::tl_d2h_t fabric_device_rsp [NUM_FABRIC_DEVICES];
-    logic [31:0] fabric_device_base [NUM_FABRIC_DEVICES];
-    logic [31:0] fabric_device_mask [NUM_FABRIC_DEVICES];
-    tlul_pkg::tl_h2d_t cru_host;
-    tlul_pkg::tl_d2h_t cru_rsp;
-    logic cache_ready;
-    logic cache_error;
-    logic [31:0] cache_rdata;
-    logic [31:0] bridge_data_addr;
-    logic [31:0] bridge_data_wdata;
-    logic [3:0] bridge_data_wstrb;
-    logic bridge_data_req;
-    logic bridge_data_read;
-    logic bridge_data_write;
-    logic bridge_data_grant;
-    logic [31:0] bridge_data_rdata;
-    logic bridge_data_error;
-    logic inst_tl_busy;
-    logic debug_halt_req;
-    logic debug_resume;
-    logic [31:0] debug_resume_pc;
-    logic debug_gpr_we;
-    logic [4:0] debug_gpr_addr;
-    logic [31:0] debug_gpr_wdata;
-    logic [31:0] debug_gpr_rdata;
-    logic [31:0] debug_pc;
+    logic [31:0]       fabric_device_base [NUM_FABRIC_DEVICES];
+    logic [31:0]       fabric_device_mask [NUM_FABRIC_DEVICES];
 
-    core u_core (
-        .clk_i(clk_i),
-        .arst_ni(core_reset_ni_o),
-        .debug_halt_req_i(debug_halt_req),
-        .debug_resume_i(debug_resume),
-        .debug_resume_pc_i(debug_resume_pc),
-        .debug_fetch_busy_i(inst_tl_busy),
-        .debug_halted_o(debug_halted_o),
-        .debug_pc_o(debug_pc),
-        .debug_gpr_we_i(debug_gpr_we),
-        .debug_gpr_addr_i(debug_gpr_addr),
-        .debug_gpr_wdata_i(debug_gpr_wdata),
-        .debug_gpr_rdata_o(debug_gpr_rdata),
-        .inst_req_o(inst_req),
-        .inst_grnt_i(inst_grant),
-        .inst_addr_o(inst_addr),
-        .inst_data_i(inst_data),
-        .inst_valid_i(inst_valid),
-        .data_mem_req_o(data_req),
-        .data_mem_grnt_i(data_grant),
-        .data_mem_addr_o(data_addr),
-        .data_mem_rdata_i(data_rdata),
-        .data_mem_wdata_o(data_wdata),
-        .data_mem_wstrb_o(data_wstrb),
-        .data_mem_valid_o(data_valid),
-        .data_mem_ren_o(data_read),
-        .data_mem_wen_o(data_write)
-    );
+    logic              irq_external;
+    logic              irq_software;
+    logic              debug_halted;
 
-    tlul_core_bridge u_core_bridge (
+    // ------------------------------------------------------------------
+    // Hosts
+    // ------------------------------------------------------------------
+    auriga_core_complex #(
+        .ENABLE_DCACHE(ENABLE_DCACHE),
+        .DCACHE_SIZE_BYTES(DCACHE_SIZE_BYTES),
+        .DCACHE_LINE_WORDS(DCACHE_LINE_WORDS)
+    ) u_core_complex (
         .clk_i(clk_i),
-        .arst_ni(core_reset_ni_o),
-        .inst_req_i(core_reset_ni_o && inst_req),
-        .inst_addr_i(inst_addr),
-        .inst_busy_o(inst_tl_busy),
-        .inst_grant_o(inst_grant),
-        .inst_data_o(inst_data),
-        .inst_valid_o(inst_valid),
-        .inst_error_o(inst_error),
-        .inst_tl_o(inst_tl),
-        .inst_tl_i(inst_tl_rsp),
-        .data_req_i(core_reset_ni_o && bridge_data_req),
-        .data_addr_i(data_addr),
-        .data_wdata_i(data_wdata),
-        .data_wstrb_i(data_wstrb),
-        .data_read_i(bridge_data_read),
-        .data_write_i(bridge_data_write),
-        .data_grant_o(bridge_data_grant),
-        .data_rdata_o(bridge_data_rdata),
-        .data_error_o(bridge_data_error),
-        .data_tl_o(direct_data_tl),
-        .data_tl_i(direct_data_rsp)
-    );
-
-    auriga_jtag_debug u_jtag_debug (
-        .clk_i(clk_i),
-        .arst_ni(system_reset_ni_o),
+        .core_reset_ni_i(core_reset_ni_o),
+        .system_reset_ni_i(system_reset_ni_o),
         .jtag_tck_i(jtag_tck_i),
         .jtag_tms_i(jtag_tms_i),
         .jtag_tdi_i(jtag_tdi_i),
         .jtag_trst_ni(jtag_trst_ni),
         .jtag_tdo_o(jtag_tdo_o),
         .jtag_tdo_oe_o(jtag_tdo_oe_o),
-        .hart_halted_i(debug_halted_o),
-        .hart_pc_i(debug_pc),
-        .hart_halt_req_o(debug_halt_req),
-        .hart_resume_o(debug_resume),
-        .hart_resume_pc_o(debug_resume_pc),
-        .hart_gpr_we_o(debug_gpr_we),
-        .hart_gpr_addr_o(debug_gpr_addr),
-        .hart_gpr_wdata_o(debug_gpr_wdata),
-        .hart_gpr_rdata_i(debug_gpr_rdata)
+        .debug_halted_o(debug_halted),
+        .irq_external_i(irq_external),
+        .irq_timer_i(irq_timer_i),
+        .irq_software_i(irq_software),
+        .instruction_access_error_o(instruction_access_error_o),
+        .data_access_error_o(data_access_error_o),
+        .inst_tl_o(host_i[0]),
+        .inst_tl_i(host_o[0]),
+        .data_tl_o(host_i[1]),
+        .data_tl_i(host_o[1])
     );
 
-    generate
-        if (ENABLE_DCACHE) begin : gen_dcache
-            tlul_cache #(
-                .CACHE_SIZE_BYTES(DCACHE_SIZE_BYTES),
-                .LINE_WORDS(DCACHE_LINE_WORDS)
-            ) u_dcache (
-                .clk_i(clk_i),
-                .arst_ni(core_reset_ni_o),
-                .core_req_i(core_reset_ni_o && data_req),
-                .core_we_i(data_write),
-                .core_addr_i(data_addr),
-                .core_wdata_i(data_wdata),
-                .core_byte_en_i(data_wstrb),
-                .core_ready_o(cache_ready),
-                .core_error_o(cache_error),
-                .core_rdata_o(cache_rdata),
-                .tl_o(cache_tl),
-                .tl_i(cache_tl_rsp)
-            );
-            assign bridge_data_req = 1'b0;
-            assign bridge_data_read = 1'b0;
-            assign bridge_data_write = 1'b0;
-            assign bridge_data_addr = '0;
-            assign bridge_data_wdata = '0;
-            assign bridge_data_wstrb = '0;
-            assign direct_data_rsp = '0;
-            assign cache_tl_rsp = host_o[1];
-            assign data_grant = cache_ready;
-            assign data_rdata = cache_rdata;
-            assign data_error = cache_error;
-        end else begin : gen_no_dcache
-            assign bridge_data_req = data_req;
-            assign bridge_data_read = data_read;
-            assign bridge_data_write = data_write;
-            assign bridge_data_addr = data_addr;
-            assign bridge_data_wdata = data_wdata;
-            assign bridge_data_wstrb = data_wstrb;
-            assign direct_data_rsp = host_o[1];
-            assign data_grant = bridge_data_grant;
-            assign data_rdata = bridge_data_rdata;
-            assign data_error = bridge_data_error;
-            assign cache_tl = '0;
-            assign cache_tl_rsp = '0;
-            assign cache_ready = 1'b0;
-            assign cache_error = 1'b0;
-            assign cache_rdata = '0;
-        end
-    endgenerate
-
-    always_comb begin
-        for (int host = 0; host < NUM_HOSTS; host++)
-            host_i[host] = '0;
-        host_i[0] = inst_tl;
-        if (ENABLE_DCACHE)
-            host_i[1] = cache_tl;
-        else
-            host_i[1] = direct_data_tl;
-        for (int dma = 0; dma < int'(NUM_DMA_MASTERS); dma++)
-            host_i[dma + 2] = dma_host_i[dma];
-
-        inst_tl_rsp = host_o[0];
-        instruction_access_error_o = inst_error;
-        data_access_error_o = data_error;
-        for (int dma = 0; dma < int'(NUM_DMA_MASTERS); dma++)
-            dma_host_o[dma] = host_o[dma + 2];
-
-        fabric_device_base[0] = CRU_BASE_ADDR;
-        fabric_device_mask[0] = CRU_ADDR_MASK;
-        cru_host = fabric_device_host[0];
-        fabric_device_rsp[0] = cru_rsp;
-        for (int device = 0; device < NUM_DEVICES; device++) begin
-            fabric_device_base[device + 1] = device_base_i[device];
-            fabric_device_mask[device + 1] = device_mask_i[device];
-            device_host_o[device] = fabric_device_host[device + 1];
-            fabric_device_rsp[device + 1] = device_host_i[device];
-        end
+    for (genvar dma = 0; dma < NUM_DMA_MASTERS; dma++) begin : gen_dma_host
+        assign host_i[dma + 2] = dma_host_i[dma];
+        assign dma_host_o[dma] = host_o[dma + 2];
+    end
+    if (NUM_DMA_MASTERS == 0) begin : gen_no_dma_host
+        assign dma_host_o[0] = '0;
     end
 
-    auriga_cru #(
-        .BASE_ADDR(CRU_BASE_ADDR)
-    ) u_cru (
+    assign debug_halted_o = debug_halted;
+    assign irq_external_o = irq_external;
+    assign irq_software_o = irq_software;
+
+    // ------------------------------------------------------------------
+    // Internal devices
+    // ------------------------------------------------------------------
+    auriga_syscon #(
+        .SOC_VERSION(SOC_VERSION),
+        .NUM_IRQ_SOURCES(NUM_IRQ_SOURCES),
+        .NUM_HOSTS(NUM_HOSTS),
+        .NUM_DEVICES(NUM_FABRIC_DEVICES),
+        .NUM_DMA_MASTERS(NUM_DMA_MASTERS)
+    ) u_syscon (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .host_i(cru_host),
-        .device_o(cru_rsp),
+        .host_i(fabric_device_host[FABRIC_SYSCON]),
+        .device_o(fabric_device_rsp[FABRIC_SYSCON]),
+        .debug_halted_i(debug_halted),
         .system_reset_ni_o(system_reset_ni_o),
         .core_reset_ni_o(core_reset_ni_o),
         .peripheral_reset_ni_o(peripheral_reset_ni_o),
-        .peripheral_clock_enable_o(peripheral_clock_enable_o)
+        .peripheral_clock_enable_o(peripheral_clock_enable_o),
+        .software_irq_o(irq_software)
     );
+
+    auriga_irq_ctrl #(
+        .NUM_SOURCES(NUM_IRQ_SOURCES)
+    ) u_irq_ctrl (
+        .clk_i(clk_i),
+        .arst_ni(system_reset_ni_o),
+        .host_i(fabric_device_host[FABRIC_IRQ_CTRL]),
+        .device_o(fabric_device_rsp[FABRIC_IRQ_CTRL]),
+        .sources_i(irq_source_i),
+        .irq_o(irq_external)
+    );
+
+    // ------------------------------------------------------------------
+    // Fabric: internal devices first, then the external device slots
+    // ------------------------------------------------------------------
+    assign fabric_device_base[FABRIC_SYSCON] = SYSCON_BASE_ADDR;
+    assign fabric_device_mask[FABRIC_SYSCON] = SYSCON_ADDR_MASK;
+    assign fabric_device_base[FABRIC_IRQ_CTRL] = IRQ_CTRL_BASE_ADDR;
+    assign fabric_device_mask[FABRIC_IRQ_CTRL] = IRQ_CTRL_ADDR_MASK;
+
+    for (genvar device = 0; device < NUM_DEVICES; device++) begin : gen_external_device
+        assign fabric_device_base[device + NUM_INTERNAL_DEVICES] = device_base_i[device];
+        assign fabric_device_mask[device + NUM_INTERNAL_DEVICES] = device_mask_i[device];
+        assign device_host_o[device] = fabric_device_host[device + NUM_INTERNAL_DEVICES];
+        assign fabric_device_rsp[device + NUM_INTERNAL_DEVICES] = device_host_i[device];
+    end
 
     tlul_interconnect #(
         .NUM_MASTERS(NUM_HOSTS),
@@ -268,4 +182,4 @@ module auriga_tlul_soc #(
         .device_o(fabric_device_host),
         .device_i(fabric_device_rsp)
     );
-endmodule
+endmodule : auriga_tlul_soc

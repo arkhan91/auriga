@@ -36,7 +36,8 @@ module tb_soc_isa;
 
     auriga_tlul_soc #(
         .NUM_DMA_MASTERS(0),
-        .NUM_DEVICES(1)
+        .NUM_DEVICES(1),
+        .NUM_IRQ_SOURCES(1)
     ) u_soc (
         .clk_i(clk),
         .arst_ni(arst_n),
@@ -53,6 +54,10 @@ module tb_soc_isa;
         .peripheral_clock_enable_o(),
         .instruction_access_error_o(instruction_access_error),
         .data_access_error_o(data_access_error),
+        .irq_source_i(1'b0),
+        .irq_timer_i(1'b0),
+        .irq_external_o(),
+        .irq_software_o(),
         .device_base_i(device_base),
         .device_mask_i(device_mask),
         .dma_host_i(dma_host_i),
@@ -82,7 +87,7 @@ module tb_soc_isa;
             $fatal(1, "ISA_ERROR +tohost=<hex address> is required");
         if (!$value$plusargs("maxcyc=%d", max_cycles))
             max_cycles = 400000;
-        $readmemh(firmware, u_ram.mem);
+        $readmemh(firmware, u_ram.gen_ram.u_array.mem);
 
         repeat (5) @(posedge clk);
         @(negedge clk);
@@ -94,10 +99,10 @@ module tb_soc_isa;
             cycle_q <= cycle_q + 1;
             if (instruction_access_error)
                 $fatal(1, "ISA_ERROR instruction access denied at pc %08x",
-                       u_soc.u_core.inst_addr_o);
+                       u_soc.u_core_complex.u_core.inst_addr_o);
             if (data_access_error)
                 $fatal(1, "ISA_ERROR data access denied at %08x",
-                       u_soc.u_core.data_mem_addr_o);
+                       u_soc.u_core_complex.u_core.data_mem_addr_o);
 
             if (device_host_o[0].a_valid && device_host_i[0].a_ready &&
                 device_host_o[0].a.opcode != TL_A_GET &&
@@ -113,7 +118,7 @@ module tb_soc_isa;
             end
             if (cycle_q >= max_cycles) begin
                 $display("ISA_TIMEOUT cycles=%0d fetch_pc=%08x", cycle_q,
-                         u_soc.u_core.inst_addr_o);
+                         u_soc.u_core_complex.u_core.inst_addr_o);
                 $fatal(1, "ISA test timed out");
             end
         end else begin

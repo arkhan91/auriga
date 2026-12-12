@@ -1,80 +1,82 @@
-# Auriga ASIC Wrapper
+# Auriga chip and SoC
 
-[`auriga_asic_wrapper`](../rtl/auriga_asic_wrapper.sv) is the Sky130 ASIC-facing top
-module. It wraps the existing [`auriga_soc_wrapper`](../rtl/auriga_soc_wrapper.sv)
-and connects its clock, active-low reset, GPIO, and SPI-flash signals through
-[`auriga_pinpads`](../rtl/auriga_pinpads.sv). JTAG and UART are multiplexed onto
-GPIO[6:0]. The Sky130 pad-cell instances reside directly in
-`auriga_asic_wrapper` so the bidirectional package pads remain at the ASIC
-top-level boundary.
+`hw/auriga/` holds the technology-independent top of the design. The ASIC pad
+ring is **not** here: it lives in `implementation/asic/rtl/`. Overall structure:
+[`doc/SOC_ARCHITECTURE.md`](../../../doc/SOC_ARCHITECTURE.md). Address map:
+[`address_map.md`](address_map.md) (generated).
 
-## Digital pad map
+| Module | File | Role |
+| --- | --- | --- |
+| `auriga_chip` | [`rtl/auriga_chip.sv`](../rtl/auriga_chip.sv) | I/O mux + SoC, presented as `pad_in_i` / `pad_out_o` / `pad_oe_ni_o` vectors |
+| `auriga_io_mux` | [`rtl/auriga_io_mux.sv`](../rtl/auriga_io_mux.sv) | Which function drives each pad |
+| `auriga_chip_pkg` | [`rtl/auriga_chip_pkg.sv`](../rtl/auriga_chip_pkg.sv) | The pad list (indices) |
+| `auriga_soc` | [`rtl/auriga_soc.sv`](../rtl/auriga_soc.sv) | Platform, memory, peripherals and DMA, each in its slot |
+| `auriga_soc_map_pkg` | [`rtl/auriga_soc_map_pkg.sv`](../rtl/auriga_soc_map_pkg.sv) | Generated: windows, indices, interrupt numbers |
 
-The top level has 30 digital pads (24 GPIO, four flash SPI, clock, and reset)
-and six supply pads. JTAG and UART do not have dedicated package pads.
+## Pads
 
-| Pad | Function | Direction |
-|---|---|---|
-| `gpio_pad_io[23:0]` | GPIO bits 23:0; alternate JTAG/UART functions on bits 0-6 | Bidirectional |
-| `flash_sck_pad_io` | SPI flash serial clock | Output |
-| `flash_mosi_pad_io` | SPI flash data in | Output |
-| `flash_miso_pad_io` | SPI flash data out | Input |
-| `flash_cs_n_pad_io` | SPI flash chip select | Output |
-| `clk_pad_io` | External system clock | Input |
-| `reset_n_pad_io` | External asynchronous active-low reset | Input |
+The chip has 30 digital pads and no pad cells; power and ground pads belong to the
+implementation wrapper. Vector bit `n` is pad `n`; `pad_oe_ni_o[n]` is an
+active-low output enable (0 drives the pad).
 
-JTAG and UART share GPIO pads 0 through 6, selected as a group by GPIO
-alternate-function register bit 0:
+| Pad index | Function | Direction |
+| --- | --- | --- |
+| 0..23 | GPIO 23:0; JTAG and UART share 0..6 | bidirectional |
+| 24 | SPI flash SCK | output |
+| 25 | SPI flash MOSI | output |
+| 26 | SPI flash MISO | input |
+| 27 | SPI flash CS_N | output |
+| 28 | system clock | input |
+| 29 | asynchronous active-low reset | input |
 
-| GPIO pad | Alternate function | Direction |
-|---|---|---|
-| `gpio_pad_io[0]` | JTAG TCK | Input |
-| `gpio_pad_io[1]` | JTAG TMS | Input |
-| `gpio_pad_io[2]` | JTAG TDI | Input |
-| `gpio_pad_io[3]` | JTAG TRST_N | Input |
-| `gpio_pad_io[4]` | JTAG TDO | Output/tri-state |
-| `gpio_pad_io[5]` | UART RX | Input |
-| `gpio_pad_io[6]` | UART TX | Output |
+JTAG and UART share pads 0 to 6, selected together by GPIO register `ALT_FUNC`
+bit 0 (offset `0x04`, `0x4000_0004`):
 
-The mux register is at GPIO base + `0x04` (`0x40000004`): bit 0 set selects
-JTAG/UART, while bit 0 clear selects GPIO outputs on all 24 GPIO pads. It
-resets to 1 so JTAG and UART are available before firmware starts; firmware
-must clear it before using GPIO output bits 0 through 6. The GPIO peripheral
-remains output-only, and GPIO register bits 31 through 24 are not bonded out.
+| Pad | Alternate function | Direction |
+| --- | --- | --- |
+| 0 | JTAG TCK | input |
+| 1 | JTAG TMS | input |
+| 2 | JTAG TDI | input |
+| 3 | JTAG TRST_N | input |
+| 4 | JTAG TDO | output / tri-state |
+| 5 | UART RX | input |
+| 6 | UART TX | output |
 
-The flash is an external SPI slave controlled by Auriga's existing SPI master.
-This wrapper does not implement an SPI slave or an on-chip flash controller.
+`ALT_FUNC` bit 0 resets to 1, so JTAG and UART are available before firmware runs;
+firmware clears it before using GPIO outputs 0 to 6, which turns all 24 pads into
+GPIO outputs. With it clear the JTAG inputs are held at inactive levels inside the
+chip. GPIO is output-only; GPIO register bits 31:24 are not bonded out. The flash
+is an external SPI slave driven by Auriga's SPI master; there is no on-chip flash
+controller.
 
-## Supply pads
+## Wrappers
 
-The wrapper exposes six supply pads:
+Anything that connects the chip to the physical world is an implementation
+wrapper around `auriga_chip`:
 
-| Pad | Domain |
-|---|---|
-| `vdda_pad_io`, `vssa_pad_io` | Analog supply and return |
-| `vccd_pad_io`, `vssd_pad_io` | Core digital supply and return |
-| `vddio_pad_io`, `vssio_pad_io` | I/O supply and return |
+| Wrapper | Where | Notes |
+| --- | --- | --- |
+| `auriga_asic_wrapper` | [`implementation/asic/rtl/`](../../../implementation/asic/rtl/auriga_asic_wrapper.sv) | Sky130 pad ring plus six supply pads. Without `AURIGA_USE_SKY130_IO` it uses behavioral tri-state pad models for simulation |
+| FPGA | [`implementation/fpga/`](../../../implementation/fpga/README.md) | Uses `auriga_soc` directly (plain signals); a board wrapper maps the pins |
+| Testbench | [`tb/tb_auriga_soc.sv`](../tb/tb_auriga_soc.sv) | Drives `auriga_soc` with firmware |
 
-These are package-level power connections, not logic controls. Board-level
-voltage values, sequencing, decoupling, ESD qualification, and the final power
-grid must be defined for the target package and board. The RTL does not create
-or regulate any supply.
+The supply pads (`vdda`, `vssa`, `vccd`, `vssd`, `vddio`, `vssio`) are package-level
+power connections, not logic. Voltage values, sequencing, decoupling, ESD
+qualification and the power grid are defined by the package and board; the RTL
+creates and regulates no supply, and nothing here is electrical signoff.
 
-## ASIC and simulation builds
-
-The ASIC flow selects `auriga_asic_wrapper` as `DESIGN_NAME` and defines
-`AURIGA_USE_SKY130_IO`, which instantiates `sky130_fd_io` pad cells. Ordinary
-RTL simulation leaves that define unset and uses simple behavioral tri-state
-pad models.
+## Build and test
 
 ```sh
-make -C implementation/asic check-config
-make -C implementation/asic lint
-make -C implementation/asic synth
-make -C hw/system/verilator_tb asic-wrapper-smoke
+make -C hw/system/verilator_tb soc-smoke soc-irq asic-wrapper-smoke
+make -C hw/system/verilator_tb generate        # after editing data/auriga_soc.json
+make -C hw/system/verilator_tb check-generated
+make -C implementation/asic check-config lint synth
 ```
 
-The RTL pad-cell instances are not a completed pad ring or physical layout.
-Final implementation still requires pad/corner/filler placement, power-ring
-integration, package pin mapping, and electrical/ESD signoff for the selected
-SKY130A PDK and package.
+`soc-smoke` and `soc-irq` run firmware from `sw/simple` on `auriga_soc`;
+`asic-wrapper-smoke` runs the same firmware through the ASIC top with behavioral
+pads and checks the JTAG/UART pad routing. The RTL pad instances are not a
+completed pad ring or physical layout: pad, corner and filler placement, power-ring
+integration, package pin mapping and electrical/ESD signoff are still required for
+the selected SKY130A PDK and package.

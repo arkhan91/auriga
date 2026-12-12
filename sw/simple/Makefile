@@ -28,7 +28,7 @@ LDFLAGS_LD = -Tlink.ld -nodefaultlibs
 # ============================================
 # Default target
 # ============================================
-.PHONY: all clean run_simple run_ld run_smoke run_soc_wrapper_smoke help check_toolchain
+.PHONY: all clean run_simple run_ld run_smoke run_soc_smoke run_soc_irq help check_toolchain
 
 all: check_toolchain hello_simple hello_ld
 	@echo "✓ Build complete"
@@ -44,7 +44,8 @@ help:
 	@echo "  make run_simple    - Build and run simple on emulator"
 	@echo "  make run_ld        - Build and run linker script on emulator"
 	@echo "  make run_smoke     - Check an RV32I C program in the emulator"
-	@echo "  make run_soc_wrapper_smoke - Build integrated SoC peripheral/DMA firmware"
+	@echo "  make run_soc_smoke - Build and run the integrated SoC peripheral/DMA firmware"
+	@echo "  make run_soc_irq   - Build and run the SoC interrupt firmware"
 	@echo "  make mem_simple    - Generate .mem file (simple)"
 	@echo "  make mem_ld        - Generate .mem file (linker script)"
 	@echo "  make analyze_simple - Show ELF details (simple)"
@@ -121,18 +122,33 @@ core_smoke.bin: core_smoke.elf
 core_smoke.mem: core_smoke.bin hex_to_mem.py
 	python3 hex_to_mem.py $< $@
 
-soc_wrapper_smoke.elf: core_smoke.S auriga_soc_wrapper_smoke.c link.ld | check_toolchain
-	@echo "[SMOKE] Building integrated SoC wrapper test..."
-	$(CC) $(CFLAGS_LD) -march=rv32i -o $@ core_smoke.S auriga_soc_wrapper_smoke.c
+soc_smoke.elf: core_smoke.S auriga_soc_smoke.c link.ld ../include/auriga_soc_regs.h | check_toolchain
+	@echo "[SMOKE] Building integrated SoC test..."
+	$(CC) $(CFLAGS_LD) -march=rv32i -I../include -o $@ core_smoke.S auriga_soc_smoke.c
 
-soc_wrapper_smoke.bin: soc_wrapper_smoke.elf
+soc_smoke.bin: soc_smoke.elf
 	$(OBJCOPY) -O binary $< $@
 
-soc_wrapper_smoke.mem: soc_wrapper_smoke.bin hex_to_mem.py
+soc_smoke.mem: soc_smoke.bin hex_to_mem.py
 	python3 hex_to_mem.py $< $@
 
-run_soc_wrapper_smoke: check_toolchain soc_wrapper_smoke.mem
-	$(MAKE) -C ../../hw/system/verilator_tb wrapper-smoke
+# Interrupt firmware: needs the CSR instructions (Zicsr) and the M extension; the
+# core has no compressed instructions, so -march must not include C.
+soc_irq.elf: core_smoke.S auriga_soc_irq.c link.ld ../include/auriga_soc_regs.h | check_toolchain
+	@echo "[IRQ] Building SoC interrupt firmware..."
+	$(CC) $(CFLAGS_LD) -march=rv32im_zicsr -I../include -o $@ core_smoke.S auriga_soc_irq.c
+
+soc_irq.bin: soc_irq.elf
+	$(OBJCOPY) -O binary $< $@
+
+soc_irq.mem: soc_irq.bin hex_to_mem.py
+	python3 hex_to_mem.py $< $@
+
+run_soc_smoke: check_toolchain soc_smoke.mem
+	$(MAKE) -C ../../hw/system/verilator_tb soc-smoke
+
+run_soc_irq: check_toolchain soc_irq.mem
+	$(MAKE) -C ../../hw/system/verilator_tb soc-irq
 
 run_smoke: check_toolchain core_smoke.mem
 	$(MAKE) -C ../../emulator clean all SIM_ARGS=+riscv_smoke
@@ -166,7 +182,8 @@ clean:
 	rm -f hello_world.elf hello_world.bin hello_world.mem
 	rm -f hello_world_ld.elf hello_world_ld.bin hello_world_ld.mem
 	rm -f core_smoke.elf core_smoke.bin core_smoke.mem
-	rm -f soc_wrapper_smoke.elf soc_wrapper_smoke.bin soc_wrapper_smoke.mem
+	rm -f soc_smoke.elf soc_smoke.bin soc_smoke.mem
+	rm -f soc_irq.elf soc_irq.bin soc_irq.mem
 	@echo "✓ Clean complete"
 
 # ============================================

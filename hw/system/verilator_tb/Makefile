@@ -1,171 +1,105 @@
-VERILATOR ?= verilator
-BUILD_DIR := build
-RTL_DIR := ../rtl
-DEBUG_RTL := ../../debug/jtag/rtl
-TL_RTL := ../../interconnects/tilelink/rtl
-CORE_RTL := ../../core/rtl
-RAM_RTL := ../../memory/ram/rtl
-AURIGA_RTL := ../../auriga/rtl
-AURIGA_TB := ../../auriga/tb
-ASIC_WRAPPER_TB := $(AURIGA_TB)/tb_auriga_asic_wrapper.sv
-SMOKE_MEM := ../../../sw/simple/core_smoke.mem
-WRAPPER_SMOKE_MEM := ../../../sw/simple/soc_wrapper_smoke.mem
-SOC_WRAPPER_RTL := \
-	$(TL_RTL)/tlul_pkg.sv \
-	$(CORE_RTL)/core_pkg.sv \
-	$(CORE_RTL)/core_regfile.sv \
-	$(CORE_RTL)/alu.sv \
-	$(CORE_RTL)/core_decoder_rv32m.sv \
-	$(CORE_RTL)/core_execution.sv \
-	$(CORE_RTL)/core_fetch.sv \
-	$(CORE_RTL)/core_mem.sv \
-	$(CORE_RTL)/core_writeback.sv \
-	$(CORE_RTL)/forwarding_unit.sv \
-	$(CORE_RTL)/hazard_detection_unit.sv \
-	$(CORE_RTL)/core_debug_control.sv \
-	$(CORE_RTL)/mul_div_unit.sv \
-	$(CORE_RTL)/csr_unit.sv \
-	$(CORE_RTL)/core.sv \
-	$(TL_RTL)/tlul_core_bridge.sv \
-	$(TL_RTL)/tlul_interconnect.sv \
-	../../memory/cache/rtl/tlul_cache.sv \
-	$(DEBUG_RTL)/riscv_debug_tap.sv \
-	$(DEBUG_RTL)/riscv_debug_module.sv \
-	$(DEBUG_RTL)/auriga_jtag_debug.sv \
-	$(RAM_RTL)/tlul_ram.sv \
-	$(RAM_RTL)/tlul_rom.sv \
-	../../memory/tcm/rtl/tlul_tcm.sv \
-	../../peripherals/gpio/rtl/gpio.sv \
-	../../peripherals/timer/rtl/timer.sv \
-	../../peripherals/uart/rtl/uart_tlul.sv \
-	../../peripherals/spi/rtl/spi.sv \
-	../../dma/rtl/tlul_dma.sv \
-	$(RTL_DIR)/auriga_cru.sv \
-	$(RTL_DIR)/auriga_tlul_soc.sv \
-	$(AURIGA_RTL)/auriga_soc_wrapper.sv \
-	$(AURIGA_RTL)/auriga_pinpads.sv \
-	$(AURIGA_RTL)/auriga_asic_wrapper.sv
+# System-level Verilator tests. Run from this directory or with
+#   make -C hw/system/verilator_tb <target>
+#
+# RTL comes from the filelists next to each design (see hw/auriga/auriga_sim.f
+# and hw/system/platform_sim.f), so there is one list of files per block.
+#
+#   syscon-test         system controller and reset controller
+#   irq-ctrl-test       interrupt controller
+#   platform-smoke      core + platform (syscon, irq, fabric) running firmware from a RAM
+#   soc-smoke           full SoC: one operation on every device
+#   soc-irq             full SoC: DMA, timer and software interrupts through the
+#                       interrupt controller and the core's trap logic
+#   asic-wrapper-smoke  the ASIC top with behavioral pad models
+#   jtag-debug-test     JTAG halt/resume of the core
+#   generate / check-generated   address map, register header and doc from
+#                       hw/auriga/data/auriga_soc.json
+#
+# Firmware images are built by sw/simple and need riscv64-unknown-elf-gcc.
 
-.PHONY: all test cru-test clean jtag-debug-test wrapper-smoke asic-wrapper-smoke
+VERILATOR ?= verilator
+PYTHON ?= python3
+VFLAGS := --binary --timing --trace --timescale 1ns/1ps -Wno-fatal
+BUILD_DIR := build
+
+HW := ../..
+TL := $(HW)/interconnects/tilelink/rtl
+SYS := ../rtl
+PLATFORM_FILES := -F $(HW)/system/platform_sim.f
+AURIGA_FILES := -F $(HW)/auriga/auriga_sim.f
+SW := ../../../sw/simple
+CORE_SMOKE_MEM := $(SW)/core_smoke.mem
+SOC_SMOKE_MEM := $(SW)/soc_smoke.mem
+SOC_IRQ_MEM := $(SW)/soc_irq.mem
+ASIC_DIR := ../../../implementation/asic
+GENERATOR := ../../../tools/tilelink_soc_generator/generate_tilelink_soc.py
+SOC_JSON := $(HW)/auriga/data/auriga_soc.json
+GEN_ARGS := --package $(HW)/auriga/rtl/auriga_soc_map_pkg.sv \
+	--driver-header ../../../sw/include/auriga_soc_regs.h \
+	--doc $(HW)/auriga/doc/address_map.md
+
+.PHONY: all test clean generate check-generated syscon-test irq-ctrl-test \
+	platform-smoke soc-smoke soc-irq asic-wrapper-smoke jtag-debug-test
 
 all: test
 
-test: $(BUILD_DIR)/Vtb_auriga_cru soc-smoke wrapper-smoke asic-wrapper-smoke jtag-debug-test
-	cd $(BUILD_DIR) && ./Vtb_auriga_cru
+test: syscon-test irq-ctrl-test platform-smoke soc-smoke soc-irq \
+	asic-wrapper-smoke jtag-debug-test check-generated
 
-asic-wrapper-smoke: $(BUILD_DIR)/asic_wrapper/Vtb_auriga_asic_wrapper $(WRAPPER_SMOKE_MEM)
-	cd $(BUILD_DIR)/asic_wrapper && ./Vtb_auriga_asic_wrapper \
-		+firmware=$(abspath $(WRAPPER_SMOKE_MEM))
+generate:
+	$(PYTHON) $(GENERATOR) $(SOC_JSON) $(GEN_ARGS)
 
-cru-test: $(BUILD_DIR)/Vtb_auriga_cru
-	cd $(BUILD_DIR) && ./Vtb_auriga_cru
+check-generated:
+	$(PYTHON) $(GENERATOR) $(SOC_JSON) $(GEN_ARGS) --check
 
-jtag-debug-test: $(BUILD_DIR)/jtag_debug/Vtb_auriga_jtag_debug
+# build_tb <name> <top> <verilator inputs>
+define build_tb
+	mkdir -p $(BUILD_DIR)/$(1)
+	$(VERILATOR) $(VFLAGS) --top-module $(2) -Mdir $(BUILD_DIR)/$(1) $(3)
+endef
+
+syscon-test:
+	$(call build_tb,syscon,tb_auriga_syscon,$(TL)/tlul_pkg.sv $(TL)/tlul_reg_adapter.sv \
+		$(SYS)/auriga_reset_ctrl.sv $(SYS)/auriga_syscon.sv ../tb/tb_auriga_syscon.sv)
+	cd $(BUILD_DIR)/syscon && ./Vtb_auriga_syscon
+
+irq-ctrl-test:
+	$(call build_tb,irq_ctrl,tb_auriga_irq_ctrl,$(TL)/tlul_pkg.sv $(TL)/tlul_reg_adapter.sv \
+		$(SYS)/auriga_irq_ctrl.sv ../tb/tb_auriga_irq_ctrl.sv)
+	cd $(BUILD_DIR)/irq_ctrl && ./Vtb_auriga_irq_ctrl
+
+platform-smoke: $(CORE_SMOKE_MEM)
+	$(call build_tb,platform_smoke,tb_auriga_soc_smoke,$(PLATFORM_FILES) ../tb/tb_auriga_soc_smoke.sv)
+	cd $(BUILD_DIR)/platform_smoke && ./Vtb_auriga_soc_smoke +firmware=$(abspath $(CORE_SMOKE_MEM))
+
+soc-smoke: $(SOC_SMOKE_MEM) $(BUILD_DIR)/soc/Vtb_auriga_soc
+	cd $(BUILD_DIR)/soc && ./Vtb_auriga_soc +test=smoke +firmware=$(abspath $(SOC_SMOKE_MEM))
+
+soc-irq: $(SOC_IRQ_MEM) $(BUILD_DIR)/soc/Vtb_auriga_soc
+	cd $(BUILD_DIR)/soc && ./Vtb_auriga_soc +test=irq +firmware=$(abspath $(SOC_IRQ_MEM))
+
+.PHONY: $(BUILD_DIR)/soc/Vtb_auriga_soc
+$(BUILD_DIR)/soc/Vtb_auriga_soc:
+	$(call build_tb,soc,tb_auriga_soc,$(AURIGA_FILES) $(HW)/auriga/tb/tb_auriga_soc.sv)
+
+asic-wrapper-smoke: $(SOC_SMOKE_MEM)
+	$(call build_tb,asic_wrapper,tb_auriga_asic_wrapper,$(AURIGA_FILES) \
+		$(ASIC_DIR)/rtl/auriga_asic_wrapper.sv $(ASIC_DIR)/tb/tb_auriga_asic_wrapper.sv)
+	cd $(BUILD_DIR)/asic_wrapper && ./Vtb_auriga_asic_wrapper +firmware=$(abspath $(SOC_SMOKE_MEM))
+
+jtag-debug-test:
+	$(call build_tb,jtag_debug,tb_auriga_jtag_debug,-F $(HW)/core/core.f -F $(HW)/debug/jtag/jtag.f \
+		$(HW)/debug/jtag/tb/tb_auriga_jtag_debug.sv)
 	cd $(BUILD_DIR)/jtag_debug && ./Vtb_auriga_jtag_debug
 
-$(BUILD_DIR)/jtag_debug/Vtb_auriga_jtag_debug: \
-		../../debug/jtag/tb/tb_auriga_jtag_debug.sv \
-		$(CORE_RTL)/core_pkg.sv $(CORE_RTL)/core_regfile.sv \
-		$(CORE_RTL)/alu.sv $(CORE_RTL)/core_decoder_rv32m.sv \
-		$(CORE_RTL)/core_execution.sv $(CORE_RTL)/core_fetch.sv \
-		$(CORE_RTL)/core_mem.sv \
-		$(CORE_RTL)/core_writeback.sv $(CORE_RTL)/forwarding_unit.sv \
-		$(CORE_RTL)/hazard_detection_unit.sv \
-		$(CORE_RTL)/core_debug_control.sv $(CORE_RTL)/mul_div_unit.sv \
-		$(CORE_RTL)/csr_unit.sv $(CORE_RTL)/core.sv \
-		$(DEBUG_RTL)/riscv_debug_tap.sv \
-		$(DEBUG_RTL)/riscv_debug_module.sv \
-		$(DEBUG_RTL)/auriga_jtag_debug.sv
-	mkdir -p $(BUILD_DIR)/jtag_debug
-	$(VERILATOR) --binary --timing --trace --timescale 1ns/1ps \
-		-Wno-fatal --top-module tb_auriga_jtag_debug \
-		-Mdir $(BUILD_DIR)/jtag_debug \
-		$(CORE_RTL)/core_pkg.sv $(CORE_RTL)/core_regfile.sv \
-		$(CORE_RTL)/alu.sv $(CORE_RTL)/core_decoder_rv32m.sv \
-		$(CORE_RTL)/core_execution.sv $(CORE_RTL)/core_fetch.sv \
-		$(CORE_RTL)/core_mem.sv \
-		$(CORE_RTL)/core_writeback.sv $(CORE_RTL)/forwarding_unit.sv \
-		$(CORE_RTL)/hazard_detection_unit.sv \
-		$(CORE_RTL)/core_debug_control.sv $(CORE_RTL)/mul_div_unit.sv \
-		$(CORE_RTL)/csr_unit.sv $(CORE_RTL)/core.sv \
-		$(DEBUG_RTL)/riscv_debug_tap.sv \
-		$(DEBUG_RTL)/riscv_debug_module.sv \
-		$(DEBUG_RTL)/auriga_jtag_debug.sv \
-		../../debug/jtag/tb/tb_auriga_jtag_debug.sv
+$(CORE_SMOKE_MEM):
+	$(MAKE) -C $(SW) core_smoke.mem
 
-soc-smoke: $(BUILD_DIR)/soc_smoke/Vtb_auriga_soc_smoke $(SMOKE_MEM)
-	cd $(BUILD_DIR)/soc_smoke && ./Vtb_auriga_soc_smoke \
-		+firmware=$(abspath $(SMOKE_MEM))
+$(SOC_SMOKE_MEM):
+	$(MAKE) -C $(SW) soc_smoke.mem
 
-wrapper-smoke: $(BUILD_DIR)/soc_wrapper_smoke/Vtb_auriga_soc_wrapper $(WRAPPER_SMOKE_MEM)
-	cd $(BUILD_DIR)/soc_wrapper_smoke && ./Vtb_auriga_soc_wrapper \
-		+firmware=$(abspath $(WRAPPER_SMOKE_MEM))
-
-$(WRAPPER_SMOKE_MEM):
-	$(MAKE) -C ../../../sw/simple soc_wrapper_smoke.mem
-
-$(BUILD_DIR)/soc_wrapper_smoke/Vtb_auriga_soc_wrapper: \
-		$(AURIGA_TB)/tb_auriga_soc_wrapper.sv $(SOC_WRAPPER_RTL)
-	mkdir -p $(BUILD_DIR)/soc_wrapper_smoke
-	$(VERILATOR) --binary --timing --trace --timescale 1ns/1ps \
-		-Wno-fatal --top-module tb_auriga_soc_wrapper \
-		-Mdir $(BUILD_DIR)/soc_wrapper_smoke \
-		$(SOC_WRAPPER_RTL) $(AURIGA_TB)/tb_auriga_soc_wrapper.sv
-
-$(BUILD_DIR)/asic_wrapper/Vtb_auriga_asic_wrapper: \
-		$(ASIC_WRAPPER_TB) $(SOC_WRAPPER_RTL)
-	mkdir -p $(BUILD_DIR)/asic_wrapper
-	$(VERILATOR) --binary --timing --trace --timescale 1ns/1ps \
-		-Wno-fatal --top-module tb_auriga_asic_wrapper \
-		-Mdir $(BUILD_DIR)/asic_wrapper \
-		$(SOC_WRAPPER_RTL) $(ASIC_WRAPPER_TB)
-
-$(BUILD_DIR)/Vtb_auriga_cru: ../tb/tb_auriga_cru.sv \
-		$(RTL_DIR)/auriga_cru.sv $(TL_RTL)/tlul_pkg.sv
-	mkdir -p $(BUILD_DIR)
-	$(VERILATOR) --binary --timing --trace --timescale 1ns/1ps \
-		-Wno-fatal --top-module tb_auriga_cru -Mdir $(BUILD_DIR) \
-		$(TL_RTL)/tlul_pkg.sv $(RTL_DIR)/auriga_cru.sv \
-		../tb/tb_auriga_cru.sv
-
-$(BUILD_DIR)/soc_smoke/Vtb_auriga_soc_smoke: ../tb/tb_auriga_soc_smoke.sv \
-		$(RTL_DIR)/auriga_cru.sv $(RTL_DIR)/auriga_tlul_soc.sv \
-		$(DEBUG_RTL)/riscv_debug_tap.sv \
-		$(DEBUG_RTL)/riscv_debug_module.sv \
-		$(DEBUG_RTL)/auriga_jtag_debug.sv \
-		$(TL_RTL)/tlul_pkg.sv $(TL_RTL)/tlul_interconnect.sv \
-		$(TL_RTL)/tlul_core_bridge.sv $(RAM_RTL)/tlul_ram.sv \
-		../../memory/cache/rtl/tlul_cache.sv \
-		$(CORE_RTL)/core_pkg.sv $(CORE_RTL)/core_regfile.sv \
-		$(CORE_RTL)/alu.sv $(CORE_RTL)/core_decoder_rv32m.sv \
-		$(CORE_RTL)/core_execution.sv $(CORE_RTL)/core_fetch.sv \
-		$(CORE_RTL)/core_mem.sv \
-		$(CORE_RTL)/core_writeback.sv $(CORE_RTL)/forwarding_unit.sv \
-		$(CORE_RTL)/hazard_detection_unit.sv \
-		$(CORE_RTL)/core_debug_control.sv $(CORE_RTL)/mul_div_unit.sv \
-		$(CORE_RTL)/csr_unit.sv $(CORE_RTL)/core.sv
-	mkdir -p $(BUILD_DIR)
-	$(VERILATOR) --binary --timing --trace --timescale 1ns/1ps \
-		-Wno-fatal --top-module tb_auriga_soc_smoke -Mdir $(BUILD_DIR)/soc_smoke \
-		$(TL_RTL)/tlul_pkg.sv $(TL_RTL)/tlul_interconnect.sv \
-		$(TL_RTL)/tlul_core_bridge.sv $(RAM_RTL)/tlul_ram.sv \
-		../../memory/cache/rtl/tlul_cache.sv \
-		$(CORE_RTL)/core_pkg.sv $(CORE_RTL)/core_regfile.sv \
-		$(CORE_RTL)/alu.sv $(CORE_RTL)/core_decoder_rv32m.sv \
-		$(CORE_RTL)/core_execution.sv $(CORE_RTL)/core_fetch.sv \
-		$(CORE_RTL)/core_mem.sv \
-		$(CORE_RTL)/core_writeback.sv $(CORE_RTL)/forwarding_unit.sv \
-		$(CORE_RTL)/hazard_detection_unit.sv \
-		$(CORE_RTL)/core_debug_control.sv $(CORE_RTL)/mul_div_unit.sv \
-		$(CORE_RTL)/csr_unit.sv $(CORE_RTL)/core.sv \
-		$(DEBUG_RTL)/riscv_debug_tap.sv \
-		$(DEBUG_RTL)/riscv_debug_module.sv \
-		$(DEBUG_RTL)/auriga_jtag_debug.sv \
-		$(RTL_DIR)/auriga_cru.sv $(RTL_DIR)/auriga_tlul_soc.sv \
-		../tb/tb_auriga_soc_smoke.sv
-
-$(SMOKE_MEM):
-	$(MAKE) -C ../../../sw/simple core_smoke.mem
+$(SOC_IRQ_MEM):
+	$(MAKE) -C $(SW) soc_irq.mem
 
 clean:
 	rm -rf $(BUILD_DIR)

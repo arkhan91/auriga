@@ -37,7 +37,8 @@ make -C implementation/rtl_quality lint \
 
 The lint target uses the ordered `VERILOG_FILES` list from
 [`../asic/config.json`](../asic/config.json), so it checks the actual
-`auriga_soc_wrapper` implementation sources, not testbenches or unrelated RTL.
+`auriga_asic_wrapper` implementation sources, not testbenches or unrelated RTL. The list is
+generated from [`../asic/auriga_asic.f`](../asic/auriga_asic.f).
 Verible's default lint rule set is used with `--lint_fatal` and `--parse_fatal`;
 reported violations fail the target. Fix findings or add narrowly scoped,
 documented waivers after reviewing them. Keep the Verible release version

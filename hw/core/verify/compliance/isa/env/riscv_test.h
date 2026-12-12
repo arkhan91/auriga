@@ -3,7 +3,8 @@
 //
 // Bare-metal environment for the riscv-tests rv32ui/rv32um suites on the Auriga
 // core. It replaces the upstream "p" environment, which bootstraps through CSRs
-// and ecall; the Auriga core has no interrupts or full privileged architecture.
+// and ecall; the Auriga core implements only machine mode and a CSR subset, so
+// tests start straight at `_start` with no mtvec or privilege setup.
 //
 // Completion protocol (matches tb_core_isa.sv):
 //   store 1                  to `tohost` -> every test case passed

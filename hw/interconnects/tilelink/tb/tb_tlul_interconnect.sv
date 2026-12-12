@@ -74,6 +74,83 @@ module tb_tlul_interconnect;
         host_i[index].d_ready = 1'b0;
     endtask
 
+    task automatic drive_request(
+        input integer index,
+        input logic [2:0] opcode,
+        input logic [31:0] address,
+        input logic [31:0] data
+    );
+        host_i[index].a_valid = 1'b1;
+        host_i[index].a = '0;
+        host_i[index].a.opcode = opcode;
+        host_i[index].a.size = 2'd2;
+        host_i[index].a.source = 4'(index);
+        host_i[index].a.address = address;
+        host_i[index].a.mask = 4'b1111;
+        host_i[index].a.data = data;
+    endtask
+
+    // Two hosts talking to two different devices must not wait for each other,
+    // and a slow host must not hold back the response of the other one.
+    task automatic check_parallel_transfers();
+        @(negedge clk);
+        drive_request(0, TL_A_PUT_FULL, 32'h0000_000c, 32'hdead_0001);
+        drive_request(1, TL_A_PUT_FULL, 32'h0000_100c, 32'hdead_0002);
+        host_i[0].d_ready = 1'b0;
+        host_i[1].d_ready = 1'b0;
+        #1;
+        if (!host_o[0].a_ready || !host_o[1].a_ready)
+            $fatal(1, "Requests to different devices were serialized");
+        @(negedge clk);
+        host_i[0].a_valid = 1'b0;
+        host_i[1].a_valid = 1'b0;
+        if (!host_o[0].d_valid || !host_o[1].d_valid)
+            $fatal(1, "Both responses should be outstanding at the same time");
+        if (host_o[0].d.source != 4'd0 || host_o[1].d.source != 4'd1)
+            $fatal(1, "Concurrent responses were routed to the wrong host");
+        host_i[1].d_ready = 1'b1;
+        @(negedge clk);
+        host_i[1].d_ready = 1'b0;
+        if (host_o[1].d_valid || !host_o[0].d_valid)
+            $fatal(1, "Host 1 completion disturbed the pending response of host 0");
+        host_i[0].d_ready = 1'b1;
+        @(negedge clk);
+        host_i[0].d_ready = 1'b0;
+        if (host_o[0].d_valid)
+            $fatal(1, "Response of host 0 was not consumed");
+    endtask
+
+    // Two hosts competing for one device share it round-robin.
+    task automatic check_arbitration_fairness();
+        integer grants [NUM_MASTERS];
+        integer winner;
+
+        grants[0] = 0;
+        grants[1] = 0;
+        @(negedge clk);
+        drive_request(0, TL_A_GET, 32'h0000_0000, '0);
+        drive_request(1, TL_A_GET, 32'h0000_0004, '0);
+        host_i[0].d_ready = 1'b1;
+        host_i[1].d_ready = 1'b1;
+        repeat (24) begin
+            #1;
+            if (host_o[0].a_ready && host_o[1].a_ready)
+                $fatal(1, "Two hosts were granted the same device in one cycle");
+            winner = host_o[0].a_ready ? 0 : (host_o[1].a_ready ? 1 : -1);
+            @(negedge clk);
+            if (winner >= 0)
+                grants[winner]++;
+        end
+        host_i[0].a_valid = 1'b0;
+        host_i[1].a_valid = 1'b0;
+        repeat (4) @(negedge clk);
+        host_i[0].d_ready = 1'b0;
+        host_i[1].d_ready = 1'b0;
+        if (grants[0] < 4 || grants[1] < 4 ||
+            grants[0] > grants[1] + 1 || grants[1] > grants[0] + 1)
+            $fatal(1, "Round-robin arbitration is unfair: %0d vs %0d", grants[0], grants[1]);
+    endtask
+
     initial begin
         for (int master = 0; master < NUM_MASTERS; master++)
             host_i[master] = '0;
@@ -109,6 +186,9 @@ module tb_tlul_interconnect;
         access_host(0, TL_A_GET, 32'h0000_3000, '0, 4'b1111, result);
         if (!result.denied || result.opcode != TL_D_ACCESS_ACK_DATA)
             $fatal(1, "Fabric failed to deny an unmapped request");
+
+        check_parallel_transfers();
+        check_arbitration_fairness();
 
         $display("PASS: TileLink multi-master address routing and error response");
         $finish;

@@ -23,13 +23,15 @@ module tb_auriga_soc_smoke;
     tl_d2h_t dma_host_o [1];
     tl_h2d_t device_host_o [1];
     tl_d2h_t device_host_i [1];
+    logic [3:0] irq_source = 4'b0000;
     string firmware_file;
 
     always #5 clk = ~clk;
 
     auriga_tlul_soc #(
         .NUM_DMA_MASTERS(0),
-        .NUM_DEVICES(1)
+        .NUM_DEVICES(1),
+        .NUM_IRQ_SOURCES(4)
     ) u_soc (
         .clk_i(clk),
         .arst_ni(arst_n),
@@ -46,6 +48,10 @@ module tb_auriga_soc_smoke;
         .peripheral_clock_enable_o(peripheral_clock_enable),
         .instruction_access_error_o(instruction_access_error),
         .data_access_error_o(data_access_error),
+        .irq_source_i(irq_source),
+        .irq_timer_i(1'b0),
+        .irq_external_o(),
+        .irq_software_o(),
         .device_base_i(device_base),
         .device_mask_i(device_mask),
         .dma_host_i(dma_host_i),
@@ -71,7 +77,7 @@ module tb_auriga_soc_smoke;
 
         if (!$value$plusargs("firmware=%s", firmware_file))
             $fatal(1, "Pass +firmware=<path-to-core_smoke.mem>");
-        $readmemh(firmware_file, u_ram.mem);
+        $readmemh(firmware_file, u_ram.gen_ram.u_array.mem);
 
         repeat (5) @(posedge clk);
         if (system_reset_n)
@@ -87,7 +93,7 @@ module tb_auriga_soc_smoke;
     always @(posedge clk) begin
         if (arst_n && instruction_access_error)
             $fatal(1, "SoC firmware instruction fetch was denied at PC %08h (A %08h)",
-                   u_soc.u_core.inst_addr_o,
+                   u_soc.u_core_complex.inst_addr,
                    device_host_o[0].a.address);
         if (arst_n && data_access_error)
             $fatal(1, "SoC firmware data access was denied");
@@ -100,9 +106,9 @@ module tb_auriga_soc_smoke;
                 $fatal(1, "Firmware stored %08h instead of %08h",
                        device_host_o[0].a.data, EXPECTED_RESULT);
             #1;
-            if (u_ram.mem[DATA_WORD_INDEX] !== EXPECTED_RESULT)
+            if (u_ram.gen_ram.u_array.mem[DATA_WORD_INDEX] !== EXPECTED_RESULT)
                 $fatal(1, "SoC RAM did not retain the firmware result");
-            $display("AURIGA_SOC_SMOKE_PASS");
+            $display("AURIGA_PLATFORM_SMOKE_PASS");
             $finish;
         end
     end

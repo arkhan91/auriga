@@ -1,27 +1,29 @@
+import copy
 import json
+import re
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 TOOL_DIR = Path(__file__).resolve().parent
+REPO = TOOL_DIR.parents[1]
 sys.path.insert(0, str(TOOL_DIR))
 
 from generate_tilelink_soc import (  # noqa: E402
     ConfigurationError,
     load_configuration,
-    render_fabric,
     render_driver_header,
+    render_fabric,
+    render_markdown,
+    render_package,
     validate_configuration,
 )
 
-EXAMPLE = (
-    TOOL_DIR.parents[2]
-    / "hw"
-    / "interconnects"
-    / "tilelink"
-    / "examples"
-    / "auriga_custom_soc.json"
-)
+EXAMPLE = REPO / "hw" / "interconnects" / "tilelink" / "examples" / "auriga_custom_soc.json"
+AURIGA = REPO / "hw" / "auriga" / "data" / "auriga_soc.json"
+GENERATOR = TOOL_DIR / "generate_tilelink_soc.py"
 
 
 class TileLinkSoCGeneratorTests(unittest.TestCase):
@@ -92,6 +94,169 @@ class TileLinkSoCGeneratorTests(unittest.TestCase):
         self.config["slaves"][0]["base"] = "0"
         self.config["slaves"][0]["size"] = "65536"
         validate_configuration(self.config)
+
+    def test_schema_1_rejects_schema_2_features(self):
+        self.config["irqs"] = [{"name": "uart", "id": 1}]
+        with self.assertRaisesRegex(ConfigurationError, "requires schema_version 2"):
+            validate_configuration(self.config)
+        del self.config["irqs"]
+        self.config["slaves"][0]["internal"] = True
+        with self.assertRaisesRegex(ConfigurationError, "requires schema_version 2"):
+            validate_configuration(self.config)
+
+
+class AurigaSocMapTests(unittest.TestCase):
+    def setUp(self):
+        self.config = load_configuration(AURIGA)
+
+    def test_register_maps_are_pulled_in_from_their_sources(self):
+        slaves = {slave["name"]: slave for slave in self.config["slaves"]}
+        self.assertEqual(
+            {r["name"] for r in slaves["syscon"]["registers"]} >= {"STATUS", "SOC_ID", "SCRATCH1"},
+            True,
+        )
+        self.assertIn("PRIORITY", {r["name"] for r in slaves["irq_ctrl"]["registers"]})
+        self.assertIn("ALT_FUNC", {r["name"] for r in slaves["gpio"]["registers"]})
+        self.assertIn("REMAINING", {r["name"] for r in slaves["dma_ctrl"]["registers"]})
+
+    def test_package_has_indices_windows_and_interrupts(self):
+        package = render_package(self.config)
+        self.assertIn("package auriga_soc_map_pkg;", package)
+        self.assertIn("localparam logic [31:0] SOC_VERSION = 32'h00010000;", package)
+        self.assertIn("localparam int unsigned NUM_DEVICES = 8;", package)
+        self.assertIn("localparam int unsigned NUM_IRQ_SOURCES = 8;", package)
+        self.assertIn("localparam int unsigned BOOT_ROM_INDEX = 0;", package)
+        self.assertIn("localparam int unsigned DMA_CTRL_INDEX = 7;", package)
+        self.assertIn("localparam logic [31:0] UART_BASE = 32'h40002000;", package)
+        self.assertIn("localparam logic [31:0] SYSCON_BASE = 32'hF0000000;", package)
+        self.assertIn("localparam int unsigned IRQ_DMA = 4;", package)
+        self.assertNotIn("IRQ_TIMER", package, "the timer is a direct route, not a numbered source")
+
+    def test_internal_devices_are_not_external_indices(self):
+        package = render_package(self.config)
+        self.assertNotIn("SYSCON_INDEX", package)
+        self.assertNotIn("IRQ_CTRL_INDEX", package)
+
+    def test_header_has_registers_and_interrupt_numbers(self):
+        header = render_driver_header(self.config)
+        self.assertIn("#define AURIGA_SYSCON_BASE_ADDR UINT32_C(0xF0000000)", header)
+        self.assertIn("#define AURIGA_SYSCON_SCRATCH0_OFFSET UINT32_C(0x00000020)", header)
+        self.assertIn("#define AURIGA_IRQ_CTRL_PRIORITY_COUNT UINT32_C(31)", header)
+        self.assertIn("#define AURIGA_IRQ_CTRL_PRIORITY_STRIDE UINT32_C(0x00000004)", header)
+        self.assertIn("#define AURIGA_IRQ_UART_RX UINT32_C(2)", header)
+        self.assertIn("#define AURIGA_NUM_IRQ_SOURCES UINT32_C(8)", header)
+
+    def test_markdown_lists_every_device_and_interrupt(self):
+        document = render_markdown(self.config)
+        for slave in self.config["slaves"]:
+            self.assertIn(f"`{slave['name']}`", document)
+        self.assertIn("direct: `machine_timer`", document)
+
+    def test_outputs_are_deterministic(self):
+        self.assertEqual(render_package(self.config), render_package(load_configuration(AURIGA)))
+
+    def test_rejects_duplicate_or_gapped_interrupt_ids(self):
+        broken = copy.deepcopy(self.config)
+        broken["irqs"][1]["id"] = 1
+        with self.assertRaisesRegex(ConfigurationError, "duplicate id"):
+            validate_configuration(broken)
+        broken = copy.deepcopy(self.config)
+        broken["irqs"][7]["id"] = 12
+        with self.assertRaisesRegex(ConfigurationError, "consecutive"):
+            validate_configuration(broken)
+
+    def test_rejects_interrupt_with_both_id_and_route(self):
+        broken = copy.deepcopy(self.config)
+        broken["irqs"][0]["route"] = "machine_timer"
+        with self.assertRaisesRegex(ConfigurationError, "exactly one"):
+            validate_configuration(broken)
+
+    def test_rejects_interrupt_id_out_of_range(self):
+        broken = copy.deepcopy(self.config)
+        broken["irqs"][0]["id"] = 32
+        with self.assertRaisesRegex(ConfigurationError, "between 1 and 31"):
+            validate_configuration(broken)
+
+    def test_rejects_overlap_between_internal_and_external_windows(self):
+        broken = copy.deepcopy(self.config)
+        broken["slaves"][0]["base"] = "0x40000000"
+        with self.assertRaisesRegex(ConfigurationError, "overlaps"):
+            validate_configuration(broken)
+
+    def test_rejects_bad_version(self):
+        broken = copy.deepcopy(self.config)
+        broken["soc"]["version"] = "1.0"
+        with self.assertRaisesRegex(ConfigurationError, "soc.version"):
+            validate_configuration(broken)
+
+    def test_missing_register_map_is_reported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            broken = copy.deepcopy(json.loads(AURIGA.read_text(encoding="utf-8")))
+            broken["slaves"][0]["register_map"] = "nope.json"
+            path = Path(directory) / "soc.json"
+            path.write_text(json.dumps(broken), encoding="utf-8")
+            with self.assertRaisesRegex(ConfigurationError, "cannot read"):
+                load_configuration(path)
+
+
+class GeneratedFilesAreFreshTests(unittest.TestCase):
+    """The committed generated files must match what the generator produces."""
+
+    def run_generator(self, *args):
+        return subprocess.run(
+            [sys.executable, str(GENERATOR), str(AURIGA), *args],
+            capture_output=True,
+            text=True,
+        )
+
+    def test_committed_outputs_are_current(self):
+        result = self.run_generator(
+            "--package", str(REPO / "hw/auriga/rtl/auriga_soc_map_pkg.sv"),
+            "--driver-header", str(REPO / "sw/include/auriga_soc_regs.h"),
+            "--doc", str(REPO / "hw/auriga/doc/address_map.md"),
+            "--check",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_check_detects_a_stale_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / "pkg.sv"
+            self.assertEqual(self.run_generator("--package", str(package)).returncode, 0)
+            self.assertEqual(self.run_generator("--package", str(package), "--check").returncode, 0)
+            package.write_text(package.read_text(encoding="utf-8") + "// edited\n", encoding="utf-8")
+            result = self.run_generator("--package", str(package), "--check")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("out of date", result.stderr)
+
+    def test_check_detects_a_missing_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.run_generator("--package", str(Path(directory) / "missing.sv"), "--check")
+            self.assertEqual(result.returncode, 1)
+
+
+class RegisterMapMatchesRtlTests(unittest.TestCase):
+    """Register offsets live in JSON (for software) and in RTL; keep them equal."""
+
+    LOCALPARAM = re.compile(r"localparam\s+logic\s*\[\d+:0\]\s+OFF_(\w+)\s*=\s*\d+'h([0-9A-Fa-f_]+)\s*;")
+
+    def check(self, rtl, registers_json):
+        rtl_offsets = {
+            name: int(value.replace("_", ""), 16)
+            for name, value in self.LOCALPARAM.findall((REPO / rtl).read_text(encoding="utf-8"))
+        }
+        registers = json.loads((REPO / registers_json).read_text(encoding="utf-8"))["registers"]
+        json_offsets = {r["name"]: int(r["offset"], 16) for r in registers}
+        self.assertTrue(rtl_offsets, f"no OFF_ localparams found in {rtl}")
+        self.assertEqual(rtl_offsets, json_offsets, f"{rtl} and {registers_json} disagree")
+
+    def test_syscon(self):
+        self.check("hw/system/rtl/auriga_syscon.sv", "hw/system/data/syscon_regs.json")
+
+    def test_irq_ctrl(self):
+        self.check("hw/system/rtl/auriga_irq_ctrl.sv", "hw/system/data/irq_ctrl_regs.json")
+
+    def test_dma(self):
+        self.check("hw/dma/rtl/tlul_dma.sv", "hw/dma/data/dma_regs.json")
 
 
 if __name__ == "__main__":

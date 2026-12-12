@@ -1,5 +1,18 @@
 #!/usr/bin/env python3
-"""Generate TileLink SoC fabric RTL and optional C register definitions from JSON."""
+"""Generate SoC infrastructure from one JSON description.
+
+From a single SoC description (hosts, device address windows, register maps and
+interrupts) this tool can produce:
+
+  * a TileLink-UL crossbar wrapper with named master/device ports,
+  * a SystemVerilog address-map package (device windows and indices, interrupt
+    numbers) that RTL imports instead of hard-coding addresses,
+  * a C header with device base addresses, register offsets and interrupt numbers,
+  * a Markdown address-map document.
+
+All outputs are deterministic. `--check` compares them with the files on disk so
+a stale generated file is caught in CI instead of shipping.
+"""
 
 from __future__ import annotations
 
@@ -12,12 +25,17 @@ from typing import Any
 
 
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]*$")
+VERSION = re.compile(r"^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$")
 MAX_ADDRESS = 1 << 32
 MAX_PORTS = 16
+MAX_IRQ_ID = 31
+SCHEMA_VERSIONS = (1, 2)
+V2_ONLY_SOC_KEYS = ("version",)
+V2_ONLY_SLAVE_KEYS = ("internal", "register_map")
 
 
 class ConfigurationError(ValueError):
-    """Raised when a TileLink fabric configuration is invalid."""
+    """Raised when a SoC configuration is invalid."""
 
 
 def _identifier(value: Any, description: str) -> str:
@@ -42,15 +60,33 @@ def _address(value: Any, description: str) -> int:
     return result
 
 
-def load_configuration(path: Path) -> dict[str, Any]:
+def _read_json(path: Path) -> Any:
     try:
-        config = json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except OSError as error:
-        raise ConfigurationError(f"cannot read configuration {path}: {error}") from error
+        raise ConfigurationError(f"cannot read {path}: {error}") from error
     except json.JSONDecodeError as error:
         raise ConfigurationError(
             f"invalid JSON in {path}:{error.lineno}:{error.colno}: {error.msg}"
         ) from error
+
+
+def load_configuration(path: Path) -> dict[str, Any]:
+    """Read a SoC description, resolve register-map references, and validate it."""
+    config = _read_json(path)
+    if isinstance(config, dict) and isinstance(config.get("slaves"), list):
+        for index, slave in enumerate(config["slaves"]):
+            if not isinstance(slave, dict) or "register_map" not in slave:
+                continue
+            reference = slave["register_map"]
+            if not isinstance(reference, str) or not reference:
+                raise ConfigurationError(f"slaves[{index}].register_map must be a path")
+            register_file = (path.parent / reference).resolve()
+            register_map = _read_json(register_file)
+            registers = register_map.get("registers") if isinstance(register_map, dict) else None
+            if not isinstance(registers, list):
+                raise ConfigurationError(f"{register_file} has no 'registers' array")
+            slave["registers"] = list(registers) + list(slave.get("registers", []))
     validate_configuration(config)
     return config
 
@@ -58,8 +94,9 @@ def load_configuration(path: Path) -> dict[str, Any]:
 def validate_configuration(config: Any) -> None:
     if not isinstance(config, dict):
         raise ConfigurationError("configuration root must be a JSON object")
-    if config.get("schema_version") != 1:
-        raise ConfigurationError("schema_version must be 1")
+    schema = config.get("schema_version")
+    if schema not in SCHEMA_VERSIONS:
+        raise ConfigurationError("schema_version must be 1 or 2")
 
     soc = config.get("soc")
     if not isinstance(soc, dict):
@@ -67,6 +104,8 @@ def validate_configuration(config: Any) -> None:
     _identifier(soc.get("name"), "soc.name")
     if not isinstance(soc.get("description", ""), str):
         raise ConfigurationError("soc.description must be a string")
+    if "version" in soc and not (isinstance(soc["version"], str) and VERSION.fullmatch(soc["version"])):
+        raise ConfigurationError('soc.version must look like "1.2.3"')
     clock = soc.get("clock")
     if not isinstance(clock, dict) or clock.get("port") != "clk_i":
         raise ConfigurationError('soc.clock.port must be "clk_i"')
@@ -91,6 +130,13 @@ def validate_configuration(config: Any) -> None:
         raise ConfigurationError('bus.protocol must be "TileLink-UL"')
     if bus.get("data_width") != 32 or bus.get("source_width") != 4:
         raise ConfigurationError("the current fabric requires data_width=32 and source_width=4")
+
+    if schema == 1:
+        for key in V2_ONLY_SOC_KEYS:
+            if key in soc:
+                raise ConfigurationError(f"soc.{key} requires schema_version 2")
+        if "irqs" in config:
+            raise ConfigurationError("irqs requires schema_version 2")
 
     for key in ("masters", "slaves"):
         ports = config.get(key)
@@ -119,6 +165,13 @@ def validate_configuration(config: Any) -> None:
                 raise ConfigurationError(f"{prefix}.parameters must be a JSON object")
             if not all(isinstance(name, str) for name in parameters):
                 raise ConfigurationError(f"{prefix}.parameters keys must be strings")
+            if key == "slaves":
+                if schema == 1:
+                    for extra in V2_ONLY_SLAVE_KEYS:
+                        if extra in port:
+                            raise ConfigurationError(f"{prefix}.{extra} requires schema_version 2")
+                if not isinstance(port.get("internal", False), bool):
+                    raise ConfigurationError(f"{prefix}.internal must be true or false")
 
     regions: list[tuple[int, int, str]] = []
     for index, slave in enumerate(config["slaves"]):
@@ -143,7 +196,7 @@ def validate_configuration(config: Any) -> None:
         if not isinstance(registers, list):
             raise ConfigurationError(f"{prefix}.registers must be an array")
         register_names: set[str] = set()
-        register_offsets: set[int] = set()
+        register_ranges: list[tuple[int, int]] = []
         for register_index, register in enumerate(registers):
             register_prefix = f"{prefix}.registers[{register_index}]"
             if not isinstance(register, dict):
@@ -152,18 +205,72 @@ def validate_configuration(config: Any) -> None:
             offset = _address(register.get("offset"), f"{register_prefix}.offset")
             if offset % 4:
                 raise ConfigurationError(f"{register_prefix}.offset must be 4-byte aligned")
-            if offset + 4 > size:
+            count = register.get("count", 1)
+            stride = register.get("stride", 4)
+            if (
+                isinstance(count, bool) or not isinstance(count, int) or count < 1
+                or isinstance(stride, bool) or not isinstance(stride, int)
+                or stride < 4 or stride % 4
+            ):
+                raise ConfigurationError(
+                    f"{register_prefix}.count must be >= 1 and stride a multiple of 4"
+                )
+            last = offset + stride * (count - 1) + 4
+            if last > size:
                 raise ConfigurationError(f"{register_prefix}.offset is outside its slave range")
-            if register_name in register_names or offset in register_offsets:
+            if register_name in register_names:
                 raise ConfigurationError(f"{prefix}.registers contains a duplicate name or offset")
+            for other_start, other_last in register_ranges:
+                if offset < other_last and other_start < last and count == 1:
+                    raise ConfigurationError(
+                        f"{prefix}.registers contains a duplicate name or offset"
+                    )
             register_names.add(register_name)
-            register_offsets.add(offset)
+            register_ranges.append((offset, last))
             if not isinstance(register.get("access"), str) or not register["access"]:
                 raise ConfigurationError(f"{register_prefix}.access must be a non-empty string")
+
+    if "irqs" in config:
+        irqs = config["irqs"]
+        if not isinstance(irqs, list):
+            raise ConfigurationError("irqs must be an array")
+        names: set[str] = set()
+        ids: set[int] = set()
+        for index, irq in enumerate(irqs):
+            prefix = f"irqs[{index}]"
+            if not isinstance(irq, dict):
+                raise ConfigurationError(f"{prefix} must be a JSON object")
+            name = _identifier(irq.get("name"), f"{prefix}.name")
+            if name in names:
+                raise ConfigurationError(f"irqs contains duplicate name {name!r}")
+            names.add(name)
+            has_id = "id" in irq
+            has_route = "route" in irq
+            if has_id == has_route:
+                raise ConfigurationError(f"{prefix} needs exactly one of 'id' or 'route'")
+            if has_id:
+                irq_id = irq["id"]
+                if isinstance(irq_id, bool) or not isinstance(irq_id, int) or not 1 <= irq_id <= MAX_IRQ_ID:
+                    raise ConfigurationError(f"{prefix}.id must be between 1 and {MAX_IRQ_ID}")
+                if irq_id in ids:
+                    raise ConfigurationError(f"irqs contains duplicate id {irq_id}")
+                ids.add(irq_id)
+            else:
+                _identifier(irq["route"], f"{prefix}.route")
+        if ids and ids != set(range(1, len(ids) + 1)):
+            raise ConfigurationError("interrupt ids must be consecutive starting at 1")
 
 
 def _hex(value: int) -> str:
     return f"32'h{value:08X}"
+
+
+def external_slaves(config: dict[str, Any]) -> list[dict[str, Any]]:
+    return [slave for slave in config["slaves"] if not slave.get("internal")]
+
+
+def internal_slaves(config: dict[str, Any]) -> list[dict[str, Any]]:
+    return [slave for slave in config["slaves"] if slave.get("internal")]
 
 
 def render_fabric(config: dict[str, Any]) -> str:
@@ -252,6 +359,131 @@ def _c_identifier(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "_", value).strip("_").upper()
 
 
+def _version_word(config: dict[str, Any]) -> int:
+    match = VERSION.fullmatch(config["soc"].get("version", "0.0.0"))
+    assert match is not None
+    major, minor, patch = (int(part) for part in match.groups())
+    if max(major, minor, patch) > 255:
+        raise ConfigurationError("soc.version components must be at most 255")
+    return (major << 16) | (minor << 8) | patch
+
+
+def render_package(config: dict[str, Any]) -> str:
+    """SystemVerilog package with the address map and interrupt numbers."""
+    validate_configuration(config)
+    soc = config["soc"]
+    package = f"{soc['name']}_soc_map_pkg"
+    external = external_slaves(config)
+    internal = internal_slaves(config)
+    lines = [
+        "// Generated by generate_tilelink_soc.py. Do not edit this file.",
+        f"// Source configuration: {soc['name']}",
+        f"package {package};",
+        "",
+        f"    localparam logic [31:0] SOC_VERSION = {_hex(_version_word(config))};",
+        f"    localparam int unsigned NUM_HOSTS = {len(config['masters'])};",
+        f"    localparam int unsigned NUM_INTERNAL_DEVICES = {len(internal)};",
+        f"    localparam int unsigned NUM_DEVICES = {len(external)};",
+        "",
+        "    // Hosts, in fabric order",
+    ]
+    for index, master in enumerate(config["masters"]):
+        lines.append(f"    localparam int unsigned HOST_{_c_identifier(master['name'])} = {index};")
+
+    def window(slave: dict[str, Any]) -> tuple[int, int, int]:
+        base = _address(slave["base"], f"{slave['name']}.base")
+        size = _address(slave["size"], f"{slave['name']}.size")
+        return base, size, MAX_ADDRESS - size
+
+    names: set[str] = set()
+
+    def claim(macro: str) -> str:
+        if macro in names:
+            raise ConfigurationError(f"package constant collision for {macro}")
+        names.add(macro)
+        return macro
+
+    lines.extend(("", "    // Internal devices (fabric slots 0..NUM_INTERNAL_DEVICES-1, owned by the platform)"))
+    for slave in internal:
+        base, size, mask = window(slave)
+        prefix = _c_identifier(slave["name"])
+        lines.extend(
+            (
+                f"    localparam logic [31:0] {claim(prefix + '_BASE')} = {_hex(base)};",
+                f"    localparam logic [31:0] {claim(prefix + '_SIZE')} = {_hex(size)};",
+                f"    localparam logic [31:0] {claim(prefix + '_MASK')} = {_hex(mask)};",
+            )
+        )
+
+    lines.extend(("", "    // External devices: index into the platform's device arrays"))
+    for index, slave in enumerate(external):
+        base, size, mask = window(slave)
+        prefix = _c_identifier(slave["name"])
+        lines.extend(
+            (
+                f"    localparam int unsigned {claim(prefix + '_INDEX')} = {index};",
+                f"    localparam logic [31:0] {claim(prefix + '_BASE')} = {_hex(base)};",
+                f"    localparam logic [31:0] {claim(prefix + '_SIZE')} = {_hex(size)};",
+                f"    localparam logic [31:0] {claim(prefix + '_MASK')} = {_hex(mask)};",
+            )
+        )
+
+    lines.extend(
+        (
+            "",
+            "    // Window of external device `index`",
+            "    function automatic logic [31:0] device_base(input int unsigned index);",
+            "        case (index)",
+        )
+    )
+    for index, slave in enumerate(external):
+        lines.append(f"            {index}: return {_c_identifier(slave['name'])}_BASE;")
+    lines.extend(
+        (
+            "            default: return 32'h0000_0000;",
+            "        endcase",
+            "    endfunction",
+            "",
+            "    function automatic logic [31:0] device_mask(input int unsigned index);",
+            "        case (index)",
+        )
+    )
+    for index, slave in enumerate(external):
+        lines.append(f"            {index}: return {_c_identifier(slave['name'])}_MASK;")
+    lines.extend(("            default: return 32'hFFFF_FFFF;", "        endcase", "    endfunction"))
+
+    irqs = config.get("irqs", [])
+    sourced = [irq for irq in irqs if "id" in irq]
+    lines.extend(("", "    // Interrupt controller sources (numbered from 1) and direct routes"))
+    lines.append(f"    localparam int unsigned NUM_IRQ_SOURCES = {len(sourced)};")
+    for irq in irqs:
+        macro = "IRQ_" + _c_identifier(irq["name"])
+        if "id" in irq:
+            lines.append(f"    localparam int unsigned {claim(macro)} = {irq['id']};")
+    lines.extend(("", f"endpackage : {package}", ""))
+    return "\n".join(lines)
+
+
+def _register_macros(slave: dict[str, Any], prefix: str, index: int) -> list[tuple[str, str]]:
+    definitions: list[tuple[str, str]] = []
+    for register_index, register in enumerate(slave.get("registers", [])):
+        offset = _address(
+            register["offset"], f"slaves[{index}].registers[{register_index}].offset"
+        )
+        register_prefix = f"{prefix}_{_c_identifier(register['name'])}"
+        definitions.append((f"{register_prefix}_OFFSET", f"UINT32_C(0x{offset:08X})"))
+        if register.get("count", 1) > 1:
+            definitions.append((f"{register_prefix}_COUNT", f"UINT32_C({register['count']})"))
+            definitions.append(
+                (f"{register_prefix}_STRIDE", f"UINT32_C(0x{register.get('stride', 4):08X})")
+            )
+        else:
+            definitions.append(
+                (f"{register_prefix}_ADDR", f"({prefix}_BASE_ADDR + {register_prefix}_OFFSET)")
+            )
+    return definitions
+
+
 def render_driver_header(config: dict[str, Any]) -> str:
     validate_configuration(config)
     soc_prefix = _c_identifier(config["soc"]["name"])
@@ -265,28 +497,8 @@ def render_driver_header(config: dict[str, Any]) -> str:
         "#include <stdint.h>",
         "",
     ]
-    for index, slave in enumerate(config["slaves"]):
-        prefix = f"{soc_prefix}_{_c_identifier(slave['name'])}"
-        base = _address(slave["base"], f"slaves[{index}].base")
-        size = _address(slave["size"], f"slaves[{index}].size")
-        definitions = [
-            (f"{prefix}_BASE_ADDR", f"UINT32_C(0x{base:08X})"),
-            (f"{prefix}_SIZE", f"UINT32_C(0x{size:08X})"),
-        ]
-        for register_index, register in enumerate(slave.get("registers", [])):
-            offset = _address(
-                register["offset"], f"slaves[{index}].registers[{register_index}].offset"
-            )
-            register_prefix = f"{prefix}_{_c_identifier(register['name'])}"
-            definitions.extend(
-                (
-                    (f"{register_prefix}_OFFSET", f"UINT32_C(0x{offset:08X})"),
-                    (
-                        f"{register_prefix}_ADDR",
-                        f"({prefix}_BASE_ADDR + {register_prefix}_OFFSET)",
-                    ),
-                )
-            )
+
+    def emit(definitions: list[tuple[str, str]]) -> None:
         for macro, value in definitions:
             if macro in macros:
                 raise ConfigurationError(
@@ -295,44 +507,202 @@ def render_driver_header(config: dict[str, Any]) -> str:
             macros.add(macro)
             lines.append(f"#define {macro} {value}")
         lines.append("")
+
+    for index, slave in enumerate(config["slaves"]):
+        prefix = f"{soc_prefix}_{_c_identifier(slave['name'])}"
+        base = _address(slave["base"], f"slaves[{index}].base")
+        size = _address(slave["size"], f"slaves[{index}].size")
+        definitions = [
+            (f"{prefix}_BASE_ADDR", f"UINT32_C(0x{base:08X})"),
+            (f"{prefix}_SIZE", f"UINT32_C(0x{size:08X})"),
+        ]
+        definitions.extend(_register_macros(slave, prefix, index))
+        emit(definitions)
+
+    irqs = config.get("irqs", [])
+    if irqs:
+        sourced = [irq for irq in irqs if "id" in irq]
+        definitions = [(f"{soc_prefix}_NUM_IRQ_SOURCES", f"UINT32_C({len(sourced)})")]
+        for irq in sourced:
+            definitions.append(
+                (f"{soc_prefix}_IRQ_{_c_identifier(irq['name'])}", f"UINT32_C({irq['id']})")
+            )
+        emit(definitions)
+
     lines.extend((f"#endif /* {soc_prefix}_TILELINK_REGS_H */", ""))
     return "\n".join(lines)
 
 
+def render_markdown(config: dict[str, Any]) -> str:
+    """Address-map document for humans."""
+    validate_configuration(config)
+    soc = config["soc"]
+    frequency = soc["clock"]["frequency_hz"]
+    lines = [
+        "<!-- Generated by generate_tilelink_soc.py. Do not edit this file. -->",
+        f"# {soc['name']} address map",
+        "",
+    ]
+    if soc.get("description"):
+        lines.extend((soc["description"], ""))
+    lines.extend(
+        (
+            f"Clock `clk_i` {frequency / 1e6:g} MHz, asynchronous active-low reset `arst_ni`, "
+            f"{config['bus']['protocol']} with {config['bus']['data_width']}-bit data and "
+            f"{config['bus']['source_width']}-bit source. Version {soc.get('version', 'n/a')}.",
+            "",
+            "## Hosts",
+            "",
+            "| Fabric index | Host | Module | Role |",
+            "| ---: | --- | --- | --- |",
+        )
+    )
+    for index, master in enumerate(config["masters"]):
+        lines.append(
+            f"| {index} | `{master['name']}` | `{master['module']}` | {master.get('role', '')} |"
+        )
+
+    lines.extend(
+        (
+            "",
+            "## Devices",
+            "",
+            "Internal devices belong to the platform; external devices are wired by the SoC. "
+            "Windows are naturally aligned and do not overlap.",
+            "",
+            "| Fabric slot | Device | Base | Last byte | Size | Decode mask | Module | Kind |",
+            "| ---: | --- | --- | --- | --- | --- | --- | --- |",
+        )
+    )
+    ordered = internal_slaves(config) + external_slaves(config)
+    for index, slave in enumerate(ordered):
+        base = _address(slave["base"], f"{slave['name']}.base")
+        size = _address(slave["size"], f"{slave['name']}.size")
+        kind = "internal" if slave.get("internal") else "external"
+        size_text = f"{size // 1024} KiB" if size >= 1024 else f"{size} B"
+        lines.append(
+            f"| {index} | `{slave['name']}` | `0x{base:08X}` | `0x{base + size - 1:08X}` | "
+            f"{size_text} | `0x{MAX_ADDRESS - size:08X}` | `{slave['module']}` | {kind} |"
+        )
+
+    irqs = config.get("irqs", [])
+    if irqs:
+        lines.extend(
+            (
+                "",
+                "## Interrupts",
+                "",
+                "| Source | Name | Description |",
+                "| --- | --- | --- |",
+            )
+        )
+        for irq in irqs:
+            source = str(irq["id"]) if "id" in irq else f"direct: `{irq['route']}`"
+            lines.append(f"| {source} | `{irq['name']}` | {irq.get('description', '')} |")
+
+    for slave in ordered:
+        registers = slave.get("registers", [])
+        if not registers:
+            continue
+        lines.extend(
+            (
+                "",
+                f"## `{slave['name']}` registers (base `0x{_address(slave['base'], 'base'):08X}`)",
+                "",
+                "| Offset | Register | Access | Reset |",
+                "| --- | --- | --- | --- |",
+            )
+        )
+        for register in registers:
+            offset = _address(register["offset"], f"{slave['name']}.{register['name']}.offset")
+            name = register["name"]
+            if register.get("count", 1) > 1:
+                name += f"[{register['count']}]"
+            lines.append(
+                f"| `0x{offset:03X}` | `{name}` | {register['access']} | "
+                f"{register.get('reset', '')} |"
+            )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_outputs(config: dict[str, Any], args: argparse.Namespace) -> list[tuple[Path, str]]:
+    outputs: list[tuple[Path, str]] = []
+    wanted_fabric = args.output
+    if wanted_fabric is None and not (args.package or args.driver_header or args.doc):
+        wanted_fabric = Path(f"{config['soc']['name']}_tlul_fabric.sv")
+    if wanted_fabric is not None:
+        outputs.append((wanted_fabric, render_fabric(config)))
+    if args.package:
+        outputs.append((args.package, render_package(config)))
+    if args.driver_header:
+        outputs.append((args.driver_header, render_driver_header(config)))
+    if args.doc:
+        outputs.append((args.doc, render_markdown(config)))
+    return outputs
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Generate TileLink-UL SoC fabric RTL and optional C register definitions from JSON."
+        description="Generate TileLink-UL SoC infrastructure from a JSON description."
     )
     parser.add_argument("config", type=Path, help="SoC JSON configuration")
     parser.add_argument(
         "-o",
         "--output",
         type=Path,
-        help="SystemVerilog output path (defaults to <soc-name>_tlul_fabric.sv)",
+        help="SystemVerilog crossbar wrapper (default <soc>_tlul_fabric.sv when nothing else is requested)",
+    )
+    parser.add_argument(
+        "--package",
+        type=Path,
+        metavar="PATH",
+        help="SystemVerilog package with device windows, indices and interrupt numbers",
     )
     parser.add_argument(
         "--driver-header",
         type=Path,
         metavar="PATH",
-        help="also generate a C header containing device base addresses and register offsets",
+        help="C header with device base addresses, register offsets and interrupt numbers",
+    )
+    parser.add_argument(
+        "--doc",
+        type=Path,
+        metavar="PATH",
+        help="Markdown address-map document",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="do not write; fail if any requested output differs from the file on disk",
     )
     args = parser.parse_args(argv)
     try:
         config = load_configuration(args.config)
-        output = args.output or Path(f"{config['soc']['name']}_tlul_fabric.sv")
-        fabric = render_fabric(config)
-        driver_header = render_driver_header(config) if args.driver_header else None
-        output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(fabric, encoding="utf-8", newline="\n")
-        if args.driver_header and driver_header is not None:
-            args.driver_header.parent.mkdir(parents=True, exist_ok=True)
-            args.driver_header.write_text(driver_header, encoding="utf-8", newline="\n")
+        outputs = render_outputs(config, args)
+        if args.check:
+            stale = []
+            for path, content in outputs:
+                try:
+                    current = path.read_text(encoding="utf-8")
+                except OSError:
+                    current = None
+                if current is None or current.replace("\r\n", "\n") != content:
+                    stale.append(path)
+            if stale:
+                for path in stale:
+                    print(f"error: {path} is out of date; regenerate it", file=sys.stderr)
+                return 1
+            print("Generated files are up to date")
+            return 0
+        for path, content in outputs:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8", newline="\n")
     except (ConfigurationError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    print(f"Generated {output}")
-    if args.driver_header:
-        print(f"Generated {args.driver_header}")
+    for path, _ in outputs:
+        print(f"Generated {path}")
     return 0
 
 

@@ -11,9 +11,9 @@ remain under each subsystem's `doc/` directory. Superseded reports belong in
 
 | Path | Contents |
 | --- | --- |
-| `hw/auriga/` | SoC wrappers and ASIC-facing pad integration |
+| `hw/auriga/` | Chip and SoC top, I/O mux, generated address map (technology independent; no pad cells) |
 | `hw/core/` | CPU RTL, focused tests, and core specification |
-| `hw/system/` | SoC composition, clock/reset controller, and system tests |
+| `hw/system/` | Platform top, core complex, system controller, interrupt controller, and system tests |
 | `hw/interconnects/tilelink/` | TileLink package, interconnect, protocol profile, and generator |
 | `hw/memory/` | ROM, RAM, TCM, cache, and tests |
 | `hw/peripherals/` | GPIO, timer, UART, and SPI RTL |
@@ -23,7 +23,7 @@ remain under each subsystem's `doc/` directory. Superseded reports belong in
 | `emulator/` | Verilator-based software/RTL emulator |
 | `implementation/asic/` | SKY130 ASIC implementation flow and constraints |
 | `implementation/fpga/` | FPGA implementation support |
-| `scripts/`, `tools/` | Build and development utilities |
+| `scripts/`, `tools/` | Build and development utilities; `tools/tilelink_soc_generator/` (address map) and `tools/filelist/` |
 | `doc/archive/` | Historical reports retained only for provenance |
 
 Build outputs and generated implementation results are not documentation

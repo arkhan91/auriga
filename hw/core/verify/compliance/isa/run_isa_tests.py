@@ -25,27 +25,17 @@ HERE = Path(__file__).resolve().parent
 CORE = HERE.parents[2]
 HW = CORE.parent
 
-# Sources needed around the core for the SoC-level run (relative to hw/).
-SOC_TLUL_PKG = "interconnects/tilelink/rtl/tlul_pkg.sv"
-SOC_RTL = [
-    "interconnects/tilelink/rtl/tlul_core_bridge.sv",
-    "interconnects/tilelink/rtl/tlul_interconnect.sv",
-    "memory/cache/rtl/tlul_cache.sv",
-    "debug/jtag/rtl/riscv_debug_tap.sv",
-    "debug/jtag/rtl/riscv_debug_module.sv",
-    "debug/jtag/rtl/auriga_jtag_debug.sv",
-    "memory/ram/rtl/tlul_ram.sv",
-    "system/rtl/auriga_cru.sv",
-    "system/rtl/auriga_tlul_soc.sv",
-]
+# RTL comes from the filelists next to each design. The core list is read for the
+# bare-core run (so --rtl-dir can point at a modified copy); the SoC run builds the
+# whole platform from its filelist.
+CORE_FILELIST = CORE / "core.f"
+PLATFORM_FILELIST = HW / "system" / "platform_sim.f"
 
-RTL = [
-    "core_pkg.sv", "core_regfile.sv", "alu.sv",
-    "core_decoder_rv32m.sv", "core_execution.sv", "core_fetch.sv",
-    "core_mem.sv", "core_writeback.sv", "forwarding_unit.sv",
-    "hazard_detection_unit.sv", "core_debug_control.sv",
-    "mul_div_unit.sv", "csr_unit.sv", "core.sv",
-]
+
+def read_filelist(path: Path) -> list[str]:
+    """Plain entries of a one-level filelist (no nested -F), relative to it."""
+    return [line.strip() for line in path.read_text().splitlines()
+            if line.strip() and not line.lstrip().startswith(("#", "-"))]
 
 RISCV_TESTS_URL = "https://github.com/riscv-software-src/riscv-tests"
 # Pinned so that results are reproducible. Override with --riscv-tests-rev.
@@ -57,7 +47,14 @@ EXCLUDED = {
     "ma_data": "misaligned data accesses are not supported or trapped",
 }
 
+# Tests that need the bare-core testbench's interrupt model. On the SoC the
+# interrupt path is covered by the soc-irq firmware test instead.
+CORE_ONLY = {
+    "trap_irq": "uses the core testbench's interrupt lines; see make -C hw/system/verilator_tb soc-irq",
+}
+
 RAM_BYTES = 0x40000
+
 
 
 def run(cmd, **kwargs):
@@ -140,12 +137,11 @@ def build_model(work: Path, args) -> Path:
            "--top-module", top, "-Mdir", str(obj)]
     if args.trace:
         cmd.append("--trace")
-    core_files = [str(args.rtl_dir / name) for name in RTL]
     if args.dut == "core":
+        core_files = [str(args.rtl_dir / Path(name).name) for name in read_filelist(CORE_FILELIST)]
         files = core_files + [str(HERE / "tb_core_isa.sv")]
     else:
-        files = ([str(HW / SOC_TLUL_PKG)] + core_files +
-                 [str(HW / name) for name in SOC_RTL] + [str(HERE / "tb_soc_isa.sv")])
+        files = ["-F", str(PLATFORM_FILELIST), str(HERE / "tb_soc_isa.sv")]
     result = run(cmd + files, cwd=CORE)
     (work / ("verilator_%s.log" % args.dut)).write_text(result.stdout + result.stderr)
     if result.returncode:
@@ -228,8 +224,11 @@ def main() -> int:
     ensure_riscv_tests(tests_dir, args.riscv_tests_rev)
 
     only = {n for n in args.only.split(",") if n}
-    entries = [e for e in discover(tests_dir, args.suites.split(","), only) if e[1] not in EXCLUDED]
-    skipped = sorted(EXCLUDED) if not only else []
+    excluded = dict(EXCLUDED)
+    if args.dut == "soc":
+        excluded.update(CORE_ONLY)
+    entries = [e for e in discover(tests_dir, args.suites.split(","), only) if e[1] not in excluded]
+    skipped = sorted(excluded) if not only else []
     if not entries:
         parser.error("no tests selected")
 
@@ -264,10 +263,10 @@ def main() -> int:
             if r["status"] != "PASS":
                 print("  %-8s rv32%s-%-10s %s" % (r["status"], r["suite"], r["name"], r["detail"]))
     if skipped:
-        print("\nExcluded (unsupported): " + ", ".join("%s (%s)" % (n, EXCLUDED[n]) for n in skipped))
+        print("\nExcluded: " + ", ".join("%s (%s)" % (n, excluded[n]) for n in skipped))
 
     (work / "results.json").write_text(json.dumps(
-        {"riscv_tests_rev": args.riscv_tests_rev, "excluded": EXCLUDED, "results": results}, indent=2))
+        {"riscv_tests_rev": args.riscv_tests_rev, "excluded": excluded, "results": results}, indent=2))
     failed = [r for r in results if r["status"] != "PASS"]
     print("\nTOTAL: %d/%d passed" % (len(results) - len(failed), len(results)))
     return 1 if failed else 0

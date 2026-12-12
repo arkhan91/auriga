@@ -66,11 +66,15 @@ multiply-mapped address.
 (slave_base_i[device] & slave_mask_i[device])
 ```
 
-Exactly one matching device is required. The fabric grants one requesting
-host at a time using round-robin selection, and holds the selected host/device
-route until the D response is accepted. There can be only one outstanding
-request in the fabric, so independent devices do not execute transactions in
-parallel. Supported parameter ranges are 1-16 hosts and 1-16 devices.
+Exactly one matching device is required. Every host decodes its own address, and
+every device has its own round-robin arbiter, so a host talking to one device does
+not wait for a host talking to another. A host has at most one request in flight
+and is stalled until its response has been accepted; a device is not granted again
+until its response has been accepted by the owning host. Responses are routed by
+ownership, not by the `source` field. A grant that a device has not yet accepted is
+held, so the request it sees stays stable. Requests with no match or several
+matches are answered by the fabric with a denied response and never reach a
+device. Supported parameter ranges are 1-16 hosts and 1-16 devices.
 
 Use disjoint address windows. Conventional power-of-two windows use contiguous
 high-order mask bits. A device may have a wider fabric window than its
@@ -99,6 +103,9 @@ instruction or data error output.
 6. Connect the device's base and mask in the same array slot as its fabric
    device port.
 
-For the integrated SoC's host/device ordering, CRU address map, peripheral
-examples, and cache limitations, see the
-[SoC integration guide](../../../../doc/TILELINK_SOC_GUIDE.md).
+For the integrated SoC's host/device ordering, address map, interrupts and
+cache limitations, see the [SoC architecture](../../../../doc/SOC_ARCHITECTURE.md)
+and the [TileLink SoC guide](../../../../doc/TILELINK_SOC_GUIDE.md). Registers
+behind a TileLink device can use `tlul_reg_adapter`, which checks the profile
+(opcode, size, alignment, mask, corrupt) and answers rejected accesses with
+`denied` and zero data.

@@ -11,11 +11,7 @@
 VERILATOR ?= verilator
 PYTHON    ?= python3
 BUILD     ?= build
-CORE_RTL  := ../rtl
-RTL_FILES := $(addprefix $(CORE_RTL)/,core_pkg.sv core_regfile.sv alu.sv \
-	core_decoder_rv32m.sv core_execution.sv core_fetch.sv core_mem.sv \
-	core_writeback.sv forwarding_unit.sv hazard_detection_unit.sv \
-	core_debug_control.sv mul_div_unit.sv csr_unit.sv core.sv)
+CORE_LIST := ../core.f
 DEBUG_WAITS ?= 0 1 4 9
 
 .PHONY: all regress unit isa isa-soc uvm compliance clean
@@ -28,7 +24,7 @@ unit:
 	@mkdir -p $(BUILD)
 	@for t in core_tb core_perf_tb core_debug_tb; do \
 		$(VERILATOR) --binary --timing -Wno-fatal --top-module $$t \
-			-Mdir $(BUILD)/$$t $(RTL_FILES) ../tb/$$t.sv >$(BUILD)-$$t.log 2>&1 \
+			-Mdir $(BUILD)/$$t -F $(CORE_LIST) ../tb/$$t.sv >$(BUILD)-$$t.log 2>&1 \
 			|| { echo "$$t: build failed, see $(BUILD)-$$t.log"; exit 1; }; \
 	done
 	$(BUILD)/core_tb/Vcore_tb

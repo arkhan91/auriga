@@ -1,27 +1,55 @@
+# Memory and TileLink infrastructure tests. Run from this directory or with
+#   make -C hw/memory/verilator_tb <target>
+#
+# RTL comes from the filelists next to each block (tilelink.f, memory.f,
+# memory_sim.f, dma.f). The generated-fabric test also runs the TileLink SoC
+# generator and its unit tests.
 VERILATOR ?= verilator
 PYTHON ?= python3
 BUILD_DIR := build
-TILELINK_DIR := ../..
-TL_RTL := $(TILELINK_DIR)/interconnects/tilelink/rtl
-TL_TOOL_DIR := $(TILELINK_DIR)/../tools/tilelink_soc_generator
-TL_EXAMPLE_DIR := $(TILELINK_DIR)/interconnects/tilelink/examples
-RAM_RTL := $(TILELINK_DIR)/memory/ram/rtl
-TCM_RTL := $(TILELINK_DIR)/memory/tcm/rtl
-CACHE_RTL := $(TILELINK_DIR)/memory/cache/rtl
-PERIPH_RTL := $(TILELINK_DIR)/peripherals
-DMA_RTL := $(TILELINK_DIR)/dma/rtl
-TESTS := tb_tlul_memory tb_tlul_interconnect tb_tlul_core_bridge tb_tlul_generated_fabric
+HW := ../..
+TL_FILES := -F $(HW)/interconnects/tilelink/tilelink.f
+MEM_FILES := -F $(HW)/memory/memory.f -F $(HW)/memory/memory_sim.f
+DMA_FILES := -F $(HW)/dma/dma.f
+TL_TB := $(HW)/interconnects/tilelink/tb
+TL_TOOL_DIR := $(HW)/../tools/tilelink_soc_generator
+TL_EXAMPLE_DIR := $(HW)/interconnects/tilelink/examples
+VFLAGS := --binary --timing --trace --timescale 1ns/1ps -Wno-fatal
+
+TESTS := tb_tlul_memory tb_auriga_memory_subsystem tb_tlul_interconnect \
+	tb_tlul_core_bridge tb_tlul_reg_adapter tb_tlul_generated_fabric
 
 .PHONY: all test clean $(TESTS) test_tlul_generator
 
 all: test
 
-test: $(TESTS)
+test: $(TESTS) test_tlul_generator
 
 test_tlul_generator:
 	$(PYTHON) $(TL_TOOL_DIR)/test_generate_tilelink_soc.py
 
-test: test_tlul_generator
+# build <test> <sources>
+define build
+	mkdir -p $(BUILD_DIR)/$(1)
+	$(VERILATOR) $(VFLAGS) --top-module $(1) -Mdir $(BUILD_DIR)/$(1) $(2)
+	cd $(BUILD_DIR)/$(1) && ./V$(1)
+endef
+
+tb_tlul_memory:
+	$(call build,tb_tlul_memory,$(TL_FILES) $(MEM_FILES) $(HW)/memory/tb/tb_tlul_memory.sv)
+
+tb_auriga_memory_subsystem:
+	$(call build,tb_auriga_memory_subsystem,$(TL_FILES) $(MEM_FILES) \
+		$(HW)/memory/tb/tb_auriga_memory_subsystem.sv)
+
+tb_tlul_interconnect:
+	$(call build,tb_tlul_interconnect,$(TL_FILES) $(MEM_FILES) $(TL_TB)/tb_tlul_interconnect.sv)
+
+tb_tlul_core_bridge:
+	$(call build,tb_tlul_core_bridge,$(TL_FILES) $(MEM_FILES) $(TL_TB)/tb_tlul_core_bridge.sv)
+
+tb_tlul_reg_adapter:
+	$(call build,tb_tlul_reg_adapter,$(TL_FILES) $(TL_TB)/tb_tlul_reg_adapter.sv)
 
 $(BUILD_DIR)/auriga_custom_tlul_fabric.sv: \
 		$(TL_TOOL_DIR)/generate_tilelink_soc.py \
@@ -31,67 +59,9 @@ $(BUILD_DIR)/auriga_custom_tlul_fabric.sv: \
 		$(TL_EXAMPLE_DIR)/auriga_custom_soc.json --output $@ \
 		--driver-header $(BUILD_DIR)/auriga_custom_tilelink_regs.h
 
-$(BUILD_DIR)/tb_tlul_generated_fabric/Vtb_tlul_generated_fabric: \
-		../../interconnects/tilelink/tb/tb_tlul_generated_fabric.sv \
-		$(BUILD_DIR)/auriga_custom_tlul_fabric.sv \
-		$(TL_RTL)/tlul_pkg.sv $(TL_RTL)/tlul_interconnect.sv \
-		$(RAM_RTL)/tlul_ram.sv $(DMA_RTL)/tlul_dma.sv
-	mkdir -p $(BUILD_DIR)/tb_tlul_generated_fabric
-	$(VERILATOR) --binary --timing --trace --timescale 1ns/1ps \
-		-Wno-fatal --top-module tb_tlul_generated_fabric \
-		-Mdir $(BUILD_DIR)/tb_tlul_generated_fabric \
-		$(TL_RTL)/tlul_pkg.sv $(TL_RTL)/tlul_interconnect.sv \
-		$(DMA_RTL)/tlul_dma.sv $(BUILD_DIR)/auriga_custom_tlul_fabric.sv \
-		$(RAM_RTL)/tlul_ram.sv \
-		../../interconnects/tilelink/tb/tb_tlul_generated_fabric.sv
-
-tb_tlul_generated_fabric: $(BUILD_DIR)/tb_tlul_generated_fabric/Vtb_tlul_generated_fabric
-	cd $(BUILD_DIR)/tb_tlul_generated_fabric && ./Vtb_tlul_generated_fabric
-
-$(BUILD_DIR)/tb_tlul_memory/Vtb_tlul_memory: ../tb/tb_tlul_memory.sv \
-		$(TL_RTL)/tlul_pkg.sv $(RAM_RTL)/tlul_ram.sv \
-		$(RAM_RTL)/tlul_rom.sv $(TCM_RTL)/tlul_tcm.sv \
-		$(CACHE_RTL)/tlul_cache.sv
-	mkdir -p $(BUILD_DIR)/tb_tlul_memory
-	$(VERILATOR) --binary --timing --trace --timescale 1ns/1ps \
-		-Wno-fatal --top-module tb_tlul_memory \
-		-Mdir $(BUILD_DIR)/tb_tlul_memory \
-		$(TL_RTL)/tlul_pkg.sv $(RAM_RTL)/tlul_ram.sv \
-		$(RAM_RTL)/tlul_rom.sv $(TCM_RTL)/tlul_tcm.sv \
-		$(CACHE_RTL)/tlul_cache.sv ../tb/tb_tlul_memory.sv
-
-$(BUILD_DIR)/tb_tlul_interconnect/Vtb_tlul_interconnect: \
-		../../interconnects/tilelink/tb/tb_tlul_interconnect.sv \
-		$(TL_RTL)/tlul_pkg.sv $(TL_RTL)/tlul_interconnect.sv \
-		$(RAM_RTL)/tlul_ram.sv
-	mkdir -p $(BUILD_DIR)/tb_tlul_interconnect
-	$(VERILATOR) --binary --timing --trace --timescale 1ns/1ps \
-		-Wno-fatal --top-module tb_tlul_interconnect \
-		-Mdir $(BUILD_DIR)/tb_tlul_interconnect \
-		$(TL_RTL)/tlul_pkg.sv $(TL_RTL)/tlul_interconnect.sv \
-		$(RAM_RTL)/tlul_ram.sv \
-		../../interconnects/tilelink/tb/tb_tlul_interconnect.sv
-
-tb_tlul_memory: $(BUILD_DIR)/tb_tlul_memory/Vtb_tlul_memory
-	cd $(BUILD_DIR)/tb_tlul_memory && ./Vtb_tlul_memory
-
-tb_tlul_interconnect: $(BUILD_DIR)/tb_tlul_interconnect/Vtb_tlul_interconnect
-	cd $(BUILD_DIR)/tb_tlul_interconnect && ./Vtb_tlul_interconnect
-
-$(BUILD_DIR)/tb_tlul_core_bridge/Vtb_tlul_core_bridge: \
-		../../interconnects/tilelink/tb/tb_tlul_core_bridge.sv \
-		$(TL_RTL)/tlul_pkg.sv $(TL_RTL)/tlul_core_bridge.sv \
-		$(RAM_RTL)/tlul_ram.sv
-	mkdir -p $(BUILD_DIR)/tb_tlul_core_bridge
-	$(VERILATOR) --binary --timing --trace --timescale 1ns/1ps \
-		-Wno-fatal --top-module tb_tlul_core_bridge \
-		-Mdir $(BUILD_DIR)/tb_tlul_core_bridge \
-		$(TL_RTL)/tlul_pkg.sv $(TL_RTL)/tlul_core_bridge.sv \
-		$(RAM_RTL)/tlul_ram.sv \
-		../../interconnects/tilelink/tb/tb_tlul_core_bridge.sv
-
-tb_tlul_core_bridge: $(BUILD_DIR)/tb_tlul_core_bridge/Vtb_tlul_core_bridge
-	cd $(BUILD_DIR)/tb_tlul_core_bridge && ./Vtb_tlul_core_bridge
+tb_tlul_generated_fabric: $(BUILD_DIR)/auriga_custom_tlul_fabric.sv
+	$(call build,tb_tlul_generated_fabric,$(TL_FILES) $(MEM_FILES) $(DMA_FILES) \
+		$(BUILD_DIR)/auriga_custom_tlul_fabric.sv $(TL_TB)/tb_tlul_generated_fabric.sv)
 
 clean:
 	rm -rf $(BUILD_DIR)

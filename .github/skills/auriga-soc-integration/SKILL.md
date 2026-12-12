@@ -1,6 +1,6 @@
 ---
 name: auriga-soc-integration
-description: [SoC-level] Compose Auriga RTL subsystems into a configurable SoC or wrapper, define global hosts/devices, address maps, reset/clock topology, interrupts, DMA, firmware boot, pads, and system verification.
+description: [SoC-level] Compose Auriga RTL subsystems into the SoC, keep the address map, interrupt numbers and file lists generated and consistent, and keep the design separate from the ASIC pad ring; reset/clock topology, interrupts, DMA, memory, firmware boot and system verification.
 ---
 
 # auriga-soc-integration
@@ -9,143 +9,171 @@ description: [SoC-level] Compose Auriga RTL subsystems into a configurable SoC o
 
 Use this skill for changes above the isolated module boundary:
 
-- `auriga_tlul_soc` composition.
-- `auriga_soc_wrapper` instantiation and address mapping.
+- `auriga_soc`, `auriga_chip` and `auriga_tlul_soc` composition.
+- The address map, interrupt numbers and filelists.
 - TileLink host/device inventories and external master/device ports.
-- CRU reset/clock policy and JTAG/system reset integration.
-- DMA, cache, memory, interrupt, and core data-flow interactions.
-- ASIC wrapper, pin mux, power-pad, or package integration.
+- System controller (`auriga_syscon`, `auriga_reset_ctrl`) reset/clock policy.
+- Interrupt controller wiring and the core's interrupt inputs.
+- DMA, cache, memory subsystem and core data-flow interactions.
+- Pad-vector, I/O mux, ASIC wrapper or package integration.
 - Firmware boot and end-to-end system verification.
 
 Use module-level skills for a single peripheral or datapath change. Use this
 skill when the change affects how modules interact or how the global system is
 configured.
 
+## The hierarchy and who owns what
+
+```text
+auriga_asic_wrapper      implementation/asic/rtl  pad cells, supply pads only
+`-- auriga_chip          hw/auriga                pad vectors, no pad cells
+    |-- auriga_io_mux                             which function drives each pad
+    `-- auriga_soc                                slots and interrupt numbers
+        |-- auriga_tlul_soc  (hw/system)          platform: policy and composition
+        |   |-- auriga_core_complex               core, bridge, dcache, JTAG
+        |   |-- auriga_syscon + auriga_reset_ctrl slot 0
+        |   |-- auriga_irq_ctrl                   slot 1
+        |   `-- tlul_interconnect                 crossbar
+        |-- auriga_memory_subsystem               boot ROM, main RAM, TCM
+        |-- auriga_peripheral_subsystem           GPIO, timer, UART, SPI
+        `-- tlul_dma
+```
+
+- The platform owns policy and parameterized composition; it takes external device
+  windows as arrays and does not know the Auriga address map.
+- `auriga_soc` connects blocks to slots using the generated
+  `auriga_soc_map_pkg`; it holds no addresses.
+- `auriga_chip` and everything below it contain no pad cell and no technology name.
+- The ASIC wrapper adds only pad cells, supply pads and the Sky130 RAM array.
+
+Do not hide address-map policy inside individual modules, and do not put a pad cell
+or macro name in `hw/`.
+
 ## Required workflow
 
 ### 1. Establish the system contract
 
-Inspect the current top-level RTL, wrapper instantiation, TileLink package,
-address map documentation, implementation constraints, and system testbench.
+Inspect `hw/auriga/data/auriga_soc.json`, the generated package, the platform and
+SoC RTL, the system testbenches and `doc/SOC_ARCHITECTURE.md`.
 
-Record:
+Record: clock and reset domains; host inventory; internal and external devices;
+base/mask rules; interrupt sources and routes; DMA ownership and cache policy;
+JTAG/debug cross-domain behavior; pads; firmware boot image.
 
-- Clock domains and reset domains.
-- Host/master inventory and unique source requirements.
-- Internal and external device inventory.
-- Base/mask address rules and overlap behavior.
-- Core instruction/data/cache paths.
-- DMA ownership and cache-coherence policy.
-- Interrupt/error routing.
-- JTAG/debug cross-domain behavior.
-- Wrapper pins/pads and alternate functions.
-- Firmware boot image and memory initialization.
+### 2. Change the address map or interrupts in the JSON, not in RTL
 
-### 2. Compose the hierarchy
+1. Edit `hw/auriga/data/auriga_soc.json` (and the register-map JSON of a device).
+2. `make -C hw/system/verilator_tb generate` rewrites
+   `hw/auriga/rtl/auriga_soc_map_pkg.sv`, `sw/include/auriga_soc_regs.h` and
+   `hw/auriga/doc/address_map.md`.
+3. `make -C hw/system/verilator_tb check-generated` must pass; never hand-edit the
+   generated files.
+4. Wire a new device in `auriga_soc` with its `*_INDEX`; add its file to the right
+   filelist.
+5. `python3 tools/tilelink_soc_generator/test_generate_tilelink_soc.py` also checks
+   that the `OFF_*` register offsets in RTL equal the register-map JSON.
 
-Prefer explicit wrapper and top responsibilities:
+### 3. Keep the file lists consistent
 
-```text
-system top
-├── core and core bridge
-├── optional cache
-├── TileLink fabric
-├── internal CRU/debug/system blocks
-├── external host/device ports
-└── wrapper-specific memories/peripherals/pads
-```
+Each block has a `.f` filelist; flows compose them (`hw/system/platform_sim.f`,
+`hw/auriga/auriga_sim.f`, `implementation/asic/auriga_asic.f`). A file is listed
+once. After changing the ASIC list run `make -C implementation/asic sync-filelist`;
+`check-config` fails if `config.json` differs. `python3 tools/filelist/test_filelist.py`
+fails if a design file mentions a technology.
 
-The configurable SoC top should own policy and parameterized composition.
-The wrapper should own concrete address windows and instantiated peripheral
-connections. The ASIC wrapper should only add physical pad/package behavior.
-
-Do not hide address-map policy inside individual modules.
-
-### 3. Verify routing and map consistency
+### 4. Verify routing and map consistency
 
 Check:
 
-- Fabric device arrays and base/mask arrays use the same indices.
-- Internal CRU/device slots do not overlap external device windows.
-- Every external host and device is connected once.
-- Dummy or unused array entries are legal and cannot receive traffic.
-- `NUM_HOSTS`, `NUM_DEVICES`, and DMA parameter relationships remain valid.
-- Reset inputs reach all clocked state in the intended domain.
-- One master or peripheral reset does not accidentally reset the interconnect.
-- JTAG TCK and system clock cross only through explicitly defined CDC logic.
-- Cache, DMA, and shared memory ownership are not silently incoherent.
+- Windows are naturally aligned powers of two and do not overlap, internal ones
+  (system controller `0xF000_0000`, interrupt controller `0xF000_1000`) included.
+- `NUM_DEVICES` and the platform's 16-slot limit (two slots are internal).
+- Every external host and device is connected once; unused array entries are legal
+  and cannot receive traffic.
+- Each memory fits its window (`auriga_memory_subsystem` checks at elaboration).
+- Reset inputs reach all clocked state in the intended domain; one reset (core,
+  peripheral) does not reset the interconnect.
+- JTAG TCK and the system clock cross only inside `auriga_jtag_debug`.
+- Cache, DMA and shared memory are not silently incoherent.
 
-TileLink integration must preserve ready-valid behavior, source uniqueness,
-response routing, denied-address behavior, and one-outstanding policy unless
-the fabric is intentionally changed.
+TileLink integration must preserve ready-valid behavior, response routing,
+denied-address behavior and one outstanding request per host and per device.
 
-### 4. Integrate clock/reset
+### 5. Interrupts
+
+Sources 1..8 go to `auriga_irq_ctrl` (`irq_source` in `auriga_soc`, numbers from the
+package); the timer goes straight to the core's timer interrupt; the system
+controller's `SW_IRQ` is the software interrupt. A handler claims, services, then
+completes, and must tolerate a claim of 0. When adding a source, add it to the JSON
+`irqs` list; ids must stay consecutive from 1.
+
+### 6. Clock/reset
 
 Document externally supplied clocks, asynchronous assertion, synchronous
-deassertion, software reset pulses, and peripheral reset/enable behavior.
+deassertion, software reset pulses and peripheral reset/enable behavior. Never gate
+a system or peripheral clock with ordinary RTL: `peripheral_clock_enable_o` is a
+control request unless a characterized clock gate exists. Do not present a PLL,
+oscillator, pad ring or package as verified RTL.
 
-Never gate a system or peripheral clock with ordinary RTL. `clock_enable` is a
-control request unless the repository also provides and verifies a
-technology-specific clock gate.
+### 7. Technology
 
-For JTAG or implementation clock domains, state synchronization and timing
-requirements. Do not represent a PLL, oscillator, pad ring, or package as
-verified RTL without the relevant macro, simulation, constraints, and signoff.
+Technology enters through exactly two kinds of files in `implementation/`: the pad
+ring around `auriga_chip`, and a replacement `auriga_ram_array`. To add another
+technology, add files with the same module names to that flow's filelist; do not
+add `ifdef`s to `hw/`.
 
-### 5. Verify end to end
+### 8. Verify end to end
 
 Test in layers:
 
-- Module-level regression for changed blocks.
-- Fabric/address-routing regression.
-- CRU/reset regression.
-- Wrapper smoke test with firmware/memories/peripherals.
-- DMA and cache interaction, if DMA/cache behavior changed.
-- Debug and interrupt scenarios, if routing changed.
-- ASIC or FPGA wrapper build only for the relevant implementation target.
+- Module regression for changed blocks.
+- Fabric and address routing, register adapter, memories.
+- System controller and interrupt controller.
+- Platform and SoC firmware (smoke and interrupts).
+- DMA and cache interaction if changed.
+- ASIC or FPGA build only for the relevant implementation target.
 
-Use exact repository targets:
+Exact repository targets:
 
 ```sh
-make -C hw/memory/verilator_tb test
-make -C hw/system/verilator_tb test
+make -C hw/memory/verilator_tb test      # fabric, memories, adapter, generator
 make -C hw/dma/verilator_tb test
+make -C hw/system/verilator_tb test      # syscon, irq ctrl, platform, soc-smoke, soc-irq, ASIC top, JTAG, generated files
+make -C hw/core/verify isa isa-soc       # when the core or bridge changed
+make -C implementation/asic check-config
 ```
 
-Add or use wrapper-specific targets such as system smoke, CRU, JTAG, or ASIC
-lint/simulation only from existing Makefiles.
+Firmware images come from `sw/simple` (`soc_smoke.mem`, `soc_irq.mem`) and need
+`riscv64-unknown-elf-gcc`.
 
-### 6. Document system behavior
+### 9. Document
 
-Update:
-
-- SoC integration guide or system README.
-- Wrapper README/pin map.
-- Address-map documentation.
-- Clock/reset specification.
-- Verification guide and exact commands.
-- Implementation constraints if topology or pins change.
-
-Keep implemented behavior separate from proposals and from unverified
-electrical/physical assumptions.
+Update `doc/SOC_ARCHITECTURE.md`, `hw/auriga/doc/README.md`, the generated address
+map (regenerate), `hw/system/doc/README.md`, the TileLink guide, implementation
+READMEs and exact commands. Keep implemented behavior separate from proposals and
+from unverified electrical or physical assumptions.
 
 ## Review checklist
 
-- [ ] Every block is connected to the intended host/device slot.
-- [ ] Address windows and masks match RTL.
-- [ ] Internal reserved windows do not overlap external devices.
+- [ ] The address map and interrupt numbers come from the JSON; generated files are current.
+- [ ] Every block is connected to the intended slot; windows and masks match.
+- [ ] Internal windows do not overlap external devices.
+- [ ] No pad cell or technology name in `hw/`; technology only in `implementation/`.
 - [ ] Reset assertions and releases reach the intended domains.
 - [ ] Clock topology is not implemented with illegal RTL gating.
 - [ ] Cache/DMA ownership is coherent or explicitly software-managed.
-- [ ] Interrupt and denied-access outputs are routed intentionally.
-- [ ] Wrapper pins/pads match documentation.
-- [ ] Firmware boot and wrapper smoke tests cover changed integration.
-- [ ] Verification evidence distinguishes RTL simulation from physical signoff.
+- [ ] Interrupt, denied-access and error outputs are routed intentionally.
+- [ ] Pads match `auriga_chip_pkg` and the documentation.
+- [ ] Firmware smoke and interrupt tests cover the changed integration.
+- [ ] Evidence distinguishes RTL simulation from physical signoff.
 
 ## Gotchas
 
 - Do not fix a SoC routing issue by changing only a peripheral module.
-- Do not assume a fabric with one outstanding request provides parallel throughput.
+- The crossbar runs different host/device pairs in parallel, but one request per
+  host and per device; do not assume more.
 - Do not claim cache coherence from the presence of a cache and DMA.
 - Do not represent package pins or supply pads as electrical signoff.
-- Do not duplicate the address map in many files without a source of truth.
+- Do not duplicate the address map in other files; regenerate instead.
+- A rejected access must not change state: register blocks behind `tlul_reg_adapter`
+  gate their own side effects with the condition they use for `reg_error`.
