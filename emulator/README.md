@@ -354,5 +354,5 @@ jobs:
 - [README.md](../README.md) - Main project README
 - [../doc/BUILD.md](../doc/BUILD.md) - Build documentation
 - [../sw/README.md](../sw/README.md) - Software documentation
-- [../doc/QUICKSTART.md](../doc/QUICKSTART.md) - Quick start
+- [../doc/BUILD.md](../doc/BUILD.md) - Repository build guide
 - [Verilator Docs](https://verilator.org/) - Official documentation

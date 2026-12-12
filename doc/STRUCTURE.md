@@ -2,11 +2,10 @@
 
 ## Documentation policy
 
-`doc/` is the only project-wide documentation directory at the repository
-root. This directory contains project guides and indexes. Source-adjacent
-`README.md` files explain their subsystem, while focused specifications may
-remain under that subsystem's `doc/` directory. Do not create a second root
-documentation folder.
+`doc/` contains project-wide guides and the documentation index.
+Source-adjacent `README.md` files explain subsystems, and focused specifications
+remain under each subsystem's `doc/` directory. Superseded reports belong in
+`doc/archive/` rather than in the main navigation.
 
 ## Main areas
 
@@ -25,6 +24,7 @@ documentation folder.
 | `implementation/asic/` | SKY130 ASIC implementation flow and constraints |
 | `implementation/fpga/` | FPGA implementation support |
 | `scripts/`, `tools/` | Build and development utilities |
+| `doc/archive/` | Historical reports retained only for provenance |
 
 Build outputs and generated implementation results are not documentation
 sources. Refer to the relevant README or guide before relying on a generated
@@ -37,3 +37,4 @@ artifact or a flow result.
 - [TileLink SoC integration guide](TILELINK_SOC_GUIDE.md)
 - [Project graph](PROJECT_GRAPH.md)
 - [Contribution guide](CONTRIBUTING.md)
+- [Documentation archive](archive/README.md)

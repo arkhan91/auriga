@@ -1,37 +1,49 @@
 # Auriga documentation
 
-This is the single project-wide documentation directory. Start here to find
-the overview, build instructions, architecture notes, verification guidance,
-and hardware/implementation references. Module-level READMEs next to source
-remain the authoritative interface and behavior references for those blocks.
+Use this index to find project-wide guides. Subsystem READMEs and specifications
+remain the authoritative references for RTL behavior, interfaces, and verification.
 
-## Start here
+## Choose a task
 
-| Topic | Document |
+| I want to... | Start with |
 | --- | --- |
-| Project overview | [Repository README](../README.md) |
-| Full build commands and prerequisites | [Build guide](BUILD.md) |
-| Core integration instructions | [Core README](../hw/core/README.md) |
-| Core architecture and implementation contract | [Core design specification](../hw/core/doc/RV32IMCSR_SPEC.md) |
-| Core verification scope and evidence | [Core verification specification](../hw/core/doc/CORE_VERIFICATION_SPEC.md) |
-| Historical implementation snapshot | [Implementation summary](IMPLEMENTATION_SUMMARY.md) |
-| SoC integration, address map, and bus profile | [TileLink SoC guide](TILELINK_SOC_GUIDE.md) |
-| Clock and reset behavior | [System/CRU guide](../hw/system/doc/README.md) |
-| DMA interface and programming model | [DMA specification](../hw/dma/doc/TLUL_DMA_SPEC.md) |
-| Project directory layout | [Structure guide](STRUCTURE.md) |
-| Contribution workflow | [Contributing](CONTRIBUTING.md) |
-| RTL, SoC, and firmware relationships | [Project graph](PROJECT_GRAPH.md) |
+| Understand the repository | [Project overview](../README.md) |
+| Locate files and documentation | [Repository structure](STRUCTURE.md) |
+| Build or run a simulation | [Build guide](BUILD.md) |
+| Understand the integrated SoC | [TileLink SoC guide](TILELINK_SOC_GUIDE.md) |
+| Trace RTL, firmware, and test relationships | [Project graph](PROJECT_GRAPH.md) |
+| Integrate or modify hardware | [Core README](../hw/core/README.md), [system README](../hw/system/doc/README.md), or [subsystem index](../hw/) |
+| Review verification scope | [Core verification specification](../hw/core/doc/CORE_VERIFICATION_SPEC.md) |
+| Run software or firmware | [Software README](../sw/README.md) and [emulator README](../emulator/README.md) |
+| Prepare ASIC or FPGA implementation | [Implementation README](../implementation/README.md) |
+| Contribute changes | [Contributing guide](CONTRIBUTING.md) |
 
-## Subsystem and flow references
+## Core and SoC references
 
-- [Auriga wrapper integration guide](../hw/auriga/doc/README.md)
-- [CPU core README](../hw/core/README.md) and [core specification](../hw/core/doc/RV32IMCSR_SPEC.md)
-- [TileLink implementation README](../hw/interconnects/tilelink/README.md), [protocol profile](../hw/interconnects/tilelink/doc/TILELINK_UL_PROFILE.md), and [generator guide](../hw/interconnects/tilelink/doc/GENERATOR.md)
-- [DMA README](../hw/dma/doc/README.md) and [DMA specification](../hw/dma/doc/TLUL_DMA_SPEC.md)
-- [Software README](../sw/README.md)
-- [Emulator README](../emulator/README.md)
-- [Implementation flows](../implementation/README.md), [ASIC flow](../implementation/asic/README.md), and [FPGA flow](../implementation/fpga/README.md)
+- Core: [integration README](../hw/core/README.md),
+  [design specification](../hw/core/doc/RV32IMCSR_SPEC.md),
+  and [verification specification](../hw/core/doc/CORE_VERIFICATION_SPEC.md)
+- Integrated wrapper: [wrapper README](../hw/auriga/doc/README.md)
+- TileLink: [implementation README](../hw/interconnects/tilelink/README.md),
+  [protocol profile](../hw/interconnects/tilelink/doc/TILELINK_UL_PROFILE.md),
+  and [generator guide](../hw/interconnects/tilelink/doc/GENERATOR.md)
+- DMA: [DMA README](../hw/dma/doc/README.md) and
+  [programming specification](../hw/dma/doc/TLUL_DMA_SPEC.md)
+- Implementation: [ASIC flow](../implementation/asic/README.md) and
+  [FPGA flow](../implementation/fpga/README.md)
 
-Links in this index are relative to this file and point to the checked-in
-source documentation. Verification results must be read with the scope and
-limitations stated by each test and flow.
+## Documentation rules
+
+- Put subsystem interfaces and behavior in a README or `doc/` directory beside
+  the relevant source.
+- Keep [BUILD.md](BUILD.md) for repository-wide setup and reproducible commands.
+- Link to source-backed status and test evidence; do not duplicate it.
+- Move superseded reports to [archive/](archive/) and label them as historical.
+- Generated build outputs and implementation artifacts are not source
+  documentation.
+
+## Archived material
+
+Older implementation reports and quick references remain in
+[archive/](archive/) for provenance. They are not maintained guidance and must
+not override the subsystem documentation linked above.

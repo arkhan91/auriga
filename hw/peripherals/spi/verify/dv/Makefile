@@ -34,30 +34,30 @@ build: check-uvm
 	mkdir -p "$(BUILD_DIR)" results
 	$(VERILATOR) --binary --build-jobs $(BUILD_JOBS) --timing --assert --coverage --trace \
 		-Wno-fatal -DUVM_NO_DPI +incdir+"$(UVM_SRC)" +incdir+. \
-		--top-module spi_uvm_tb --Mdir "$(BUILD_DIR)" \
-		"$(TLUL_PKG)" interfaces/spi_uvm_if.sv "$(UVM_PKG)" env/spi_uvm_pkg.sv \
-		$(RTL) tb/spi_uvm_tb.sv
+		--top-module i2c_uvm_tb --Mdir "$(BUILD_DIR)" \
+		"$(TLUL_PKG)" interfaces/i2c_uvm_if.sv "$(UVM_PKG)" env/i2c_uvm_pkg.sv \
+		$(RTL) tb/i2c_uvm_tb.sv
 
 # Alias for running the default regression/smoke test
 test: smoke
 
-# Build (if needed) and execute the SPI smoke test via the runner script
+# Build (if needed) and execute the I2C smoke test via the runner script
 smoke: build
-	bash "$(RUNNER)" spi_smoke_test "$(SIM)"
+	bash "$(RUNNER)" i2c_smoke_test "$(SIM)"
 
 # Run smoke test and print a summary + hierarchy coverage report
 coverage: smoke
-	verilator_coverage --report summary,hier results/spi_smoke_test.coverage.dat
+	verilator_coverage --report summary,hier results/i2c_smoke_test.coverage.dat
 
 # Run smoke test with +WAVE enabled to dump VCD waveform output
 wave: build
-	bash "$(RUNNER)" spi_smoke_test "$(SIM)" +WAVE
-	@echo "Waveform written to results/spi_uvm_tb.vcd"
+	bash "$(RUNNER)" i2c_smoke_test "$(SIM)" +WAVE
+	@echo "Waveform written to results/i2c_uvm_tb.vcd"
 
 # Generate waveform (if out of date) and open it in GTKWave
 view-wave: wave
-	@command -v gtkwave >/dev/null 2>&1 || { echo "GTKWave not found. Install gtkwave in WSL or open results/spi_uvm_tb.fst with another FST viewer."; exit 1; }
-	gtkwave results/spi_uvm_tb.vcd
+	@command -v gtkwave >/dev/null 2>&1 || { echo "GTKWave not found. Install gtkwave in WSL or open results/i2c_uvm_tb.fst with another FST viewer."; exit 1; }
+	gtkwave results/i2c_uvm_tb.vcd
 
 # Remove compiled Verilator build artifacts
 clean:

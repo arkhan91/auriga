@@ -89,7 +89,7 @@ Verilator harness, and checks for `RISCV_SMOKE_PASS`.
 
 ### 5. View Documentation
 ```bash
-open doc/QUICKSTART.md      # Quick reference
+open doc/BUILD.md           # Build and run guide
 open hw/core/doc/RV32IMCSR_SPEC.md  # Core architecture
 ```
 
@@ -99,11 +99,10 @@ open hw/core/doc/RV32IMCSR_SPEC.md  # Core architecture
 
 | Document | Purpose |
 |----------|---------|
-| [QUICKSTART.md](doc/QUICKSTART.md) | Historical setup notes (see warning in document) |
+| [Build guide](doc/BUILD.md) | Prerequisites and reproducible build commands |
 | [Core integration guide](hw/core/README.md) | Core port wiring, memory contract, and debug integration |
 | [Core design specification](hw/core/doc/RV32IMCSR_SPEC.md) | Authoritative core behavior and interface contract |
 | [Core verification specification](hw/core/doc/CORE_VERIFICATION_SPEC.md) | Verification scope, commands, requirements, and current evidence |
-| [IMPLEMENTATION_SUMMARY.md](doc/IMPLEMENTATION_SUMMARY.md) | Feature summary & status |
 | [doc/BUILD.md](doc/BUILD.md) | Detailed build instructions |
 | [doc/PROJECT_GRAPH.md](doc/PROJECT_GRAPH.md) | RTL, SoC, and firmware verification graph |
 | [implementation/README.md](implementation/README.md) | ASIC LibreLane and FPGA implementation setup |
@@ -375,7 +374,7 @@ Contributions welcome! Please see [doc/CONTRIBUTING.md](doc/CONTRIBUTING.md) for
 ## 📞 Support
 
 For issues, questions, or suggestions:
-1. Check [doc/QUICKSTART.md](doc/QUICKSTART.md) for common issues
+1. Check [doc/BUILD.md](doc/BUILD.md) for common build issues
 2. Review [doc/BUILD.md](doc/BUILD.md) for build problems
 3. See [doc/STRUCTURE.md](doc/STRUCTURE.md) for project organization
 
