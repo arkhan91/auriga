@@ -16,17 +16,19 @@ the non-standard Xauriga extension.
 
 | Group | Instructions | Status |
 |---|---|---|
-| RV32I base | LUI, AUIPC, JAL, JALR, BEQ, BNE, BLT, BGE, BLTU, BGEU, LB, LH, LW, LBU, LHU, SB, SH, SW, ADDI, SLTI, SLTIU, XORI, ORI, ANDI, SLLI, SRLI, SRAI, ADD, SUB, SLL, SLT, SLTU, XOR, SRL, SRA, OR, AND | Implemented, passes riscv-tests `rv32ui` |
-| M | MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU | Implemented when `M_EXT_EN = 1`, passes `rv32um` |
-| Zicsr | CSRRW, CSRRS, CSRRC, CSRRWI, CSRRSI, CSRRCI | Implemented, machine-mode CSR set |
-| System | ECALL, EBREAK, MRET, WFI | Implemented; WFI executes as a no-op |
-| MISC-MEM | FENCE, FENCE.I | Decoded, execute as no-ops |
+| RV32I base | LUI, AUIPC, JAL, JALR, BEQ, BNE, BLT, BGE, BLTU, BGEU, LB, LH, LW, LBU, LHU, SB, SH, SW, ADDI, SLTI, SLTIU, XORI, ORI, ANDI, SLLI, SRLI, SRAI, ADD, SUB, SLL, SLT, SLTU, XOR, SRL, SRA, OR, AND | Implemented in every profile, passes riscv-tests `rv32ui`. With `RV32E_EN` only `x0`..`x15` exist (RV32E) |
+| M | MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU | `M_LEVEL = 2` (medium, performance, full profiles): all eight, passes `rv32um`. `M_LEVEL = 1` (Zmmul): the four multiplies only. `M_LEVEL = 0`: none |
+| Zicsr | CSRRW, CSRRS, CSRRC, CSRRWI, CSRRSI, CSRRCI | Implemented when `ZICSR_EN` is set (every profile except smallest), machine-mode CSR set |
+| System | ECALL, EBREAK, MRET, WFI | ECALL and EBREAK exist in every profile; MRET and WFI need Zicsr. WFI executes as a no-op. Without Zicsr ECALL and EBREAK stop the core (see [`configuration.md`](configuration.md#4-exceptions-without-zicsr)) |
+| MISC-MEM | FENCE, FENCE.I | FENCE always, as a no-op; FENCE.I is decoded (as a no-op) only when Zicsr is present |
 | Xauriga | AUR.ABS, AUR.MIN, AUR.MAX, AUR.MINU, AUR.MAXU, AUR.CLZ, AUR.CNT, AUR.REV8 | Implemented when `XAURIGA_EN = 1` |
 | Not implemented | C (compressed), A, F, D, B, Zifencei semantics, S/U modes, SRET | Reserved encodings trap as illegal instructions |
 
-`misa` reads `0x40801100` with both options on (MXL = 1, I, M, X). The core has
-`XLEN = 32`, 32 integer registers (`x0` is hard-wired to zero), a fixed 32-bit
-instruction length (`IALIGN = 32`) and little-endian memory access.
+Which of these exist depends on the core profile and knobs; see
+[`configuration.md`](configuration.md). `misa` reads `0x40801100` with the performance or
+full profile (MXL = 1, I, M, X). The core has `XLEN = 32`, 32 integer registers (16 with
+RV32E; `x0` is hard-wired to zero), a fixed 32-bit instruction length (`IALIGN = 32`) and
+little-endian memory access.
 
 Every encoding not listed here is an illegal instruction: it raises an exception
 with `mcause = 2` and `mtval` = the instruction word (Section 7).
@@ -774,7 +776,7 @@ Operate on `rs1` and `rs2`. Opcode `0110011`. funct7 values other than `0000000`
 
 ### 5.6 M extension: multiply and divide
 
-R-type, opcode `0110011`, funct7 `0000001`. Built only when `M_EXT_EN = 1`. Every instruction freezes the pipeline for one cycle.
+R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1 Zmmul: multiplies only, 2 full M). Every instruction freezes the pipeline: for 1 cycle with the single-cycle unit, 33 cycles with the serial unit.
 
 #### MUL
 
@@ -789,7 +791,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built only when `M_EXT_EN = 1`. Ever
 | **Use** | Low 32 bits of the product. |
 | **Operation** | `x[rd] = (x[rs1] * x[rs2])[31:0]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. |
 
 #### MULH
 
@@ -804,7 +806,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built only when `M_EXT_EN = 1`. Ever
 | **Use** | High 32 bits of the signed x signed product. |
 | **Operation** | `x[rd] = (x[rs1] *s x[rs2])[63:32]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. |
 
 #### MULHSU
 
@@ -819,7 +821,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built only when `M_EXT_EN = 1`. Ever
 | **Use** | High 32 bits of the signed x unsigned product. |
 | **Operation** | `x[rd] = (x[rs1] *su x[rs2])[63:32]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. |
 
 #### MULHU
 
@@ -834,7 +836,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built only when `M_EXT_EN = 1`. Ever
 | **Use** | High 32 bits of the unsigned x unsigned product. |
 | **Operation** | `x[rd] = (x[rs1] *u x[rs2])[63:32]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. |
 
 #### DIV
 
@@ -849,7 +851,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built only when `M_EXT_EN = 1`. Ever
 | **Use** | Signed division, rounded toward zero. |
 | **Operation** | `x[rd] = x[rs1] /s x[rs2]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. Division by zero gives -1; `INT_MIN / -1` gives `INT_MIN`. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. Division by zero gives -1; `INT_MIN / -1` gives `INT_MIN`. |
 
 #### DIVU
 
@@ -864,7 +866,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built only when `M_EXT_EN = 1`. Ever
 | **Use** | Unsigned division. |
 | **Operation** | `x[rd] = x[rs1] /u x[rs2]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. Division by zero gives all ones. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. Division by zero gives all ones. |
 
 #### REM
 
@@ -879,7 +881,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built only when `M_EXT_EN = 1`. Ever
 | **Use** | Signed remainder (sign of the dividend). |
 | **Operation** | `x[rd] = x[rs1] %s x[rs2]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. Remainder by zero gives `rs1`; `INT_MIN % -1` gives 0. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. Remainder by zero gives `rs1`; `INT_MIN % -1` gives 0. |
 
 #### REMU
 
@@ -894,7 +896,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built only when `M_EXT_EN = 1`. Ever
 | **Use** | Unsigned remainder. |
 | **Operation** | `x[rd] = x[rs1] %u x[rs2]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles: one frozen cycle, no data dependence of the latency, and the result is forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction. Remainder by zero gives `rs1`. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. Remainder by zero gives `rs1`. |
 
 ### 5.7 Zicsr: CSR access
 
@@ -1218,7 +1220,7 @@ Auriga-specific single-cycle operations in the custom-0 opcode space (`0001011`,
 | Store | 1 + `w` | |
 | Branch, not taken | 1 | |
 | Branch taken, JAL, JALR | 4 | three squashed instructions |
-| MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU | 2 | one frozen cycle; no use penalty |
+| MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU | 2 (single-cycle unit) or 34 (serial unit, medium profile) | one or 33 frozen cycles; no use penalty |
 | MRET | 3 | the next instruction executes two bubbles later |
 | ECALL, EBREAK, illegal instruction | trap | first handler instruction executes three cycles after the trapping instruction's execute slot; the trapping instruction does not retire |
 | Interrupt entry | trap | same three-cycle distance from the preempted instruction |
@@ -1247,14 +1249,15 @@ path. The instruction has no effect: it does not write `rd`, memory or a CSR.
 | Class | Illegal when |
 |---|---|
 | Opcode | not one of the opcodes in Section 3, or bits `[1:0] != 11` (compressed encodings), or custom-0 with `XAURIGA_EN = 0` |
-| OP / OP-IMM | reserved funct7 combinations, shift-immediate with non-zero upper bits, M encodings with `M_EXT_EN = 0` |
+| OP / OP-IMM | reserved funct7 combinations, shift-immediate with non-zero upper bits, multiplies with `M_LEVEL = 0`, divides and remainders with `M_LEVEL < 2` |
+| Registers | RV32E (`RV32E_EN`): any source or destination register `x16`..`x31` |
 | LOAD | funct3 `011`, `110`, `111` |
 | STORE | funct3 above `010` |
 | BRANCH | funct3 `010`, `011` |
 | JALR | funct3 not `000` |
-| SYSTEM | funct3 `100`; funct3 `000` other than ECALL, EBREAK, MRET, WFI (or with `rd`/`rs1` set) |
+| SYSTEM | funct3 `100`; funct3 `000` other than ECALL, EBREAK, MRET, WFI (or with `rd`/`rs1` set); without Zicsr: every CSR instruction, MRET and WFI |
 | CSR | unknown address, write to a read-only CSR |
-| MISC-MEM | funct3 above `001` |
+| MISC-MEM | funct3 above `001`; without Zicsr also FENCE.I (funct3 `001`) |
 | Xauriga | `funct7 != 0`; unary operation with `rs2 != 0` |
 
 The directed test [`illegal_inst.S`](../verify/compliance/isa/directed/illegal_inst.S)

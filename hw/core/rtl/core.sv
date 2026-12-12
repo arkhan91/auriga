@@ -5,28 +5,38 @@
 File name     : core.sv
 Project       : Auriga
 Language      : SystemVerilog
-Description   : Auriga RISC-V core: RV32I + M + Zicsr, machine mode, five-stage pipeline
-                (fetch, decode, execute, memory, writeback).
+Description   : Auriga RISC-V core: configurable RV32I/RV32E base with optional Zicsr,
+                Zicntr, M (or Zmmul), Xauriga and machine interrupts; machine mode,
+                five-stage pipeline (fetch, decode, execute, memory, writeback).
                 - Operand forwarding and load-use hazard detection.
-                - Machine interrupts and synchronous traps (ECALL, EBREAK, illegal
-                  instruction).
+                - Without Zicsr (the smallest profile) there are no CSRs or trap return;
+                  ECALL, EBREAK and illegal instructions stop the core in the debug halt
+                  state at the faulting PC. With Zicsr they are machine-mode traps.
                 - Hardware performance monitors, halt/resume debug interface and an
                   optional retirement trace port.
                 - Separate instruction and data request/grant ports; no memory or
                   cache inside the core.
-                Parameters select the boot address, hart id, number of performance
-                counters, the M extension, the Xauriga custom instructions and the trace.
+                PROFILE selects a preset (see core_pkg); every knob below is an integer
+                where -1 (CFG_AUTO) takes the preset value and 0, 1, .. override it.
 ***************************************************************************************/
 
 import core_pkg::*; // Import package containing core-specific types and constants.
 
 module core #(
-    parameter logic [31:0] BOOT_ADDR    = 32'h0000_0000, // First instruction address after reset (word aligned)
-    parameter logic [31:0] HART_ID      = 32'h0000_0000, // Value of mhartid
-    parameter int unsigned HPM_COUNTERS = 4,             // mhpmcounter3..(2+n), 0..29
-    parameter bit          TRACE_EN     = 1'b0,          // Implement the retirement trace port
-    parameter bit          M_EXT_EN     = 1'b1,          // Multiply/divide (RV32M)
-    parameter bit          XAURIGA_EN   = 1'b1           // Custom-0 Xauriga operations
+    parameter int          PROFILE        = PROFILE_FULL,
+    parameter int          RV32E_EN       = 0,             // 1: 16 registers (RV32E)
+    parameter int          ZICSR_EN       = CFG_AUTO,      // CSRs, MRET and software traps
+    parameter int          ZICNTR_EN      = CFG_AUTO,      // mcycle, minstret and aliases
+    parameter int          IRQ_EN         = CFG_AUTO,      // machine interrupts (needs Zicsr)
+    parameter int          M_LEVEL        = CFG_AUTO,      // 0 none, 1 Zmmul, 2 full M
+    parameter int          MULDIV_STYLE   = CFG_AUTO,      // 1 single-cycle, 0 serial (32 iterations)
+    parameter int          XAURIGA_EN     = CFG_AUTO,      // custom-0 operations
+    parameter int          HPM_COUNTERS   = CFG_AUTO,      // mhpmcounter3..(2+n), 0..29 (needs Zicsr)
+    parameter int          REGFILE_RESET  = CFG_AUTO,      // clear the register file on reset
+    parameter logic [31:0] TRAP_ADDR      = 32'h0000_0000, // mtvec reset value: the trap handler address
+    parameter logic [31:0] BOOT_ADDR      = 32'h0000_0000, // First instruction address after reset (word aligned)
+    parameter logic [31:0] HART_ID        = 32'h0000_0000, // Value of mhartid
+    parameter bit          TRACE_EN       = 1'b0           // Implement the retirement trace port
 )(
     input  logic         clk_i,
     input  logic         arst_ni,
@@ -66,6 +76,32 @@ module core #(
     output trace_t       trace_o
 );
 
+    // ------------------------------------------------------------------
+    // Resolved configuration: explicit knob, else the PROFILE preset (core_pkg).
+    // ------------------------------------------------------------------
+    localparam bit          CFG_ZICSR   = cfg_zicsr(ZICSR_EN, PROFILE) != 0;
+    localparam bit          CFG_ZICNTR  = cfg_zicntr(ZICNTR_EN, PROFILE) != 0;
+    localparam bit          CFG_IRQ     = cfg_irq(IRQ_EN, PROFILE) != 0;
+    localparam int unsigned CFG_M_LEVEL = cfg_m_level(M_LEVEL, PROFILE);
+    localparam int unsigned CFG_STYLE   = cfg_muldiv_style(MULDIV_STYLE, PROFILE);
+    localparam bit          CFG_XAURIGA = cfg_xauriga(XAURIGA_EN, PROFILE) != 0;
+    localparam int unsigned CFG_HPM     = cfg_hpm(HPM_COUNTERS, PROFILE);
+    localparam bit          CFG_REGRST  = cfg_regfile_reset(REGFILE_RESET, PROFILE) != 0;
+    localparam bit          CFG_RV32E   = RV32E_EN != 0;
+
+    if (PROFILE < PROFILE_SMALLEST || PROFILE > PROFILE_FULL) begin : gen_bad_profile
+        $error("core: PROFILE must be 0 (smallest) .. 4 (full)");
+    end
+    if (CFG_M_LEVEL > 2 || CFG_HPM > HPM_MAX_COUNTERS) begin : gen_bad_range
+        $error("core: M_LEVEL must be 0..2 and HPM_COUNTERS 0..%0d", HPM_MAX_COUNTERS);
+    end
+    if (!CFG_ZICSR && (CFG_IRQ || CFG_ZICNTR || CFG_HPM != 0)) begin : gen_bad_zicsr
+        $error("core: interrupts, Zicntr and performance counters need Zicsr");
+    end
+    if (TRAP_ADDR[1:0] != 2'b00) begin : gen_bad_trap_addr
+        $error("core: TRAP_ADDR must be word aligned");
+    end
+
     // Pipeline Registers and Control Signals
     logic [31:0] pc_fetch, pc_dec;
     logic [31:0] instruction_pc;
@@ -82,6 +118,7 @@ module core #(
     logic        debug_fetch_enable;
     logic        debug_resume_fetch;
     logic        debug_gpr_write_enable;
+
 
     logic [4:0]  rs1_hazard_addr;    // Registers read by the instruction in the fetch register
     logic [4:0]  rs2_hazard_addr;
@@ -140,14 +177,36 @@ module core #(
                       !pipeline_stall && !branch_redirect;
     assign trap_cause = irq_take ? exc_cause_t'(irq_code) : exc_cause;
     assign trap_redirect = exception || irq_take || mret;
-    assign trap_target = mret ? csr_mepc : trap_vector;
+    assign trap_target = CFG_ZICSR ? (mret ? csr_mepc : trap_vector) : exc_pc;
 
     assign debug_pc_o = pc_fetch;
+
+    // Without Zicsr a synchronous exception has no handler: the core stops in the debug
+    // halt state with pc at the faulting instruction until the debugger resumes it.
+    // Instructions older than the fault complete; younger ones are squashed and the
+    // fetch of the sequential path is dropped.
+    logic exception_halt_q;
+
+    if (!CFG_ZICSR) begin : gen_exception_halt
+        always_ff @(posedge clk_i or negedge arst_ni) begin
+            if (!arst_ni)
+                exception_halt_q <= 1'b0;
+            else if (debug_resume_fetch)
+                exception_halt_q <= 1'b0;
+            else if (exception)
+                exception_halt_q <= 1'b1;
+        end
+    end else begin : gen_no_exception_halt
+        assign exception_halt_q = 1'b0;
+    end
+
+    logic exception_hold;
+    assign exception_hold = !CFG_ZICSR && (exception || exception_halt_q);
 
     core_debug_control u_core_debug_control (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
-        .halt_req_i(debug_halt_req_i),
+        .halt_req_i(debug_halt_req_i || exception_hold),
         .resume_i(debug_resume_i),
         .fetch_busy_i(debug_fetch_busy_i),
         .instruction_valid_i(instruction_valid),
@@ -170,8 +229,8 @@ module core #(
         .clk_i(clk_i),
         .arst_ni(arst_ni),
         .stall_i(fetch_stall),
-        .fetch_enable_i(debug_fetch_enable),
-        .fetch_pending_i(debug_fetch_busy_i),
+        .fetch_enable_i(debug_fetch_enable && !exception_hold),
+        .fetch_pending_i(debug_fetch_busy_i && !exception_hold),
         .debug_resume_i(debug_resume_fetch),
         .debug_resume_pc_i(debug_resume_pc_i),
         .inst_req_o(inst_req_o),
@@ -192,8 +251,11 @@ module core #(
 
     // Decode Unit - instruction decoder (register file read, immediate generation)
     core_decoder_rv32m #(
-        .M_EXT_EN(M_EXT_EN),
-        .XAURIGA_EN(XAURIGA_EN)
+        .M_LEVEL(CFG_M_LEVEL),
+        .XAURIGA_EN(CFG_XAURIGA),
+        .RV32E_EN(CFG_RV32E),
+        .ZICSR_EN(CFG_ZICSR),
+        .REGFILE_RESET(CFG_REGRST)
     ) u_core_decoder (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
@@ -249,8 +311,9 @@ module core #(
 
     // Execute Unit with Forwarding
     core_execution #(
-        .M_EXT_EN(M_EXT_EN),
-        .XAURIGA_EN(XAURIGA_EN)
+        .M_LEVEL(CFG_M_LEVEL),
+        .MULDIV_STYLE(CFG_STYLE),
+        .XAURIGA_EN(CFG_XAURIGA)
     ) u_core_execution (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
@@ -339,37 +402,50 @@ module core #(
     end
 
     // CSR Unit
-    csr_unit #(
-        .HART_ID(HART_ID),
-        .M_EXT_EN(M_EXT_EN),
-        .XAURIGA_EN(XAURIGA_EN),
-        .HPM_COUNTERS(HPM_COUNTERS)
-    ) u_csr_unit (
-        .clk_i(clk_i),
-        .arst_ni(arst_ni),
-        .csr_en_i(csr_en),
-        .csr_op_i(csr_op),
-        .csr_addr_i(csr_addr),
-        .csr_write_i(csr_write),
-        .csr_wdata_i(csr_wdata),
-        .csr_rdata_o(csr_rdata),
-        .csr_illegal_o(csr_illegal),
-        .exception_i(exception || irq_take),
-        .exc_interrupt_i(irq_take),
-        .exc_cause_i(trap_cause),
-        .exc_pc_i(exc_pc),
-        .exc_tval_i(exc_tval),
-        .mret_i(mret),
-        .trap_vector_o(trap_vector),
-        .mepc_o(csr_mepc),
-        .interrupt_pending_o(irq_pending),
-        .interrupt_code_o(irq_code),
-        .ext_interrupt_i(irq_external_i),
-        .timer_interrupt_i(irq_timer_i),
-        .sw_interrupt_i(irq_software_i),
-        .retire_i(retire),
-        .hpm_event_i(hpm_event)
-    );
+    if (CFG_ZICSR) begin : gen_csr
+        csr_unit #(
+            .HART_ID(HART_ID),
+            .M_LEVEL(CFG_M_LEVEL),
+            .XAURIGA_EN(CFG_XAURIGA),
+            .RV32E_EN(CFG_RV32E),
+            .ZICNTR_EN(CFG_ZICNTR),
+            .IRQ_EN(CFG_IRQ),
+            .TRAP_ADDR(TRAP_ADDR),
+            .HPM_COUNTERS(CFG_HPM)
+        ) u_csr_unit (
+            .clk_i(clk_i),
+            .arst_ni(arst_ni),
+            .csr_en_i(csr_en),
+            .csr_op_i(csr_op),
+            .csr_addr_i(csr_addr),
+            .csr_write_i(csr_write),
+            .csr_wdata_i(csr_wdata),
+            .csr_rdata_o(csr_rdata),
+            .csr_illegal_o(csr_illegal),
+            .exception_i(exception || irq_take),
+            .exc_interrupt_i(irq_take),
+            .exc_cause_i(trap_cause),
+            .exc_pc_i(exc_pc),
+            .exc_tval_i(exc_tval),
+            .mret_i(mret),
+            .trap_vector_o(trap_vector),
+            .mepc_o(csr_mepc),
+            .interrupt_pending_o(irq_pending),
+            .interrupt_code_o(irq_code),
+            .ext_interrupt_i(irq_external_i),
+            .timer_interrupt_i(irq_timer_i),
+            .sw_interrupt_i(irq_software_i),
+            .retire_i(retire),
+            .hpm_event_i(hpm_event)
+        );
+    end else begin : gen_no_csr
+        assign csr_rdata = '0;
+        assign csr_illegal = 1'b0;
+        assign trap_vector = '0;
+        assign csr_mepc = '0;
+        assign irq_pending = 1'b0;
+        assign irq_code = '0;
+    end
 
     // Retirement trace
     core_trace #(

@@ -15,8 +15,16 @@ CC = $(CROSS_COMPILE)gcc
 OBJCOPY = $(CROSS_COMPILE)objcopy
 OBJDUMP = $(CROSS_COMPILE)objdump
 
-# Compilation flags for RV32IM (the core has no compressed-instruction support)
-CFLAGS = -march=rv32im_zicsr -mabi=ilp32 -O2
+# The ISA follows the core profile the software runs on (scripts/core_profiles.py):
+#   make CORE_PROFILE=smallest|small|medium|performance|full [CORE_RV32E=1]
+# The default is the SoC default, the performance profile (RV32IM + Zicsr). The core has
+# no compressed-instruction support. The smallest profile has no CSRs, so the programs
+# that need them (soc_irq, benchmarks using counters) do not build for it.
+CORE_PROFILE ?= performance
+CORE_RV32E ?= 0
+PYTHON ?= python3
+CORE_ISA := $(shell $(PYTHON) ../../scripts/core_profiles.py $(CORE_PROFILE) $(if $(filter 1,$(CORE_RV32E)),--rv32e) --march)
+CFLAGS = $(CORE_ISA) -O2
 CFLAGS += -ffreestanding -nostdlib -Wall -Wextra
 
 # Simple approach flags (no linker script, just freestanding)
@@ -137,7 +145,7 @@ soc_smoke.mem: soc_smoke.bin $(HEX2MEM)
 # core has no compressed instructions, so -march must not include C.
 soc_irq.elf: core_smoke.S auriga_soc_irq.c link.ld ../include/auriga_soc_regs.h | check_toolchain
 	@echo "[IRQ] Building SoC interrupt firmware..."
-	$(CC) $(CFLAGS_LD) -march=rv32im_zicsr -I../include -o $@ core_smoke.S auriga_soc_irq.c
+	$(CC) $(CFLAGS_LD) -I../include -o $@ core_smoke.S auriga_soc_irq.c
 
 soc_irq.bin: soc_irq.elf
 	$(OBJCOPY) -O binary $< $@

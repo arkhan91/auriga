@@ -13,6 +13,20 @@ Status of everything here is simulation only.
 | `auriga_reset_ctrl` | [`rtl/auriga_reset_ctrl.sv`](../rtl/auriga_reset_ctrl.sv) | Reset synchronizer and software reset domains |
 | `auriga_irq_ctrl` | [`rtl/auriga_irq_ctrl.sv`](../rtl/auriga_irq_ctrl.sv) | PLIC-style interrupt controller |
 
+## Core configuration
+
+`auriga_tlul_soc` and `auriga_core_complex` pass the core configuration through the
+`CORE_PROFILE` parameter (0 smallest, 1 small, 2 medium, 3 performance, 4 full; the
+default is `performance`, which matches the previous SoC configuration except for eight
+instead of four event counters) and the `CORE_*` knobs that override it
+(`CORE_RV32E_EN`, `CORE_ZICSR_EN`, `CORE_M_LEVEL`, `CORE_TRAP_ADDR` and others; `-1`
+keeps the profile value). All profiles have the same bus ports and address map. Software
+must be built for the profile (`python3 scripts/core_profiles.py <profile> [--rv32e]
+--march`); the smallest profile has no CSRs, so it cannot run the interrupt firmware, and
+an exception stops the core until the JTAG debug module resumes it. The profiles, knobs
+and their verification are specified in
+[`hw/core/doc/configuration.md`](../../core/doc/configuration.md).
+
 Register offsets are defined in RTL (`OFF_*`) and in
 [`data/syscon_regs.json`](../data/syscon_regs.json) and
 [`data/irq_ctrl_regs.json`](../data/irq_ctrl_regs.json); a unit test keeps the two
@@ -107,6 +121,7 @@ From the repository root:
 make -C hw/system/verilator_tb syscon-test irq-ctrl-test platform-smoke
 make -C hw/system/verilator_tb soc-smoke soc-irq asic-wrapper-smoke jtag-debug-test
 make -C hw/system/verilator_tb test          # everything above + check-generated
+make -C hw/core/verify isa-soc               # riscv-tests through the SoC, every core profile
 ```
 
 - `syscon-test`: reset defaults and release sequencing, ID/version/config, status,

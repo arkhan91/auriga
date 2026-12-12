@@ -29,6 +29,57 @@ package core_pkg;
     typedef logic [DataWidth-1:0] data_t;
 
     // ---------------------------------
+    // Configuration profiles and knob resolution
+    //
+    // Each configuration knob of the core is an integer. A value >= 0 selects that
+    // setting explicitly; CFG_AUTO (-1) takes the value from the PROFILE preset.
+    //
+    //                  smallest small  medium performance full
+    //   Zicsr (traps)      0       1      1       1         1
+    //   Zicntr             0       0      1       1         1
+    //   machine IRQs       0       1      1       1         1
+    //   M level            0       0      2       2         2    (0 none, 1 Zmmul, 2 M)
+    //   M datapath         -       -    serial  1-cycle   1-cycle
+    //   Xauriga            0       0      0       1         1
+    //   HPM counters       0       0      2       8        29
+    //   register reset     0       0      0       1         1
+    //
+    // RV32E_EN (16 registers) is a knob, not part of a preset: it applies to any profile.
+    // scripts/core_profiles.py holds the same table for software and verification flows.
+    // ---------------------------------
+    localparam int PROFILE_SMALLEST    = 0;
+    localparam int PROFILE_SMALL       = 1;
+    localparam int PROFILE_MEDIUM      = 2;
+    localparam int PROFILE_PERFORMANCE = 3;
+    localparam int PROFILE_FULL        = 4;
+
+    localparam int CFG_AUTO = -1;
+
+    function automatic int cfg_pick(input int override_value, input int profile,
+                                    input int v_smallest, input int v_small,
+                                    input int v_medium, input int v_perf, input int v_full);
+        if (override_value >= 0)
+            return override_value;
+        case (profile)
+            PROFILE_SMALLEST:    return v_smallest;
+            PROFILE_SMALL:       return v_small;
+            PROFILE_MEDIUM:      return v_medium;
+            PROFILE_PERFORMANCE: return v_perf;
+            default:             return v_full;
+        endcase
+    endfunction
+
+    // The preset table, one function per knob (smallest, small, medium, performance, full).
+    function automatic int cfg_zicsr(input int o, input int p);        return cfg_pick(o, p, 0, 1, 1, 1, 1);   endfunction
+    function automatic int cfg_zicntr(input int o, input int p);       return cfg_pick(o, p, 0, 0, 1, 1, 1);   endfunction
+    function automatic int cfg_irq(input int o, input int p);          return cfg_pick(o, p, 0, 1, 1, 1, 1);   endfunction
+    function automatic int cfg_m_level(input int o, input int p);      return cfg_pick(o, p, 0, 0, 2, 2, 2);   endfunction
+    function automatic int cfg_muldiv_style(input int o, input int p); return cfg_pick(o, p, 0, 0, 0, 1, 1);   endfunction
+    function automatic int cfg_xauriga(input int o, input int p);      return cfg_pick(o, p, 0, 0, 0, 1, 1);   endfunction
+    function automatic int cfg_hpm(input int o, input int p);          return cfg_pick(o, p, 0, 0, 2, 8, 29);  endfunction
+    function automatic int cfg_regfile_reset(input int o, input int p); return cfg_pick(o, p, 0, 0, 0, 1, 1);  endfunction
+
+    // ---------------------------------
     // Opcodes (instruction bits [6:0]; bits [1:0] are always 2'b11)
     // ---------------------------------
     typedef enum logic [OpcodeWidth-1:0] {

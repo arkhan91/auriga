@@ -16,8 +16,11 @@ Description   : Instruction decoder and register-file read stage for the RV32IM 
 import core_pkg::*;
 
 module core_decoder_rv32m #(
-    parameter bit M_EXT_EN   = 1'b1,    // Decode the M extension (otherwise illegal)
-    parameter bit XAURIGA_EN = 1'b1     // Decode the Xauriga custom-0 operations
+    parameter int unsigned M_LEVEL      = 2,        // 0 none, 1 multiply only (Zmmul), 2 full M
+    parameter bit          XAURIGA_EN   = 1'b1,     // Decode the Xauriga custom-0 operations
+    parameter bit          RV32E_EN     = 1'b0,     // 16 registers: x16..x31 operands are illegal
+    parameter bit          ZICSR_EN     = 1'b1,     // CSR instructions, MRET, WFI and FENCE.I
+    parameter bit          REGFILE_RESET = 1'b1     // Clear the register file on reset
 ) (
     input  logic                  clk_i,              // Clock signal
     input  logic                  arst_ni,            // Asynchronous reset (active low)
@@ -78,8 +81,11 @@ module core_decoder_rv32m #(
     assign mem_op    = mem_op_t'(instruction_i[14:12]);
     assign branch_op = branch_op_t'(instruction_i[14:12]);
 
-    // M extension: check funct7 = 0000001, opcode = 0110011
-    assign is_mul_div = M_EXT_EN && (instruction_i[31:25] == 7'b0000001) && (opcode == OP_TYPE);
+    // M extension: check funct7 = 0000001, opcode = 0110011. Multiply instructions need
+    // M_LEVEL >= 1 (Zmmul); divide and remainder (funct3[2] set) need the full M (2).
+    logic m_encoding;
+    assign m_encoding = (M_LEVEL > 0) && (instruction_i[31:25] == 7'b0000001) && (opcode == OP_TYPE);
+    assign is_mul_div = m_encoding && (M_LEVEL > 1 || !instruction_i[14]);
 
     // Determine M operation type
     always_comb begin
@@ -171,7 +177,10 @@ module core_decoder_rv32m #(
     // ========================
     // Register File Instantiation
     // ========================
-    core_regfile u_core_regfile (
+    core_regfile #(
+        .NUM_REGISTERS(RV32E_EN ? 16 : 32),
+        .RESET(REGFILE_RESET)
+    ) u_core_regfile (
         .clk_i       (clk_i),
         .arst_ni     (arst_ni),
         .stall_i     (stall_i),
@@ -453,7 +462,7 @@ module core_decoder_rv32m #(
                                     core_ctrl_d.illegal_inst = 1'b0;
                                 end
                                 // WFI: there is no sleep state, so it executes as a no-op.
-                                12'h105: core_ctrl_d.illegal_inst = 1'b0;
+                                12'h105: core_ctrl_d.illegal_inst = !ZICSR_EN;
                                 default: ;
                             endcase
                         end
@@ -508,7 +517,8 @@ module core_decoder_rv32m #(
             // reordering and no instruction cache. Other funct3 values are reserved.
             FENCE: begin
                 alu_ctrl.alu_sel = 1'b0;
-                core_ctrl_d.illegal_inst = (instruction_i[14:12] > 3'b001);
+                core_ctrl_d.illegal_inst = ZICSR_EN ? (instruction_i[14:12] > 3'b001) :
+                                                      (instruction_i[14:12] != 3'b000);
             end
 
             // ========================
@@ -544,6 +554,19 @@ module core_decoder_rv32m #(
         core_ctrl_d.operand_ctrl = operand_ctrl;
         core_ctrl_d.operand_ctrl.rd_addr = regfile_addr.rd_addr;
         core_ctrl_d.valid = instruction_valid_i;
+
+        // RV32E has 16 registers: any instruction that names x16..x31 as a source or as
+        // the register it writes is an illegal instruction.
+        if (RV32E_EN && ((uses_rs1 && instruction_i[19]) ||
+                         (uses_rs2 && instruction_i[24]) ||
+                         (core_ctrl_d.reg_write_en && instruction_i[11])))
+            core_ctrl_d.illegal_inst = 1'b1;
+
+        // Without Zicsr there are no CSR instructions and no trap return.
+        if (!ZICSR_EN && opcode == SYSTEM_TYPE &&
+            (instruction_i[14:12] != 3'b000 || instruction_i[31:20] == 12'h302))
+            core_ctrl_d.illegal_inst = 1'b1;
+
         if (!instruction_valid_i)
             core_ctrl_d = '0;
     end

@@ -10,7 +10,10 @@
 //
 // Plusargs: +firmware=<file> +tohost=<hex> [+maxcyc=<n>]
 // Completion protocol: a store to `tohost` of 1 passes; (n << 1) | 1 fails case n.
-module tb_soc_isa;
+module tb_soc_isa #(
+    parameter int PROFILE  = core_pkg::PROFILE_PERFORMANCE,
+    parameter int RV32E_EN = 0
+);
     import tlul_pkg::*;
 
     localparam int unsigned RAM_WORDS = 16384;       // 64 KiB
@@ -37,7 +40,9 @@ module tb_soc_isa;
     auriga_tlul_soc #(
         .NUM_DMA_MASTERS(0),
         .NUM_DEVICES(1),
-        .NUM_IRQ_SOURCES(1)
+        .NUM_IRQ_SOURCES(1),
+        .CORE_PROFILE(PROFILE),
+        .CORE_RV32E_EN(RV32E_EN)
     ) u_soc (
         .clk_i(clk),
         .arst_ni(arst_n),

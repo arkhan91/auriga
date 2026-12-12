@@ -8,35 +8,56 @@ verification in [`doc/verify_spec.md`](doc/verify_spec.md).
 
 ## Integration summary
 
-`rtl/core.sv` is a five-stage, single-hart RV32IM processor with machine-mode traps
-and interrupts, separate instruction and data request/grant ports, hardware
+`rtl/core.sv` is a five-stage, single-hart processor that is configurable from a bare
+RV32I or RV32E base up to RV32IM with machine-mode traps and interrupts, hardware
 performance monitors, an optional retirement trace and the Xauriga custom
-instructions. It expects one rising-edge clock and an active-low asynchronous
+instructions. It has separate instruction and data request/grant ports. It expects one rising-edge clock and an active-low asynchronous
 reset. Reset deassertion should be synchronized to the core clock by the system
 reset controller. The core does not instantiate memories, a bus fabric, clock
 generation, or reset synchronization.
 
 The instruction path is 32-bit only and increments the fetch PC by four; there
 is no compressed-instruction support, and compressed encodings trap as illegal
-instructions. Build firmware with `-march=rv32im_zicsr -mabi=ilp32`.
-`misa` reads `0x40801100` (RV32 I, M and the non-standard X bit).
+instructions. Build firmware for the configured ISA (`python3 scripts/core_profiles.py
+<profile> [--rv32e] --march`; for the performance and full profiles
+`-march=rv32im_zicsr -mabi=ilp32`, where `misa` reads `0x40801100`).
 
-## Tuning options
+## Configuration
+
+Choose a profile with the `PROFILE` parameter; every knob can override it.
+Full reference: [`doc/configuration.md`](doc/configuration.md).
+
+| Profile | ISA | Exceptions | Counters | Multiply/divide |
+|---|---|---|---|---|
+| `smallest` | RV32I or RV32E only | Core halts at the faulting PC | 0 | none |
+| `small` | + Zicsr, machine interrupts, `MRET` | Trap to `mtvec` (reset value `TRAP_ADDR`) | 0 | none |
+| `medium` | + Zicntr, M | Trap | 2 | serial, 34 cycles |
+| `performance` | + Xauriga | Trap | 8 | single-cycle, 2 cycles |
+| `full` | same as performance | Trap | 29 | single-cycle, 2 cycles |
 
 | Parameter | Default | Effect |
 |---|---|---|
+| `PROFILE` | `PROFILE_FULL` | Preset (`PROFILE_SMALLEST`, `_SMALL`, `_MEDIUM`, `_PERFORMANCE`, `_FULL`) |
+| `RV32E_EN` | `0` | 16 registers (RV32E) |
+| `ZICSR_EN`, `ZICNTR_EN`, `IRQ_EN` | profile | CSRs and software traps; `mcycle`/`minstret`; machine interrupts |
+| `M_LEVEL` | profile | 0 none, 1 Zmmul, 2 full M |
+| `MULDIV_STYLE` | profile | 1 single-cycle, 0 serial |
+| `XAURIGA_EN` | profile | Custom-0 instructions |
+| `HPM_COUNTERS` | profile | Programmable counters `mhpmcounter3`.. (0 to 29) |
+| `REGFILE_RESET` | profile | Clear the register file on reset |
+| `TRAP_ADDR` | `32'h0` | Reset value of `mtvec` |
 | `BOOT_ADDR` | `32'h0` | Reset PC |
 | `HART_ID` | `32'h0` | `mhartid` |
-| `HPM_COUNTERS` | `4` | Programmable counters `mhpmcounter3`.. (0 to 29) |
 | `TRACE_EN` | `0` | Retirement trace port `trace_o` |
-| `M_EXT_EN` | `1` | Multiply/divide |
-| `XAURIGA_EN` | `1` | Custom-0 instructions |
+
+Integer knobs take `-1` (the default) to follow the profile. There is no compressed
+instruction option.
 
 ## Status
 
 The core passes the pinned riscv-tests `rv32ui` and `rv32um` suites and the Auriga
-directed tests (183 runs: 61 tests over 3 wait-state profiles; 57 tests through the
-TileLink bridge), covering ECALL/EBREAK/MRET, machine interrupts,
+directed tests in every profile with RV32I and RV32E (`make -C hw/core/verify profiles`,
+through the TileLink bridge with `isa-soc`), covering ECALL/EBREAK/MRET, machine interrupts,
 illegal-instruction exceptions, CSRs, performance counters, instruction timing and
 the custom instructions, plus the UVM and debug regressions. It is not certified
 fully RISC-V compliant: access faults, misaligned accesses and Zifencei are not
@@ -44,6 +65,7 @@ implemented. Details: [`doc/verify_spec.md`](doc/verify_spec.md).
 
 ```sh
 make -C hw/core/verify regress UVM_HOME=/path/to/uvm
+make -C hw/core/verify profiles          # profile and knob matrix only
 ```
 
 ## Required connections
@@ -88,6 +110,7 @@ reported by the core interface.
 - TileLink adapter used by the SoC: [`hw/interconnects/tilelink/rtl/tlul_core_bridge.sv`](../interconnects/tilelink/rtl/tlul_core_bridge.sv)
 - SoC integration and address map: [`doc/TILELINK_SOC_GUIDE.md`](../../doc/TILELINK_SOC_GUIDE.md)
 - Complete port semantics and current limitations: [`doc/riscv_spec.md`](doc/riscv_spec.md)
+- Profiles and knobs: [`doc/configuration.md`](doc/configuration.md)
 - Instruction set and latencies: [`doc/isa_reference.md`](doc/isa_reference.md)
 - CSRs and performance monitors: [`doc/csr_reference.md`](doc/csr_reference.md)
 - Verification requirements and regression status: [`doc/verify_spec.md`](doc/verify_spec.md)

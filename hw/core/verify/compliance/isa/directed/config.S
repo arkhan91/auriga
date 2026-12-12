@@ -5,13 +5,16 @@
 # (see the testbench header); this test checks that the core behaves as configured:
 #   BOOT_ADDR     first instruction address after reset
 #   HART_ID       mhartid
-#   M_EXT_EN      mul/div execute, or trap as illegal instructions; misa.M
+#   M_LEVEL       0: mul and div trap; 1 (Zmmul): mul executes, div traps; 2: both execute,
+#                 misa.M set only for 2
 #   XAURIGA_EN    custom-0 operations execute, or trap; misa.X
+#   ZICNTR_EN     mcycle, minstret and their aliases exist, or trap
+#   IRQ_EN        mie holds the three machine interrupt enables, or reads zero
 #   HPM_COUNTERS  exactly mhpmcounter3..(2+n), their upper halves and selectors exist,
 #                 and mcountinhibit implements one bit per counter
 #
-# Run it with scripts/run_core_isa_tests.py --only config and any combination of
-#   --core-param HART_ID=5 --core-param M_EXT_EN=0 --core-param XAURIGA_EN=0
+# Run it with scripts/run_core_isa_tests.py --only config and any profile or combination of
+#   --core-param HART_ID=5 --core-param M_LEVEL=1 --core-param XAURIGA_EN=0
 #   --core-param HPM_COUNTERS=0|1|29  --boot-addr 0x2000
 #
 # Registers: x3 (TESTNUM) and x7 are used by the macros. x20..x27 hold the
@@ -41,7 +44,7 @@ RVTEST_CODE_BEGIN
   li   TESTNUM, 2
   bne  x7, x21, fail             # not run under tb_core_isa
   lw   x21, 8(x20)               # HART_ID
-  lw   x22, 12(x20)              # M_EXT_EN
+  lw   x22, 12(x20)              # M_LEVEL
   lw   x23, 16(x20)              # XAURIGA_EN
   lw   x24, 20(x20)              # HPM_COUNTERS
   lw   x25, 24(x20)              # BOOT_ADDR
@@ -62,7 +65,8 @@ RVTEST_CODE_BEGIN
 
   li   TESTNUM, 5                # misa = MXL | I | M? | X?
   li   x9, 0x40000100
-  beqz x22, 1f
+  li   x7, 2
+  bne  x22, x7, 1f           # misa.M is set only for the full M, not for Zmmul
   li   x7, 0x1000
   or   x9, x9, x7
 1:
@@ -73,7 +77,7 @@ RVTEST_CODE_BEGIN
   csrr x8, misa
   bne  x8, x9, fail
 
-  # ---- multiply: executes with M_EXT_EN, otherwise an illegal instruction ----
+  # ---- multiply: executes with M_LEVEL >= 1, otherwise an illegal instruction ----
   li   TESTNUM, 6
   li   x8, 3
   li   x9, 4
@@ -97,6 +101,28 @@ mul_absent:
   lw   x7, 0(x30)
   bne  x31, x7, fail
 mul_done:
+
+  # ---- divide: executes only with the full M (level 2), otherwise an illegal instruction ----
+  li   TESTNUM, 10
+  li   x8, 12
+  li   x9, 4
+  li   x10, 0
+  mv   x27, x28
+div_site:
+  div  x10, x8, x9
+  li   x7, 2
+  beq  x22, x7, div_present
+  bnez x10, fail                 # no result written
+  addi x27, x27, 1
+  bne  x28, x27, fail
+  li   x7, 2
+  bne  x29, x7, fail
+  j    div_done
+div_present:
+  li   x7, 3
+  bne  x10, x7, fail
+  bne  x28, x27, fail
+div_done:
 
   # ---- Xauriga: executes with XAURIGA_EN, otherwise an illegal instruction ----
   li   TESTNUM, 7
@@ -133,7 +159,7 @@ aur_done:
   add  x9, x9, x10               # 3 * (29 - HPM_COUNTERS)
   bne  x8, x9, fail
 
-  # ---- mcountinhibit has CY, IR and one bit per counter ----
+  # ---- mcountinhibit has CY and IR (with Zicntr) and one bit per counter ----
   li   TESTNUM, 9
   li   x8, -1
   csrw mcountinhibit, x8
@@ -142,9 +168,38 @@ aur_done:
   sll  x9, x9, x24
   addi x9, x9, -1
   slli x9, x9, 3
+  lw   x21, 40(x20)             # ZICNTR_EN: CY and IR exist only with Zicntr
+  beqz x21, 3f
   ori  x9, x9, 5
+3:
   bne  x8, x9, fail
   csrw mcountinhibit, x0
+
+  # ---- Zicntr: mcycle, minstret and the user aliases exist exactly when ZICNTR_EN ----
+  li   TESTNUM, 11
+  lw   x21, 40(x20)
+  mv   x27, x28
+  csrr x6, mcycle
+  csrr x6, minstret
+  csrr x6, cycle
+  sub  x8, x28, x27
+  li   x9, 0
+  bnez x21, 1f
+  li   x9, 3
+1:
+  bne  x8, x9, fail
+
+  # ---- interrupts: mie keeps MSIE, MTIE and MEIE only when IRQ_EN ----
+  li   TESTNUM, 12
+  lw   x21, 44(x20)
+  li   x8, 0x888
+  csrw mie, x8
+  csrr x9, mie
+  bnez x21, 2f
+  li   x8, 0
+2:
+  bne  x9, x8, fail
+  csrw mie, x0
 
   TEST_PASSFAIL
 

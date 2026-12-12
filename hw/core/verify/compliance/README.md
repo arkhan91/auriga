@@ -31,7 +31,8 @@ python3 scripts/run_core_isa_tests.py --list-asm      # disassemble the built te
 | `--waits I:D,...` | Maximum random wait states for instruction and data ports; one run per pair |
 | `--seed`, `--max-cycles` | Reproducibility and timeout |
 | `--trace`, `--itrace` | VCD dump and per-cycle pipeline trace |
-| `--core-param NAME=VALUE` | Override `HART_ID`, `M_EXT_EN`, `XAURIGA_EN` or `HPM_COUNTERS` (core DUT; repeatable) |
+| `--profile P`, `--rv32e` | Core configuration under test: `smallest`, `small`, `medium`, `performance` or `full` (default `full` for the core, `performance` for the SoC), and the 16-register base. The runner assembles for the matching base ISA, runs only the tests that apply and checks that the RTL resolved the same configuration as `scripts/core_profiles.py` |
+| `--core-param NAME=VALUE` | Override a core knob on top of the profile: `ZICSR_EN`, `ZICNTR_EN`, `IRQ_EN`, `M_LEVEL`, `MULDIV_STYLE`, `XAURIGA_EN`, `HPM_COUNTERS`, `REGFILE_RESET`, `TRAP_ADDR` or `HART_ID` (core DUT; repeatable) |
 | `--boot-addr ADDR` | Link the tests at `ADDR` and set `BOOT_ADDR` (core DUT) |
 | `--riscv-tests`, `--riscv-tests-rev` | Existing checkout, or the pinned revision to fetch |
 
@@ -55,8 +56,9 @@ by `make -C hw/system/verilator_tb soc-irq`.
 
 **Configuration words.** The core testbench writes the wait-state settings and the
 core parameters into memory at `0x0003_FF80` (`+0` iwait, `+4` dwait, `+8` `HART_ID`,
-`+12` `M_EXT_EN`, `+16` `XAURIGA_EN`, `+20` `HPM_COUNTERS`, `+24` `BOOT_ADDR`, `+28`
-the magic `0x43464721`). `config.S`, `timing.S` and `hpm.S` read them to adapt, and are
+`+12` `M_LEVEL`, `+16` `XAURIGA_EN`, `+20` `HPM_COUNTERS`, `+24` `BOOT_ADDR`, `+28`
+the magic `0x43464721`, `+32` `RV32E_EN`, `+36` `ZICSR_EN`, `+40` `ZICNTR_EN`, `+44` `IRQ_EN`,
+`+48` `TRAP_ADDR`, `+52` `MULDIV_STYLE`). `config.S`, `timing.S` and `hpm.S` read them to adapt, and are
 therefore excluded from `--dut soc`. The directed tests are described in
 [`../../doc/verify_spec.md`](../../doc/verify_spec.md) Section 5.2.
 

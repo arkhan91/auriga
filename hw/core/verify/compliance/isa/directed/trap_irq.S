@@ -18,6 +18,19 @@
 #include "riscv_test.h"
 #include "test_macros.h"
 
+# The runner defines AURIGA_M_LEVEL (0 none, 1 Zmmul, 2 M): without the instructions the
+# loops run the same pipeline pattern with additions.
+#if AURIGA_M_LEVEL >= 1
+#define MUL_OR_ADD mul
+#else
+#define MUL_OR_ADD add
+#endif
+#if AURIGA_M_LEVEL >= 2
+#define DIV_OR_ADD div
+#else
+#define DIV_OR_ADD add
+#endif
+
 #define IRQ_BASE      0x3FF00
 #define MIE_MEIE      0x800
 #define MIE_MSIE      0x008
@@ -201,7 +214,7 @@ stress_loop:
   add  x12, x12, x10
   sw   x12, 0(x13)
   lw   x16, 0(x13)
-  mul  x17, x16, x16
+  MUL_OR_ADD x17, x16, x16
   addi x24, x24, 1
 spin:
   blt  x28, x24, spin
@@ -226,10 +239,10 @@ spin:
   sw   x12, 0(x13)
   ecall
   ecall_checked
-  mul  x16, x11, x12
+  MUL_OR_ADD x16, x11, x12
   ecall
   ecall_checked
-  div  x16, x11, x12
+  DIV_OR_ADD x16, x11, x12
   ecall
   ecall_checked
   lw   x16, 0(x13)

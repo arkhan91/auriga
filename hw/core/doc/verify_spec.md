@@ -9,7 +9,9 @@ coverage matrix is in
 
 **Status: all regressions listed below pass** on the commit that adds illegal-instruction
 exceptions, the hardware performance monitors, the retirement trace, the core tuning
-parameters and the Xauriga custom instructions (parent `4a5947f`). ISA compliance was
+parameters and the Xauriga custom instructions (parent `4a5947f`), and extended since by
+the configurable profiles (smallest, small, medium, performance, full; RV32I or RV32E),
+whose evidence is in [`configuration.md`](configuration.md#8-verification). ISA compliance was
 demonstrated for RV32I and RV32M with the pinned riscv-tests suites, and machine
 traps, interrupts, CSRs, counters, timing and the custom instructions are covered by
 directed tests. The core is **not** claimed to be fully RISC-V compliant:
@@ -18,10 +20,11 @@ debug-mode CSRs are unimplemented (Section 9).
 
 | Regression | Result |
 |---|---|
-| riscv-tests `rv32ui` (41) + `rv32um` (8) + directed (12), bare core, 3 wait-state profiles | **183 / 183** |
-| The 57 tests that do not need the core testbench (not `trap_irq`, `timing`, `hpm`, `config`), through `tlul_core_bridge` in `auriga_tlul_soc` | **57 / 57** |
-| `config.S` for `M_EXT_EN=0`, `XAURIGA_EN=0`, `HART_ID=5`, `HPM_COUNTERS` 0, 1, 29 and a combined configuration, 2 wait-state profiles each | all pass |
-| rv32ui/um subset plus `config`, `xauriga`, `illegal_inst`, `csr_access` linked at `--boot-addr 0x2000`, 2 profiles | 26 / 26 |
+| riscv-tests `rv32ui`/`rv32um` and the directed tests that apply, each of the five profiles with RV32I and RV32E, 3 wait-state settings (`make -C hw/core/verify profiles`) | **all pass** (147 to 180 runs per configuration, see `configuration.md`) |
+| Knob overrides: `HPM_COUNTERS=4` (the tests that assume four counters), `TRAP_ADDR=0x100`, Zmmul (`M_LEVEL=1`) | all pass |
+| The tests that do not need the core testbench (not `trap_irq`, `timing`, `hpm`, `config`, `trap_addr`, `halt_*`), through `tlul_core_bridge` in `auriga_tlul_soc`, each profile with RV32I (and the smallest with RV32E) | **all pass** (43 to 55 tests) |
+| `mul_div_tb`: single-cycle and serial units against an RV32M model | **13152 operations pass** |
+| rv32ui/um subset plus `config`, `xauriga`, `illegal_inst`, `csr_access` linked at `--boot-addr 0x2000` (full profile, `HPM_COUNTERS=4`, 2 wait-state settings) | 14 / 14 |
 | UVM directed suite (6 tests) | **6 / 6**, 0 UVM_ERROR / UVM_FATAL |
 | `core_tb` (arithmetic, byte/word memory, branch flush) | PASS |
 | `core_perf_tb` | PASS |
@@ -80,8 +83,9 @@ flowchart LR
 Inside Linux/WSL with Verilator 5 and (for ISA) a `riscv64-unknown-elf` toolchain:
 
 ```sh
-make -C hw/core/verify unit            # core_tb, core_perf_tb, core_debug_tb
-make -C hw/core/verify isa             # bare core, waits 0:0, 3:3, 7:5
+make -C hw/core/verify unit            # core_tb, core_perf_tb, core_debug_tb, mul_div_tb
+make -C hw/core/verify isa             # bare core, full profile, waits 0:0, 3:3, 7:5
+make -C hw/core/verify profiles        # every profile with RV32I and RV32E, plus knob overrides
 make -C hw/core/verify isa-soc         # through the TileLink bridge
 make -C hw/core/verify uvm UVM_HOME=/path/to/uvm
 make -C hw/core/verify regress UVM_HOME=/path/to/uvm   # all of the above
@@ -93,8 +97,10 @@ Parameter variants and a non-zero boot address (bare core only):
 
 ```sh
 # from the repository root
+python3 scripts/run_core_isa_tests.py --profile smallest --rv32e
+python3 scripts/run_core_isa_tests.py --profile medium --core-param M_LEVEL=1 --only zmmul,config
 python3 scripts/run_core_isa_tests.py --dut core --suites au --only config \
-        --core-param M_EXT_EN=0 --core-param XAURIGA_EN=0 --core-param HPM_COUNTERS=2
+        --core-param M_LEVEL=0 --core-param XAURIGA_EN=0 --core-param HPM_COUNTERS=2
 python3 scripts/run_core_isa_tests.py --dut core --suites ui,au --only add,lw,jal,config \
         --boot-addr 0x2000
 ```
@@ -138,7 +144,17 @@ The ISA runner clones riscv-tests on first use into the git-ignored
 | `hpm.S` | Every performance event with exact counts (loads, stores, branches, taken transfers, retire, mul/div, load-use, CSR) and zero/non-zero checks for wait events (testbench wait-state settings), exception events, several events on one counter, 64-bit carry, `mcountinhibit` per counter |
 | `timing.S` | Cycle-exact latencies of ALU, Xauriga, load, load-use, store, branch (taken/not taken), JAL, JALR, multiply, divide, CSR and a counted loop (zero-wait memory only; with wait states the sequences run unchecked) |
 | `xauriga.S` | All eight Xauriga operations with corner operands, forwarding, load-use, in-place and `x0` operands, reserved encodings |
-| `config.S` | Reads the parameters published by the testbench and checks boot address, `mhartid`, `misa`, M and Xauriga present or illegal, which `mhpmcounter`/`mhpmevent` CSRs exist, and the `mcountinhibit` mask |
+| `config.S` | Reads the parameters published by the testbench and checks boot address, `mhartid`, `misa`, multiply and divide present or illegal for each M level, Xauriga present or illegal, `mcycle`/`minstret` present only with Zicntr, `mie` writable only with interrupts, which `mhpmcounter`/`mhpmevent` CSRs exist, and the `mcountinhibit` mask |
+| `zmmul.S` | `M_LEVEL = 1`: multiplies give the right results, DIV/DIVU/REM/REMU raise illegal-instruction with the destination untouched. Uses `x0`..`x15` only |
+| `rv32e_zicsr.S` | RV32E with Zicsr: `misa.E`, illegal-instruction traps (with `mtval`) for `x16` as destination, source and store base and for `lui x16`, `x15` usable, ECALL. Uses `x0`..`x15` only |
+| `trap_addr.S` | `mtvec` resets to `TRAP_ADDR`; with the handler at `TRAP_ADDR` a trap taken without writing `mtvec` reaches it |
+| `halt_ecall.S`, `halt_ebreak.S`, `halt_illegal.S`, `halt_csr.S`, `halt_mret.S`, `halt_fencei.S`, `halt_rv32e_dest.S`, `halt_rv32e_src.S` | Core without Zicsr: the exception halts the core at the faulting PC (`+haltpc`), the older marker store has reached memory, the store after the fault never executes. Built with [`isa/env/halt_test.h`](../verify/compliance/isa/env/halt_test.h). Bare core only |
+
+Which tests apply to a configuration is decided by the `NEEDS` table in
+[`scripts/run_core_isa_tests.py`](../../../scripts/run_core_isa_tests.py): `csr_access.S` and
+`illegal_inst.S` assume exactly four counters, `hpm.S` four or more, `timing.S` the single-cycle
+multiplier, `x0_and_csr.S` and `csr_access.S` an RV32I `misa`. RV32E runs only the
+riscv-tests and directed tests that assemble with registers `x0`..`x15`.
 | `trap_irq.S` | ECALL/EBREAK entry and return (`mepc`, `mcause`, return after the instruction, once only, also next to loads, stores, multiply and divide); interrupts masked by `mstatus.MIE` and by `mie`; precise preemption (the preempted instruction runs exactly once); timer, software and external causes; priority external > software > timer; a stress loop with an interrupt in every phase of loads, stores, multiplies and taken branches; a short loop hit in every phase, including the cycle a taken branch redirects. Needs the interrupt model in `tb_core_isa.sv`, so it runs on the bare core only; the SoC interrupt path is covered by the `soc-irq` firmware test |
 
 ### 5.3 Trace checks in the testbench
@@ -176,10 +192,11 @@ program at `CFG_BASE` (`0x3FF80`) so that one source adapts to the variant.
 | CORE-015 | Misaligned access, access faults | none | **Open**: not supported |
 | CORE-016 | Illegal-instruction exceptions and illegal CSR accesses | `illegal_inst.S`, `csr_access.S` (also through the SoC) | Closed |
 | CORE-017 | CSR WARL behavior and counters | `csr_access.S` | Closed |
-| CORE-018 | Performance events, exact counts | `hpm.S` | Closed for the default four counters; `config.S` for the counter count |
+| CORE-018 | Performance events, exact counts | `hpm.S` | Closed with `HPM_COUNTERS=4`; `config.S` for the counter count |
 | CORE-019 | Instruction latencies as documented | `timing.S` | Closed for zero-wait memory |
 | CORE-020 | Xauriga custom instructions | `xauriga.S` (also through the SoC) | Closed |
 | CORE-021 | Tuning parameters | `config.S` variants; boot-address run | Closed |
+| CORE-022 | Configuration profiles and knobs (RV32I/RV32E, Zicsr, Zicntr, IRQ, Zmmul/M, serial/single-cycle M, Xauriga, counters, `TRAP_ADDR`) | `make -C hw/core/verify profiles`; `mul_div_tb`; `halt_*.S`, `zmmul.S`, `rv32e_zicsr.S`, `trap_addr.S`, `config.S` | Closed in simulation |
 | CORE-022 | Retirement trace | trace checks on every ISA test (Section 5.3) | Closed |
 
 ## 7. Defects found and test sensitivity

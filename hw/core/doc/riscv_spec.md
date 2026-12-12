@@ -7,13 +7,15 @@ builds on are listed in [Section 14](#14-references). Companion documents:
 
 | Document | Content |
 |---|---|
+| [`configuration.md`](configuration.md) | The five profiles (smallest, small, medium, performance, full), every configuration knob, RV32E, the halt behavior without Zicsr and the verification matrix |
 | [`isa_reference.md`](isa_reference.md) | Every instruction, its format, encoding and latency; the Xauriga custom instructions |
 | [`csr_reference.md`](csr_reference.md) | Every CSR with fields and reset values; hardware performance monitors |
 | [`verify_spec.md`](verify_spec.md) | Verification plan, test inventory, commands and results |
 
 ## 1. Overview and status
 
-The core is a single-hart, in-order, five-stage RV32IM processor with machine-mode
+The core is a single-hart, in-order, five-stage processor that is configured at
+elaboration from a base RV32I/RV32E core with machine-mode
 traps and interrupts, a halt/resume debug interface, hardware performance
 monitors, an optional retirement trace port and a small custom instruction
 extension (Xauriga). It has separate instruction and data request/grant ports and
@@ -21,17 +23,17 @@ contains no memory or cache.
 
 | Property | Implementation |
 |---|---|
-| ISA | RV32I + M + Zicsr + Xauriga (`misa = 0x40801100` with the defaults). No C, A, F, D, S or U |
+| ISA | Configurable: RV32I or RV32E, optional Zicsr, Zicntr, M or Zmmul, Xauriga (`misa = 0x40801100` with the performance and full profiles). No C, A, F, D, S or U. See [`configuration.md`](configuration.md) |
 | Privilege | Machine mode only |
 | Pipeline | Five stages: fetch, decode, execute, memory, writeback; one instruction per cycle when not stalled |
 | Hazards | Full forwarding from three producers; one bubble for a load followed by its consumer |
 | Branches | No prediction; a taken branch or jump costs three bubbles |
-| Multiply/divide | Two cycles per instruction (one frozen cycle) |
-| Traps | ECALL, EBREAK, illegal instruction, illegal CSR access, machine external/timer/software interrupts, vectored `mtvec` |
+| Multiply/divide | Single-cycle unit: two cycles per instruction (one frozen cycle). Serial unit (medium profile): 34 cycles (33 frozen) |
+| Traps | ECALL, EBREAK, illegal instruction, illegal CSR access, machine external/timer/software interrupts, vectored `mtvec`. Without Zicsr (smallest profile) an exception halts the core at the faulting PC instead |
 | Performance monitors | `mcycle`, `minstret` and up to 29 programmable 64-bit event counters |
 | Debug | Halt, resume at a given PC, GPR read/write while halted |
 | Trace | Optional retirement trace port (`TRACE_EN`) with a simulation printer |
-| Tuning | Boot address, hart id, number of counters, M extension, Xauriga, trace |
+| Configuration | Profile (smallest, small, medium, performance, full) and knobs: RV32E, Zicsr, Zicntr, interrupts, M level, multiply/divide style, Xauriga, counters, register reset, trap address, boot address, hart id, trace |
 | Reset | Asynchronous active-low `arst_ni`; fetch starts at `BOOT_ADDR` (default `0x00000000`) |
 
 **Conformance claim.** The core passes the pinned riscv-tests `rv32ui` and `rv32um`
@@ -126,7 +128,8 @@ Module [`core_decoder_rv32m`](../rtl/core_decoder_rv32m.sv) with
   register dependences.
 * Flags every reserved or unsupported encoding in `illegal_inst` (Section 7.2 and
   `isa_reference.md` Section 10). Which optional instructions decode depends on
-  `M_EXT_EN` and `XAURIGA_EN`.
+  the configuration (`M_LEVEL`, `XAURIGA_EN`, `RV32E_EN`, `ZICSR_EN`): reserved encodings and
+  instructions of an extension that is not built are illegal.
 * A bubble (`bubble_i`, load-use) or a flush (`flush_i`) clears R1; a global stall
   holds it. The decoder also carries the instruction word (`instruction_o`) next to
   R1 for `mtval` and the trace.
@@ -177,12 +180,18 @@ bubbles:
 the CSR unit in the EX cycle; the old value returns in the same cycle and goes into
 R2 as the instruction's result. See `csr_reference.md`.
 
-**Multiply and divide** ([`mul_div_unit`](../rtl/mul_div_unit.sv), built only when
-`M_EXT_EN = 1`). The operands are registered; one cycle later the combinational
-datapath result replaces the execute result in R2 while the whole pipeline is frozen
-(`mul_busy`). MULH/MULHSU/MULHU use explicit sign/zero extension of the 64-bit
-product; division by zero and `INT_MIN / -1` follow the architecture. Two cycles per
-instruction, no data-dependent latency, no use penalty.
+**Multiply and divide** ([`mul_div_unit`](../rtl/mul_div_unit.sv), built when
+`M_LEVEL >= 1`). Two implementations, selected by `MULDIV_STYLE`:
+
+* **Single-cycle** (`1`, performance and full profiles): the operands are registered;
+  one cycle later the combinational datapath result replaces the execute result in R2
+  while the whole pipeline is frozen (`mul_busy`). Two cycles per instruction.
+* **Serial** (`0`, medium profile): a shift-add multiplier and a restoring divider take
+  32 iterations; the pipeline is frozen for 33 cycles, 34 cycles per instruction.
+
+Both have no data-dependent latency and no use penalty. MULH/MULHSU/MULHU use explicit
+sign/zero extension of the 64-bit product; division by zero and `INT_MIN / -1` follow the
+architecture. `hw/core/tb/mul_div_tb.sv` compares both against an RV32M model.
 
 ![Multiply](figures/pipeline_muldiv.svg)
 
@@ -245,27 +254,32 @@ short: one instruction per cycle; load-use +1; taken branch/jump +3; multiply/di
 +1; data wait states stall the whole pipeline; trap or interrupt entry and `MRET`
 cost two bubbles.
 
-## 3. CPU tuning options
+## 3. Configuration
 
-Options are elaboration parameters of the top module `core`. Defaults give the
-configuration used by the SoC.
+The core is configured at elaboration by the parameters of the top module `core`: a
+`PROFILE` preset and individual knobs that override it. The profiles, every knob and
+its effect, RV32E, and the behavior without Zicsr are specified in
+[`configuration.md`](configuration.md); this section only summarizes them.
 
-| Parameter | Type | Default | Effect |
-|---|---|---|---|
-| `BOOT_ADDR` | 32 bit | `0x00000000` | Value of the PC after reset. Must be word aligned. Debug resume and traps do not use it |
-| `HART_ID` | 32 bit | `0` | Value read from `mhartid` |
-| `HPM_COUNTERS` | integer, 0 to 29 | `4` | Number of programmable counters `mhpmcounter3`..; each costs a 64-bit counter and a 13-bit selector; `0` removes them and makes their CSRs illegal |
-| `TRACE_EN` | bit | `0` | Builds the retirement trace pipeline; when 0 `trace_o` is tied to 0 and no flops are created |
-| `M_EXT_EN` | bit | `1` | Builds the multiplier/divider; when 0 the M encodings are illegal instructions and `misa.M` is clear |
-| `XAURIGA_EN` | bit | `1` | Builds the Xauriga operations; when 0 custom-0 encodings are illegal and `misa.X` is clear |
+| Profile | ISA | Exceptions |
+|---|---|---|
+| `smallest` | RV32I or RV32E, nothing else | Halt at the faulting PC |
+| `small` | + Zicsr, machine interrupts, `MRET` | Trap; handler at `mtvec` (reset value `TRAP_ADDR`) |
+| `medium` | + Zicntr, M (serial unit), 2 counters | Trap |
+| `performance` | + single-cycle M, Xauriga, 8 counters | Trap |
+| `full` | + 29 counters | Trap |
 
-Fixed by design (not parameters): `XLEN = 32`, 32 registers, five-stage pipeline,
-full forwarding, no prediction, machine mode only.
+Knobs: `RV32E_EN`, `ZICSR_EN`, `ZICNTR_EN`, `IRQ_EN`, `M_LEVEL`,
+`MULDIV_STYLE`, `XAURIGA_EN`, `HPM_COUNTERS`, `REGFILE_RESET` (integers where
+`-1` takes the profile value), `TRAP_ADDR`, `BOOT_ADDR`, `HART_ID` and `TRACE_EN`.
+
+Fixed by design (not parameters): `XLEN = 32`, five-stage pipeline, full forwarding,
+no prediction, machine mode only, 32-bit instruction fetch (no compressed instructions).
 
 The SoC sets the options in
-[`auriga_core_complex`](../../system/rtl/auriga_core_complex.sv) through
-`CORE_BOOT_ADDR`, `CORE_HART_ID`, `CORE_HPM_COUNTERS`, `CORE_M_EXT_EN` and
-`CORE_XAURIGA_EN`; the trace port is left unconnected there.
+[`auriga_core_complex`](../../system/rtl/auriga_core_complex.sv) through the
+`CORE_*` parameters (default profile `performance`); the trace port is left
+unconnected there.
 
 Unused features are tied off at the core boundary:
 
@@ -275,8 +289,8 @@ Unused features are tied off at the core boundary:
 | Interrupts | `irq_*_i` = 0 |
 | Trace | leave `trace_o` unconnected with `TRACE_EN = 0` |
 
-The ASIC flow has not been re-run with the default of four counters, Xauriga and
-the single-cycle multiplier/divider; no area or timing figures are claimed here.
+The ASIC flow has not been re-run for any profile; no area or timing figures are
+claimed here.
 
 ## 4. Interface and bus protocol
 
@@ -711,9 +725,10 @@ decode compressed instructions and executes them as illegal instructions.
 
 * One clock, `clk_i`; one asynchronous reset, `arst_ni`. No clock gating, no
   latches, no multi-cycle paths are required by the protocol.
-* The multiplier and divider are written as single combinational operations on
+* The single-cycle multiplier and divider are single combinational operations on
   registered operands; whether they meet timing at a target frequency depends on
-  synthesis and is not claimed here.
+  synthesis and is not claimed here. The serial unit (`MULDIV_STYLE = 0`) avoids those
+  long paths at the cost of 33 frozen cycles per instruction.
 * The register-file read, forwarding mux, ALU and branch compare form the execute
   path; the data request logic is combinational from R2.
 * Only `clk_i`/`arst_ni` and the ports above cross the module boundary; the
@@ -723,9 +738,17 @@ decode compressed instructions and executes them as illegal instructions.
 
 | Feature | Option | Off effect | Tested |
 |---|---|---|---|
-| M extension | `M_EXT_EN` | M encodings illegal, no multiplier | `config.S` with `M_EXT_EN=0` |
-| Xauriga | `XAURIGA_EN` | custom-0 encodings illegal | `config.S` with `XAURIGA_EN=0`, `xauriga.S` with it on |
-| Counters | `HPM_COUNTERS` | CSRs `mhpmcounterN`/`mhpmeventN` illegal beyond N | `config.S` with 0, 1, 2, 29; `hpm.S` with 4 |
+| Profile | `PROFILE` | see [`configuration.md`](configuration.md) | every profile, RV32I and RV32E (`make -C hw/core/verify profiles`) |
+| RV32E | `RV32E_EN` | `x16`..`x31` do not exist | all profiles; `rv32e_zicsr.S`, `halt_rv32e_*.S` |
+| Zicsr | `ZICSR_EN` | no CSRs, `MRET`, `WFI`, `FENCE.I`; exceptions halt the core | smallest profile, `halt_*.S` |
+| Zicntr | `ZICNTR_EN` | `mcycle`, `minstret` illegal | `config.S` |
+| Interrupts | `IRQ_EN` | `mie`/`mip` read zero | `config.S`, `trap_irq.S` |
+| M extension | `M_LEVEL` | 0: M encodings illegal; 1: Zmmul, divides illegal | `config.S`, `zmmul.S`, `rv32um` |
+| Multiply/divide unit | `MULDIV_STYLE` | serial unit instead of single-cycle | medium profile, `mul_div_tb.sv` |
+| Xauriga | `XAURIGA_EN` | custom-0 encodings illegal | `config.S`, `xauriga.S` |
+| Counters | `HPM_COUNTERS` | CSRs `mhpmcounterN`/`mhpmeventN` illegal beyond N | `config.S` with 0, 1, 2, 8, 29; `hpm.S` with 4 or more |
+| Register reset | `REGFILE_RESET` | registers unknown after reset | smallest, small, medium profiles |
+| Trap address | `TRAP_ADDR` | `mtvec` resets to 0 | `trap_addr.S` with `0x100` |
 | Boot address | `BOOT_ADDR` | - | rv32ui subset and `config.S` linked at `0x2000` |
 | Hart id | `HART_ID` | - | `config.S` with 3, 5 |
 | Trace | `TRACE_EN` | `trace_o = 0` | checked on every ISA test (trace enabled in the testbench) |
@@ -736,9 +759,9 @@ Details, commands and results are in [`verify_spec.md`](verify_spec.md).
 
 | Check | Result |
 |---|---|
-| riscv-tests `rv32ui`/`rv32um` and Auriga directed tests, bare core, three wait-state settings | 183/183 |
-| Same tests through the TileLink bridge in `auriga_tlul_soc` (testbench-specific tests excluded) | 57/57 |
-| Parameter variants of `config.S`: `M_EXT_EN=0`, `XAURIGA_EN=0`, `HART_ID=5`, `HPM_COUNTERS` 0/1/29, combined, and `--boot-addr 0x2000` | all pass |
+| riscv-tests `rv32ui`/`rv32um` and Auriga directed tests on each profile with RV32I and RV32E, three wait-state settings | all pass; counts in [`configuration.md`](configuration.md#8-verification) |
+| Same tests through the TileLink bridge in `auriga_tlul_soc` (testbench-specific tests excluded), all five profiles | all pass |
+| Serial and single-cycle multiply/divide units against an RV32M model | 13152 operations, all pass |
 | UVM directed suite | 6/6, 0 UVM errors |
 | Mutation checks on the new trap, CSR, counter, Xauriga, trace and option logic | 52 mutants, all killed (one initially survived and led to extra test cases) |
 
@@ -750,7 +773,10 @@ not read from the diagrams.
 
 * No misaligned-access, instruction-address-misaligned, access-fault or page-fault
   exceptions; no bus error input.
-* No C, A, F, D, B extensions; no Zifencei semantics; `WFI` does not sleep.
+* No C, A, F, D, B extensions; no Zifencei semantics; `WFI` does not sleep. The
+  configurable core has no compressed-instruction option.
+* Without Zicsr (smallest profile) an exception halts the core; recovery needs the
+  debug interface. The halt contract is verified on the bare core, not at SoC level.
 * No supervisor or user mode, no PMP, no delegation, no `mstatush`, no `time` or user
   `hpmcounter` aliases.
 * No debug-mode CSRs, single-step or triggers in the core; no halt-on-EBREAK.

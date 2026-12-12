@@ -25,6 +25,18 @@ module auriga_tlul_soc #(
     parameter bit ENABLE_DCACHE = 1'b0,
     parameter int unsigned DCACHE_SIZE_BYTES = 256,
     parameter int unsigned DCACHE_LINE_WORDS = 4,
+    // Core configuration, see auriga_core_complex and hw/core/doc/riscv_spec.md.
+    parameter int          CORE_PROFILE = core_pkg::PROFILE_PERFORMANCE,
+    parameter int          CORE_RV32E_EN = 0,
+    parameter int          CORE_ZICSR_EN = -1,
+    parameter int          CORE_ZICNTR_EN = -1,
+    parameter int          CORE_IRQ_EN = -1,
+    parameter int          CORE_M_LEVEL = -1,
+    parameter int          CORE_MULDIV_STYLE = -1,
+    parameter int          CORE_XAURIGA_EN = -1,
+    parameter int          CORE_HPM_COUNTERS = -1,
+    parameter int          CORE_REGFILE_RESET = -1,
+    parameter logic [31:0] CORE_TRAP_ADDR = 32'h0000_0000,
     parameter logic [31:0] SYSCON_BASE_ADDR = 32'hF000_0000,
     parameter logic [31:0] SYSCON_ADDR_MASK = 32'hFFFF_F000,
     parameter logic [31:0] IRQ_CTRL_BASE_ADDR = 32'hF000_1000,
@@ -86,7 +98,18 @@ module auriga_tlul_soc #(
     auriga_core_complex #(
         .ENABLE_DCACHE(ENABLE_DCACHE),
         .DCACHE_SIZE_BYTES(DCACHE_SIZE_BYTES),
-        .DCACHE_LINE_WORDS(DCACHE_LINE_WORDS)
+        .DCACHE_LINE_WORDS(DCACHE_LINE_WORDS),
+        .CORE_PROFILE(CORE_PROFILE),
+        .CORE_RV32E_EN(CORE_RV32E_EN),
+        .CORE_ZICSR_EN(CORE_ZICSR_EN),
+        .CORE_ZICNTR_EN(CORE_ZICNTR_EN),
+        .CORE_IRQ_EN(CORE_IRQ_EN),
+        .CORE_M_LEVEL(CORE_M_LEVEL),
+        .CORE_MULDIV_STYLE(CORE_MULDIV_STYLE),
+        .CORE_XAURIGA_EN(CORE_XAURIGA_EN),
+        .CORE_HPM_COUNTERS(CORE_HPM_COUNTERS),
+        .CORE_REGFILE_RESET(CORE_REGFILE_RESET),
+        .CORE_TRAP_ADDR(CORE_TRAP_ADDR)
     ) u_core_complex (
         .clk_i(clk_i),
         .core_reset_ni_i(core_reset_ni_o),

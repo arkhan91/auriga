@@ -20,8 +20,12 @@ import core_pkg::*;
 
 module csr_unit #(
     parameter logic [31:0] HART_ID      = 32'h0,
-    parameter bit          M_EXT_EN     = 1'b1,    // Advertised in misa
+    parameter int unsigned M_LEVEL      = 2,       // misa.M is set only for the full M (2), not Zmmul
     parameter bit          XAURIGA_EN   = 1'b1,    // Advertised in misa (X bit)
+    parameter bit          RV32E_EN     = 1'b0,    // misa E instead of I
+    parameter bit          ZICNTR_EN    = 1'b1,    // mcycle, minstret and their aliases
+    parameter bit          IRQ_EN       = 1'b1,    // mie, mip and machine interrupts
+    parameter logic [31:0] TRAP_ADDR    = 32'h0,
     parameter int unsigned HPM_COUNTERS = 4        // mhpmcounter3 .. mhpmcounter(2+n), 0..29
 ) (
     input  logic         clk_i,
@@ -71,13 +75,13 @@ module csr_unit #(
     // ------------------------------------------------------------------
     // misa: MXL = 1 (RV32); I; M and X when implemented. No C, A, S or U.
     localparam logic [31:0] MisaValue = 32'h4000_0000 |
-                                        (32'd1 << 8) |
-                                        (M_EXT_EN   ? (32'd1 << 12) : 32'd0) |
+                                        (RV32E_EN ? (32'd1 << 4) : (32'd1 << 8)) |
+                                        ((M_LEVEL == 2) ? (32'd1 << 12) : 32'd0) |
                                         (XAURIGA_EN ? (32'd1 << 23) : 32'd0);
     localparam logic [31:0] MimpidValue = 32'h0001_0000;   // implementation revision 1.0
 
     // mcountinhibit bits that exist: CY (0), IR (2) and one per HPM counter.
-    localparam logic [31:0] InhibitMask = 32'h0000_0005 |
+    localparam logic [31:0] InhibitMask = (ZICNTR_EN ? 32'h0000_0005 : 32'h0) |
                                           (((32'd1 << HPM_COUNTERS) - 32'd1) << 3);
     localparam logic [31:0] EventMask   = (32'd1 << HPM_EVENTS) - 32'd1;
 
@@ -105,7 +109,7 @@ module csr_unit #(
     logic [31:0] mstatus_value;
     logic [31:0] mie_value;
 
-    assign mip_value     = {20'b0, ext_interrupt_i, 3'b0, timer_interrupt_i, 3'b0, sw_interrupt_i, 3'b0};
+    assign mip_value     = IRQ_EN ? {20'b0, ext_interrupt_i, 3'b0, timer_interrupt_i, 3'b0, sw_interrupt_i, 3'b0} : 32'h0;
     assign mstatus_value = {19'b0, 2'b11, 3'b0, mpie_q, 3'b0, mie_global_q, 3'b0};   // MPP is always M
     assign mie_value     = {20'b0, meie_q, 3'b0, mtie_q, 3'b0, msie_q, 3'b0};
 
@@ -133,13 +137,13 @@ module csr_unit #(
             CSR_MTVAL:         begin csr_rdata_o = mtval_q;              csr_exists = 1'b1; end
             CSR_MIP:           begin csr_rdata_o = mip_value;            csr_exists = 1'b1; end
             CSR_MCYCLE,
-            CSR_CYCLE:         begin csr_rdata_o = mcycle_q[31:0];       csr_exists = 1'b1; end
+            CSR_CYCLE:         begin csr_rdata_o = mcycle_q[31:0];       csr_exists = ZICNTR_EN; end
             CSR_MCYCLEH,
-            CSR_CYCLEH:        begin csr_rdata_o = mcycle_q[63:32];      csr_exists = 1'b1; end
+            CSR_CYCLEH:        begin csr_rdata_o = mcycle_q[63:32];      csr_exists = ZICNTR_EN; end
             CSR_MINSTRET,
-            CSR_INSTRET:       begin csr_rdata_o = minstret_q[31:0];     csr_exists = 1'b1; end
+            CSR_INSTRET:       begin csr_rdata_o = minstret_q[31:0];     csr_exists = ZICNTR_EN; end
             CSR_MINSTRETH,
-            CSR_INSTRETH:      begin csr_rdata_o = minstret_q[63:32];    csr_exists = 1'b1; end
+            CSR_INSTRETH:      begin csr_rdata_o = minstret_q[63:32];    csr_exists = ZICNTR_EN; end
             CSR_MVENDORID:     begin csr_rdata_o = 32'h0;                csr_exists = 1'b1; end
             CSR_MARCHID:       begin csr_rdata_o = 32'h0;                csr_exists = 1'b1; end
             CSR_MIMPID:        begin csr_rdata_o = MimpidValue;          csr_exists = 1'b1; end
@@ -197,7 +201,7 @@ module csr_unit #(
             msie_q          <= 1'b0;
             mtie_q          <= 1'b0;
             meie_q          <= 1'b0;
-            mtvec_q         <= 32'h0;
+            mtvec_q         <= TRAP_ADDR;
             mscratch_q      <= 32'h0;
             mepc_q          <= '0;
             mcause_q        <= 32'h0;
@@ -208,7 +212,7 @@ module csr_unit #(
                 mie_global_q <= write_value[3];
                 mpie_q       <= write_value[7];
             end
-            if (writes(csr_addr_i, do_write, CSR_MIE)) begin
+            if (IRQ_EN && writes(csr_addr_i, do_write, CSR_MIE)) begin
                 msie_q <= write_value[3];
                 mtie_q <= write_value[7];
                 meie_q <= write_value[11];
@@ -248,8 +252,8 @@ module csr_unit #(
     logic [63:0] minstret_next;
 
     always_comb begin
-        mcycle_next   = mcycle_q + {63'b0, !mcountinhibit_q[0]};
-        minstret_next = minstret_q + {63'b0, retire_i && !mcountinhibit_q[2]};
+        mcycle_next   = mcycle_q + {63'b0, ZICNTR_EN && !mcountinhibit_q[0]};
+        minstret_next = minstret_q + {63'b0, ZICNTR_EN && retire_i && !mcountinhibit_q[2]};
         if (writes(csr_addr_i, do_write, CSR_MCYCLE))    mcycle_next[31:0]    = write_value;
         if (writes(csr_addr_i, do_write, CSR_MCYCLEH))   mcycle_next[63:32]   = write_value;
         if (writes(csr_addr_i, do_write, CSR_MINSTRET))  minstret_next[31:0]  = write_value;
@@ -310,7 +314,7 @@ module csr_unit #(
         active = mip_value & mie_value;
         interrupt_pending_o = 1'b0;
         interrupt_code_o = 5'd0;
-        if (mie_global_q) begin
+        if (IRQ_EN && mie_global_q) begin
             if (active[11]) begin
                 interrupt_pending_o = 1'b1;
                 interrupt_code_o = 5'd11;

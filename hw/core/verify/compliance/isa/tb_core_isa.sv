@@ -18,23 +18,53 @@
 //   +dwait=<n>         maximum extra wait states per data access
 //   +seed=<n>          seed for the wait-state generators
 //   +vcd               dump waveforms (requires a --trace build)
+//   +cfg=<hex>         expected packed configuration (scripts/core_profiles.py); the run fails
+//                      if the RTL resolved a different one
+//   +haltpc=<hex>      the program must stop the core in the debug halt state (the smallest
+//                      profile's reaction to an exception) at this pc, after storing 600D600D
+//                      to the word 64 bytes above tohost, and must not complete
 //
 // With iwait/dwait = 0 the memory answers in the same cycle. With a non-zero
 // value each request waits a random 0..n extra cycles and the grant is then
 // held until the core consumes it, mirroring tlul_core_bridge.
 module tb_core_isa #(
     // Core configuration under test; also published to the program at CFG_BASE.
-    parameter logic [31:0] BOOT_ADDR    = 32'h0,
-    parameter logic [31:0] HART_ID      = 32'h0,
-    parameter int unsigned HPM_COUNTERS = 4,
-    parameter bit          M_EXT_EN     = 1'b1,
-    parameter bit          XAURIGA_EN   = 1'b1
+    parameter int          PROFILE       = core_pkg::PROFILE_FULL,
+    parameter int          RV32E_EN      = 0,
+    parameter int          ZICSR_EN      = -1,
+    parameter int          ZICNTR_EN     = -1,
+    parameter int          IRQ_EN        = -1,
+    parameter int          M_LEVEL       = -1,
+    parameter int          MULDIV_STYLE  = -1,
+    parameter int          XAURIGA_EN    = -1,
+    parameter int          HPM_COUNTERS  = -1,
+    parameter int          REGFILE_RESET = -1,
+    parameter logic [31:0] TRAP_ADDR     = 32'h0,
+    parameter logic [31:0] BOOT_ADDR     = 32'h0,
+    parameter logic [31:0] HART_ID       = 32'h0
 );
+    import core_pkg::*;
+
+    // Resolved configuration, from the same preset functions the core uses.
+    localparam bit          HAS_ZICSR   = cfg_zicsr(ZICSR_EN, PROFILE) != 0;
+    localparam bit          HAS_ZICNTR  = cfg_zicntr(ZICNTR_EN, PROFILE) != 0;
+    localparam bit          HAS_IRQ     = cfg_irq(IRQ_EN, PROFILE) != 0;
+    localparam int unsigned HAS_M_LEVEL = cfg_m_level(M_LEVEL, PROFILE);
+    localparam int unsigned HAS_STYLE   = cfg_muldiv_style(MULDIV_STYLE, PROFILE);
+    localparam bit          HAS_XAUR    = cfg_xauriga(XAURIGA_EN, PROFILE) != 0;
+    localparam int unsigned HAS_HPM     = cfg_hpm(HPM_COUNTERS, PROFILE);
+    localparam bit          HAS_REGRST  = cfg_regfile_reset(REGFILE_RESET, PROFILE) != 0;
+    localparam bit          HAS_RV32E   = RV32E_EN != 0;
+    localparam int unsigned NUM_REGS_TB = HAS_RV32E ? 16 : 32;
+    localparam logic [31:0] CFG_PACKED  = 32'(HAS_RV32E) | 32'(HAS_ZICSR) << 1 | 32'(HAS_ZICNTR) << 2 |
+                                          32'(HAS_IRQ) << 3 | 32'(HAS_M_LEVEL) << 4 | 32'(HAS_XAUR) << 6 |
+                                          32'(HAS_STYLE) << 7 | 32'(HAS_HPM) << 8 | 32'(HAS_REGRST) << 16;
     localparam int unsigned MEM_WORDS = 65536;
 
     // Configuration words for the program, written to memory before reset ends:
-    //   +0 iwait  +4 dwait  +8 HART_ID  +12 M_EXT_EN  +16 XAURIGA_EN
+    //   +0 iwait  +4 dwait  +8 HART_ID  +12 M_LEVEL  +16 XAURIGA_EN
     //   +20 HPM_COUNTERS  +24 BOOT_ADDR  +28 magic CFG_MAGIC
+    //   +32 RV32E_EN  +36 ZICSR_EN  +40 ZICNTR_EN  +44 IRQ_EN  +48 TRAP_ADDR  +52 MULDIV_STYLE
     localparam logic [31:0] CFG_BASE  = 32'h0003_FF80;
     localparam logic [31:0] CFG_MAGIC = 32'h4346_4721;
 
@@ -56,6 +86,9 @@ module tb_core_isa #(
     int unsigned iwait_max;
     int unsigned dwait_max;
     int unsigned cycle_q;
+    logic [31:0] expected_cfg;
+    logic [31:0] halt_pc;
+    logic        expect_halt;
 
     logic        tohost_seen_q;
     logic [31:0] tohost_value_q;
@@ -87,14 +120,24 @@ module tb_core_isa #(
     endfunction
 
     core_pkg::trace_t trace;
+    logic        core_halted;
+    logic [31:0] core_halt_pc;
 
     core #(
+        .PROFILE(PROFILE),
+        .RV32E_EN(RV32E_EN),
+        .ZICSR_EN(ZICSR_EN),
+        .ZICNTR_EN(ZICNTR_EN),
+        .IRQ_EN(IRQ_EN),
+        .M_LEVEL(M_LEVEL),
+        .MULDIV_STYLE(MULDIV_STYLE),
+        .XAURIGA_EN(XAURIGA_EN),
+        .HPM_COUNTERS(HPM_COUNTERS),
+        .REGFILE_RESET(REGFILE_RESET),
+        .TRAP_ADDR(TRAP_ADDR),
         .BOOT_ADDR(BOOT_ADDR),
         .HART_ID(HART_ID),
-        .HPM_COUNTERS(HPM_COUNTERS),
-        .TRACE_EN(1'b1),
-        .M_EXT_EN(M_EXT_EN),
-        .XAURIGA_EN(XAURIGA_EN)
+        .TRACE_EN(1'b1)
     ) u_core (
         .clk_i(clk),
         .arst_ni(arst_n),
@@ -102,8 +145,8 @@ module tb_core_isa #(
         .debug_resume_i(1'b0),
         .debug_resume_pc_i(32'b0),
         .debug_fetch_busy_i(1'b0),
-        .debug_halted_o(),
-        .debug_pc_o(),
+        .debug_halted_o(core_halted),
+        .debug_pc_o(core_halt_pc),
         .debug_gpr_we_i(1'b0),
         .debug_gpr_addr_i(5'b0),
         .debug_gpr_wdata_i(32'b0),
@@ -141,7 +184,7 @@ module tb_core_isa #(
     // the opcode, and a shadow register file rebuilt from the records must equal
     // the core's register file once the pipeline has drained.
     // ------------------------------------------------------------------
-    logic [31:0] shadow_regs [32];
+    logic [31:0] shadow_regs [NUM_REGS_TB];
     logic [31:0] prev_pc_q;
     logic        prev_known_q;
     logic        prev_breaks_q;
@@ -163,7 +206,7 @@ module tb_core_isa #(
 
     always @(posedge clk) begin
         if (!arst_n) begin
-            for (int r = 0; r < 32; r++)
+            for (int r = 0; r < NUM_REGS_TB; r++)
                 shadow_regs[r] <= '0;
             prev_known_q <= 1'b0;
             prev_breaks_q <= 1'b0;
@@ -201,7 +244,7 @@ module tb_core_isa #(
     end
 
     task automatic check_final_state();
-        for (int r = 1; r < 32; r++) begin
+        for (int r = 1; r < NUM_REGS_TB; r++) begin
             if (shadow_regs[r] !== u_core.u_core_decoder.u_core_regfile.regfile[r]) begin
                 $display("ISA_FAIL trace: x%0d shadow=%08x core=%08x", r, shadow_regs[r],
                          u_core.u_core_decoder.u_core_regfile.regfile[r]);
@@ -211,14 +254,23 @@ module tb_core_isa #(
     endtask
 
     // minstret is compared with the trace unless the program wrote it or inhibited it.
-    logic minstret_written_q;
-    always @(posedge clk or negedge arst_n) begin
-        if (!arst_n)
-            minstret_written_q <= 1'b0;
-        else if (u_core.u_csr_unit.do_write &&
-                 (u_core.u_csr_unit.csr_addr_i == 12'hB02 || u_core.u_csr_unit.csr_addr_i == 12'hB82 ||
-                  u_core.u_csr_unit.csr_addr_i == 12'h320))
-            minstret_written_q <= 1'b1;
+    logic        minstret_written_q;
+    logic [63:0] minstret_value;
+
+    if (HAS_ZICNTR) begin : gen_minstret
+        assign minstret_value = u_core.gen_csr.u_csr_unit.minstret_q;
+        always @(posedge clk or negedge arst_n) begin
+            if (!arst_n)
+                minstret_written_q <= 1'b0;
+            else if (u_core.gen_csr.u_csr_unit.do_write &&
+                     (u_core.gen_csr.u_csr_unit.csr_addr_i == 12'hB02 ||
+                      u_core.gen_csr.u_csr_unit.csr_addr_i == 12'hB82 ||
+                      u_core.gen_csr.u_csr_unit.csr_addr_i == 12'h320))
+                minstret_written_q <= 1'b1;
+        end
+    end else begin : gen_no_minstret
+        assign minstret_value = 64'(trace_retired_q);
+        assign minstret_written_q = 1'b0;
     end
 
     // ------------------------------------------------------------------
@@ -447,11 +499,23 @@ module tb_core_isa #(
         mem[int'(CFG_BASE >> 2) + 0] = 32'(iwait_max);
         mem[int'(CFG_BASE >> 2) + 1] = 32'(dwait_max);
         mem[int'(CFG_BASE >> 2) + 2] = HART_ID;
-        mem[int'(CFG_BASE >> 2) + 3] = 32'(M_EXT_EN);
-        mem[int'(CFG_BASE >> 2) + 4] = 32'(XAURIGA_EN);
-        mem[int'(CFG_BASE >> 2) + 5] = 32'(HPM_COUNTERS);
+        mem[int'(CFG_BASE >> 2) + 3] = 32'(HAS_M_LEVEL);
+        mem[int'(CFG_BASE >> 2) + 4] = 32'(HAS_XAUR);
+        mem[int'(CFG_BASE >> 2) + 5] = 32'(HAS_HPM);
         mem[int'(CFG_BASE >> 2) + 6] = BOOT_ADDR;
         mem[int'(CFG_BASE >> 2) + 7] = CFG_MAGIC;
+        mem[int'(CFG_BASE >> 2) + 8] = 32'(HAS_RV32E);
+        mem[int'(CFG_BASE >> 2) + 9] = 32'(HAS_ZICSR);
+        mem[int'(CFG_BASE >> 2) + 10] = 32'(HAS_ZICNTR);
+        mem[int'(CFG_BASE >> 2) + 11] = 32'(HAS_IRQ);
+        mem[int'(CFG_BASE >> 2) + 12] = TRAP_ADDR;
+        mem[int'(CFG_BASE >> 2) + 13] = 32'(HAS_STYLE);
+        if ($value$plusargs("cfg=%h", expected_cfg) && expected_cfg != CFG_PACKED) begin
+            $display("ISA_ERROR configuration mismatch: scripts/core_profiles.py expects %08x, RTL resolved %08x",
+                     expected_cfg, CFG_PACKED);
+            $fatal(1, "configuration mismatch");
+        end
+        expect_halt = $value$plusargs("haltpc=%h", halt_pc);
         if ($test$plusargs("vcd")) begin
             $dumpfile("isa.vcd");
             $dumpvars(0, tb_core_isa);
@@ -464,16 +528,35 @@ module tb_core_isa #(
         forever begin
             @(posedge clk);
             cycle_q++;
+            if (core_halted && expect_halt) begin
+                // Let the trace pipeline drain, then check where and why the core stopped.
+                repeat (24) @(posedge clk);
+                if (core_halt_pc !== halt_pc || mem[int'((tohost_addr + 32'd64) >> 2)] !== 32'h600D600D || tohost_seen_q) begin
+                    $display("ISA_FAIL halt pc=%08x expected=%08x mark=%08x tohost_seen=%b", core_halt_pc, halt_pc,
+                             mem[int'((tohost_addr + 32'd64) >> 2)], tohost_seen_q);
+                    $fatal(1, "unexpected halt state");
+                end
+                check_final_state();
+                $display("ISA_PASS halted pc=%08x cycles=%0d retired=%0d traps=%0d", core_halt_pc, cycle_q,
+                         trace_retired_q, trace_traps_q);
+                $finish;
+            end else if (core_halted) begin
+                $display("ISA_FAIL core halted unexpectedly at pc=%08x", core_halt_pc);
+                $fatal(1, "unexpected halt");
+            end
             if (tohost_seen_q) begin
-                if (tohost_value_q == 32'd1) begin
+                if (expect_halt) begin
+                    $display("ISA_FAIL program completed but the core was expected to halt");
+                    $fatal(1, "expected halt");
+                end else if (tohost_value_q == 32'd1) begin
                     // Let the trace pipeline drain before comparing register state.
                     repeat (24) @(posedge clk);
                     check_final_state();
                     if (!minstret_written_q &&
-                        (u_core.u_csr_unit.minstret_q < 64'(trace_retired_q) ||
-                         u_core.u_csr_unit.minstret_q > 64'(trace_retired_q) + 64'd6))
+                        (minstret_value < 64'(trace_retired_q) ||
+                         minstret_value > 64'(trace_retired_q) + 64'd6))
                         $fatal(1, "ISA_FAIL minstret=%0d but %0d instructions were traced",
-                               u_core.u_csr_unit.minstret_q, trace_retired_q);
+                               minstret_value, trace_retired_q);
                     $display("ISA_PASS cycles=%0d retired=%0d traps=%0d irqs=%0d",
                              cycle_q, trace_retired_q, trace_traps_q, trace_irqs_q);
                     $finish;

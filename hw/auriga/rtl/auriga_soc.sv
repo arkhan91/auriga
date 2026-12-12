@@ -18,7 +18,12 @@ module auriga_soc #(
     parameter int unsigned RAM_WORDS = 1024,
     parameter int unsigned TCM_WORDS = 1024,
     parameter string BOOT_ROM_INIT_FILE = "",
-    parameter bit ENABLE_DCACHE = 1'b0
+    parameter bit ENABLE_DCACHE = 1'b0,
+    // Core profile: 0 smallest, 1 small, 2 medium, 3 performance, 4 full (see core_pkg).
+    // Software for the SoC must be built for the matching ISA (scripts/core_profiles.py).
+    parameter int CORE_PROFILE = core_pkg::PROFILE_PERFORMANCE,
+    parameter int CORE_RV32E_EN = 0,
+    parameter logic [31:0] CORE_TRAP_ADDR = 32'h0000_0000
 ) (
     input  logic        clk_i,
     input  logic        arst_ni,
@@ -91,6 +96,9 @@ module auriga_soc #(
         .NUM_DEVICES(NUM_DEVICES),
         .NUM_IRQ_SOURCES(NUM_IRQ_SOURCES),
         .ENABLE_DCACHE(ENABLE_DCACHE),
+        .CORE_PROFILE(CORE_PROFILE),
+        .CORE_RV32E_EN(CORE_RV32E_EN),
+        .CORE_TRAP_ADDR(CORE_TRAP_ADDR),
         .SYSCON_BASE_ADDR(SYSCON_BASE),
         .SYSCON_ADDR_MASK(SYSCON_MASK),
         .IRQ_CTRL_BASE_ADDR(IRQ_CTRL_BASE),

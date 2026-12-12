@@ -3,7 +3,7 @@
 #
 # Machine-mode CSR behavior: WARL masks, read-modify-write instructions on every
 # writable CSR, the identification CSRs, the 64-bit counters and mcountinhibit.
-# Assumes the default core configuration (four programmable counters).
+# Assumes four programmable counters, M, Xauriga and RV32I (run with --core-param HPM_COUNTERS=4).
 #
 # Registers x3 (TESTNUM) and x7 are reserved by TEST_CASE.
 

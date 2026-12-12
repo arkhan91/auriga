@@ -231,11 +231,14 @@ GROUPS.append(("Integer register-register",
      "Bitwise AND.", "x[rd] = x[rs1] & x[rs2]", alu, "and x1, x2, x3"),
  ]))
 
-mnote = ("2 cycles: one frozen cycle, no data dependence of the latency, and the result is "
-         "forwarded without penalty. With `M_EXT_EN = 0` the encoding is an illegal instruction.")
+mnote = ("2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit "
+         "(33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result "
+         "is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); "
+         "DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction.")
 GROUPS.append(("M extension: multiply and divide",
- "R-type, opcode `0110011`, funct7 `0000001`. Built only when `M_EXT_EN = 1`. Every "
- "instruction freezes the pipeline for one cycle.",
+ "R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1 Zmmul: "
+ "multiplies only, 2 full M). Every instruction freezes the pipeline: for 1 cycle with the "
+ "single-cycle unit, 33 cycles with the serial unit.",
  [
  ins("MUL", "mul rd, rs1, rs2", "R", {"funct7": "0000001", "funct3": "000", "opcode": OP}, "2",
      "Low 32 bits of the product.", "x[rd] = (x[rs1] * x[rs2])[31:0]", mnote,
@@ -460,12 +463,13 @@ csr("mstatus", "0x300", "Machine status", "RW (WARL)", "`0x00001800`", [
  ], "Enable or disable interrupts globally. All other bits read 0 and ignore writes, so writing all ones reads back `0x00001888`.",
  "csrsi mstatus, 8        # enable machine interrupts (MIE = 1)\ncsrci mstatus, 8        # disable them")
 
-csr("misa", "0x301", "ISA and extensions", "RO (writes ignored)", "`0x40801100`", [
+csr("misa", "0x301", "ISA and extensions", "RO (writes ignored)", "`0x40801100` (performance and full profiles)", [
     (31, 30, "MXL", "RO", "01", "Machine XLEN: 1 = 32 bits."),
     (23, 23, "X", "RO", "`XAURIGA_EN`", "Non-standard extensions present (Xauriga)."),
-    (12, 12, "M", "RO", "`M_EXT_EN`", "Integer multiply/divide."),
-    (8, 8, "I", "RO", "1", "RV32I base ISA."),
- ], "Discover the implemented ISA. The set is fixed at elaboration; writes are ignored (legal WARL). No `A`, `C`, `F`, `D`, `S` or `U`.",
+    (12, 12, "M", "RO", "`M_LEVEL == 2`", "Integer multiply/divide. Set only for the full M; Zmmul (`M_LEVEL = 1`) is not advertised."),
+    (8, 8, "I", "RO", "`!RV32E_EN`", "RV32I base ISA."),
+    (4, 4, "E", "RO", "`RV32E_EN`", "RV32E base ISA (16 registers); `I` is then 0."),
+ ], "Discover the implemented ISA. The set is fixed at elaboration by the core profile and knobs; writes are ignored (legal WARL). No `A`, `C`, `F`, `D`, `S` or `U`. The CSRs exist only when `ZICSR_EN` is set (all profiles except smallest).",
  "csrr  t0, misa\nsrli  t0, t0, 12\nandi  t0, t0, 1        # t0 = M extension present")
 
 csr("mie", "0x304", "Machine interrupt enable", "RW (WARL)", "`0x00000000`", [

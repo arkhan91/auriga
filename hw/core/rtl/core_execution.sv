@@ -19,7 +19,8 @@ import core_pkg::*; // Import package containing core-specific types and constan
 module core_execution #(
     parameter int unsigned DATA_WIDTH  = 32,    // Data width
     parameter int unsigned SHAMT_WIDTH = 5,     // Shift amount width
-    parameter bit          M_EXT_EN    = 1'b1,  // Implement the multiply/divide unit
+    parameter int unsigned M_LEVEL     = 2,     // 0 none, 1 multiply only (Zmmul), 2 full M
+    parameter int unsigned MULDIV_STYLE = 1,    // 1 single-cycle, 0 serial (32 iterations)
     parameter bit          XAURIGA_EN  = 1'b1   // Implement the Xauriga operations
 )(
     input  logic                     clk_i,             // Clock signal
@@ -88,7 +89,7 @@ module core_execution #(
         is_ecall     = issue_legal && !stall_i && core_ctrl_i.sys_op == SYS_ECALL;
         is_ebreak    = issue_legal && !stall_i && core_ctrl_i.sys_op == SYS_EBREAK;
         is_mret      = issue_legal && !stall_i && core_ctrl_i.sys_op == SYS_MRET;
-        is_mul_instr = M_EXT_EN && core_ctrl_i.mul_ctrl.mul_en;
+        is_mul_instr = (M_LEVEL > 0) && core_ctrl_i.mul_ctrl.mul_en;
         decode_illegal = issue && !stall_i && core_ctrl_i.illegal_inst;
     end
 
@@ -106,14 +107,16 @@ module core_execution #(
     );
 
     // MUL/DIV Unit Instantiation
-    if (M_EXT_EN) begin : gen_mul_div
-        mul_div_unit u_mul_div_unit (
+    if (M_LEVEL > 0) begin : gen_mul_div
+        mul_div_unit #(
+            .STYLE          (MULDIV_STYLE)
+        ) u_mul_div_unit (
             .clk_i          (clk_i),
             .arst_ni        (arst_ni),
             .operand_a_i    (operands_i.op_a),
             .operand_b_i    (operands_i.op_b),
             .mul_op_i       (core_ctrl_i.mul_ctrl.mul_op),
-            .valid_i        (is_mul_instr && !stall_i && !flush_i && !irq_take_i),
+            .valid_i        (is_mul_instr && issue_legal && !stall_i),
             .result_o       (mul_result),
             .result_valid_o (mul_result_valid),
             .busy_o         (mul_busy)

@@ -4,16 +4,20 @@
 File name     : core_regfile.sv
 Project       : Auriga
 Language      : SystemVerilog
-Description   : Register file module for RISC-V processor core.
-                - Supports dual-port read and single-port write operations.
-                - Handles 32 registers of 32-bit width.
-                - Implements synchronous write and asynchronous reset.
+Description   : Register file of the RISC-V core.
+                - Two combinational read ports, one clocked write port, plus a debug
+                  read and write port.
+                - 32 registers (RV32I) or 16 registers (RV32E); x0 is hard-wired to zero.
+                - Optionally cleared by the asynchronous reset (RESET = 1). Without reset
+                  the array is a plain write-enabled register bank, which is smaller;
+                  its contents after reset are then undefined until software writes them.
 ***************************************************************************************/
 
 import core_pkg::*;
 
 module core_regfile #(
-    parameter bit DEBUG_REGFILE = 1'b0 // Set to 1 to enable register write logging
+    parameter int unsigned NUM_REGISTERS = 32,    // 32 (RV32I) or 16 (RV32E)
+    parameter bit          RESET         = 1'b1   // Clear all registers on reset
 )(
     input  logic        clk_i,           // Clock signal
     input  logic        arst_ni,         // Asynchronous reset (active low)
@@ -31,49 +35,50 @@ module core_regfile #(
     output logic [31:0] debug_rdata_o
 );
 
-    // Parameters
-    localparam int unsigned REGADDRWIDTH = 5;   // Width of register addresses
-    localparam int unsigned REGDATAWIDTH = 32;  // Width of register data
-    localparam int unsigned NumRegisters  = 1 << REGADDRWIDTH; // Total number of registers
+    logic [31:0] regfile [NUM_REGISTERS];
 
-    // Register file array
-    logic [REGDATAWIDTH-1:0] regfile [NumRegisters];
+    // Reads of x0 and of registers that do not exist (RV32E) return zero.
+    function automatic logic exists(input logic [4:0] address);
+        return (address != 5'd0) && (int'(address) < NUM_REGISTERS);
+    endfunction
 
-    // Internal signals for address mapping
-    logic [REGADDRWIDTH-1:0] rs0_addr;
-    logic [REGADDRWIDTH-1:0] rs1_addr;
-    logic [REGADDRWIDTH-1:0] rd_addr;
-
-    // Address assignments
-    assign rs0_addr = rsrc0_addr_i;
-    assign rs1_addr = rsrc1_addr_i;
-    assign rd_addr  = rdes_addr_i;
-
-    // Asynchronous reads keep the decode operands aligned with the current
-    // instruction; writes remain synchronous.
     always_comb begin
-        rsrc0_data_o = (rs0_addr == '0) ? '0 : regfile[rs0_addr];
-        rsrc1_data_o = (rs1_addr == '0) ? '0 : regfile[rs1_addr];
-        debug_rdata_o = (debug_addr_i == '0) ? '0 : regfile[debug_addr_i];
+        rsrc0_data_o  = exists(rsrc0_addr_i)  ? regfile[rsrc0_addr_i[$clog2(NUM_REGISTERS)-1:0]]  : '0;
+        rsrc1_data_o  = exists(rsrc1_addr_i)  ? regfile[rsrc1_addr_i[$clog2(NUM_REGISTERS)-1:0]]  : '0;
+        debug_rdata_o = exists(debug_addr_i)  ? regfile[debug_addr_i[$clog2(NUM_REGISTERS)-1:0]]  : '0;
     end
 
-    // Write logic: Registers are written on the positive clock edge
-    // Reset logic: Registers are reset asynchronously when `arst_ni` is low
-    always_ff @(posedge clk_i or negedge arst_ni) begin
-        if (!arst_ni) begin
-            // Asynchronous reset: Initialize all registers to 0
-            for (int i = 0; i < NumRegisters; i++) begin
-                regfile[i] <= '0;
-            end
-        end else if (debug_we_i && debug_addr_i != '0) begin
-            regfile[debug_addr_i] <= debug_data_i;
-        end else if (rdes_we_i && rd_addr != 'd0 && !stall_i) begin
-            // Write operation: Write to destination register (except x0, which is hardwired to 0 in RISC-V)
-            regfile[rd_addr] <= rdes_data_i;
+    // The debug write has priority; a register write is ignored while the pipeline is frozen.
+    logic        write_en;
+    logic [4:0]  write_addr;
+    logic [31:0] write_data;
 
-            if (DEBUG_REGFILE) begin
-                $display("[REGFILE] cycle=%0t: x%0d <= 0x%08h", $time, rd_addr, rdes_data_i);
+    always_comb begin
+        write_en   = 1'b0;
+        write_addr = rdes_addr_i;
+        write_data = rdes_data_i;
+        if (debug_we_i && exists(debug_addr_i)) begin
+            write_en   = 1'b1;
+            write_addr = debug_addr_i;
+            write_data = debug_data_i;
+        end else if (rdes_we_i && exists(rdes_addr_i) && !stall_i) begin
+            write_en   = 1'b1;
+        end
+    end
+
+    if (RESET) begin : gen_reset
+        always_ff @(posedge clk_i or negedge arst_ni) begin
+            if (!arst_ni) begin
+                for (int i = 0; i < NUM_REGISTERS; i++)
+                    regfile[i] <= '0;
+            end else if (write_en) begin
+                regfile[write_addr[$clog2(NUM_REGISTERS)-1:0]] <= write_data;
             end
+        end
+    end else begin : gen_no_reset
+        always_ff @(posedge clk_i) begin
+            if (write_en)
+                regfile[write_addr[$clog2(NUM_REGISTERS)-1:0]] <= write_data;
         end
     end
 
