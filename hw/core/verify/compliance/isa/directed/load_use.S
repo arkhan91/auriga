@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 arkhan91
 #
 # Load-use hazards. A load is followed by an instruction that consumes its result at

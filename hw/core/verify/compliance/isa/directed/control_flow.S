@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 arkhan91
 #
 # JAL/JALR, taken branches and the pipeline flush they cause: link values, targets,

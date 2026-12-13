@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 arkhan91
 //
 // Pin-function multiplexer: maps the SoC's functional signals onto the chip's

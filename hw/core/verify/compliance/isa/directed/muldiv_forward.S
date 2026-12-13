@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 arkhan91
 #
 # M-extension operand forwarding and result use. The multiply/divide unit takes its

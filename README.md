@@ -364,7 +364,7 @@ brew install verilator python3
 
 ## 📄 License
 
-This project is licensed under the MIT License - see [LICENSE](LICENSE) file for details.
+This project is licensed under the Apache License 2.0 - see [LICENSE](LICENSE) and [NOTICE](NOTICE) for details. The license includes an express patent grant from each contributor (Section 3) for the contributions they submit.
 
 ---
 

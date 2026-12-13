@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 arkhan91
 #
 # Instruction timing. Each case reads mcycle before and after a short sequence and

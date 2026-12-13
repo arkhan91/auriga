@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 arkhan91
 //
 // An all-ones word (illegal instruction) stops a core without Zicsr.

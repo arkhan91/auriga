@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 arkhan91
 module tlul_core_bridge (
     input  logic              clk_i,

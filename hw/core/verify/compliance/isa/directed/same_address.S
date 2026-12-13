@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 arkhan91
 #
 # Back-to-back accesses to the same address. Each access must be performed and

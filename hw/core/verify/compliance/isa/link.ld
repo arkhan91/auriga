@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright (c) 2026 arkhan91 */
 /* Linker script for riscv-tests images run by tb_core_isa.sv. The 256 KiB
    unified memory starts at address zero, which is the core's reset PC. */

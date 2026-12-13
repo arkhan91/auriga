@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 arkhan91
 package tlul_pkg;
     localparam logic [2:0] TL_A_PUT_FULL    = 3'b000;

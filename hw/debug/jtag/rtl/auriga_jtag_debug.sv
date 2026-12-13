@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 arkhan91
 module auriga_jtag_debug #(
     parameter logic [31:0] IDCODE = 32'h10E3_1913

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 arkhan91
 #
 # Xauriga custom-0 instructions: ABS, MIN, MAX, MINU, MAXU, CLZ, CNT and REV8.
