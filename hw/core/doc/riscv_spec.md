@@ -69,6 +69,83 @@ flowchart LR
 
 ## 2. Architecture
 
+This chapter walks through the core from the top down: how the stages and
+registers fit together (2.0), how an instruction moves through them (2.1), one
+subsection per stage with its internal structure (2.2 to 2.7), the interlocks that
+keep the stages consistent (2.8, 2.10, 2.11), the debug halt controller (2.12),
+and worked cycle-by-cycle examples (2.13). All figures are drawn from the RTL in
+[`hw/core/rtl`](../rtl); the signal names are the ones used there.
+
+### 2.0 Overview and module map
+
+**Datapath.** Every arrow that crosses a register boundary is a pipeline register
+(`R1` to `R4`, plus the fetch register). Dotted arrows are control or feedback.
+
+```mermaid
+flowchart LR
+    PC["pc_q<br/>(core_fetch)"] -- "inst_addr_o" --> IPORT[("Instruction<br/>port")]
+    IPORT -- "inst_data_i<br/>grnt and valid" --> FR["Fetch register<br/>instruction, pc, valid"]
+    FR --> DEC["Decode<br/>fields, immediate,<br/>control record,<br/>operand select"]
+    RF[("Register file<br/>x0..x31<br/>2 read, 1 write")] -- "rs1, rs2" --> DEC
+    DEC --> R1["R1<br/>operands, core_ctrl_t,<br/>pc, instruction"]
+    R1 --> FWD{{"Forwarding<br/>unit"}}
+    FWD -- "op_a, op_b,<br/>store_data" --> EX["Execute<br/>ALU, branch compare,<br/>mul/div, CSR, trap detect"]
+    EX --> R2["R2<br/>alu_out, branch target<br/>and taken, store data,<br/>core_ctrl_t"]
+    R2 --> MEM["Memory<br/>request, lane steering,<br/>load align"]
+    MEM <--> DPORT[("Data<br/>port")]
+    MEM --> R3["R3<br/>alu result, load data,<br/>core_ctrl_t"]
+    R3 --> WB["Writeback<br/>(core_writeback)"]
+    WB --> R4["R4<br/>alu result, load data,<br/>core_ctrl_t"]
+    R4 -- "mem_sel mux<br/>wb_result" --> RF
+    R4 -. "bypass at decode" .-> DEC
+    R2 -. "forward" .-> FWD
+    R3 -. "forward" .-> FWD
+    R4 -. "forward" .-> FWD
+    R2 -. "branch_redirect" .-> PC
+    EX -. "csr_en, csr_op, csr_addr, csr_wdata" .-> CSR["csr_unit<br/>mstatus, mepc, mcause,<br/>counters, interrupts"]
+    CSR -. "csr_rdata, csr_illegal" .-> EX
+    CSR -. "trap_vector, mepc,<br/>irq_pending" .-> PC
+```
+
+**Module map.** [`core`](../rtl/core.sv) is a structural top: it owns the
+cross-stage control signals and instantiates one module per row.
+
+| Module | File | Owns | Pipeline register it holds |
+|---|---|---|---|
+| `core_fetch` | [`core_fetch.sv`](../rtl/core_fetch.sv) | Program counter, instruction-port request | `pc_q`, fetch register (`instruction_q`, `instruction_pc_q`, `instruction_valid_q`) |
+| `core_decoder_rv32m` | [`core_decoder_rv32m.sv`](../rtl/core_decoder_rv32m.sv) | Field extraction, immediates, control record, operand select, hazard source addresses; instantiates `core_regfile` | R1 (`operands_o`, `core_ctrl_o`, `program_cnt_o`, `instruction_o`) |
+| `core_regfile` | [`core_regfile.sv`](../rtl/core_regfile.sv) | 32 (RV32E: 16) architectural registers | - |
+| `forwarding_unit` | [`forwarding_unit.sv`](../rtl/forwarding_unit.sv) | Operand replacement from R2, R3, R4 | none (combinational) |
+| `hazard_detection_unit` | [`hazard_detection_unit.sv`](../rtl/hazard_detection_unit.sv) | `pipeline_stall`, `load_use_stall` | none (combinational) |
+| `core_execution` | [`core_execution.sv`](../rtl/core_execution.sv) | ALU result, branch resolution, CSR issue, trap detection; instantiates `alu` and `mul_div_unit` | R2 (`alu_result_o`, `core_ctrl_o`, `store_data_o`) |
+| `core_mem` | [`core_mem.sv`](../rtl/core_mem.sv) | Data-port request, byte-lane steering, load extraction | R3 (`alu_result_o`, `mem_rdata_o`, `core_ctrl_o`) |
+| `core_writeback` | [`core_writeback.sv`](../rtl/core_writeback.sv) | Result select (`mem_sel`) for the register file | R4 (`alu_result_q`, `mem_read_data_q`, `core_ctrl_q`) |
+| `csr_unit` | [`csr_unit.sv`](../rtl/csr_unit.sv) | CSRs, trap entry/return, interrupt pending logic, counters (built with `ZICSR_EN`) | CSR state |
+| `core_debug_control` | [`core_debug_control.sv`](../rtl/core_debug_control.sv) | Halt/resume state machine | `debug_state_q` |
+| `core_trace` | [`core_trace.sv`](../rtl/core_trace.sv) | Retirement record | trace register (`TRACE_EN`) |
+
+**What travels with an instruction.** The decoder builds one control record,
+`core_ctrl_t` ([`core_pkg.sv`](../rtl/core_pkg.sv)), and every stage forwards it
+unchanged to the next register, so each stage only looks at the fields it needs.
+The data travels beside it.
+
+| Item | Fields | Written by | Used by |
+|---|---|---|---|
+| `core_ctrl_t.addr` | `rs1_addr`, `rs2_addr`, `rd_addr` (source addresses zeroed when the instruction does not read them) | decode | forwarding unit, hazard unit |
+| `alu_ctrl` | `alu_op`, `alu_sel`, `invert` (SUB/SRA), `xaur` | decode | ALU |
+| `branch_ctrl` | `branch_op`, `branch_sel`, `jump`, `jalr` | decode | ALU, redirect logic |
+| `mem_ctrl` | `mem_op`, `mem_sel`, `load_sel`, `store_sel` | decode | memory stage, hazard unit, forwarding unit, writeback select |
+| `csr_ctrl`, `sys_op` | CSR operation, address, write flag; `SYS_ECALL`, `SYS_EBREAK`, `SYS_MRET` (WFI and FENCE decode to no-operation) | decode | execute |
+| `mul_ctrl` | `mul_op`, `mul_en` | decode | execute |
+| `operand_ctrl` | `op_mux_sel_0/1` (register, immediate, PC or zero), `rd_addr` | decode | decode, forwarding unit |
+| `reg_write_en`, `illegal_inst`, `valid` | write enable, reserved encoding, slot holds a real instruction | decode | all stages; `valid` empty slots are bubbles |
+| `operands_t` | `op_a`, `op_b`, `store_data`, `sign_extended` (the immediate) | decode, then the forwarding unit | execute |
+| `alu_result_t` | `alu_out`, `adder`, `compare`, `zero`, `branch_taken`, `branch_target` | execute | memory (address), redirect logic |
+
+A **bubble** is an all-zero control record: `valid = 0` and `reg_write_en = 0`, so it
+changes no state in any stage. Bubbles are how every stall and flush in this core is
+expressed.
+
 ### 2.1 Pipeline registers and timing
 
 `R1` to `R4` name the registers at the outputs of decode, execute, memory and
@@ -81,12 +158,38 @@ contents of the register in front of it.
 | ID (`t+1`) | fetch register | Decodes, reads `rs1`/`rs2`, builds the immediate, selects operands; result into R1 |
 | EX (`t+2`) | R1 | ALU, branch compare, CSR access, trap detection, multiply start; result into R2 |
 | MEM (`t+3`) | R2 | Presents the data request; load data is captured into R3 |
-| WB (`t+4`) | R3 | Selects load data or ALU result; result into R4 |
+| WB (`t+4`) | R3 | Registers the ALU result and the load data into R4; the select (`mem_sel`) is applied at the output of R4 |
 | RF (`t+5`) | R4 | The register file is written at the end of the cycle |
 
 A register-file write therefore completes at the end of cycle `t+5`. The instruction
 decoded in the same cycle sees the value through a bypass in the decoder, and the
 forwarding unit covers the instructions behind it.
+
+The journey of one instruction, with the register that holds it after each stage:
+
+```mermaid
+flowchart LR
+    IF["IF  (t)<br/>pc_q on inst_addr_o"] -->|"fetch register"| ID["ID  (t+1)<br/>decode, register read"]
+    ID -->|"R1"| EX["EX  (t+2)<br/>ALU, branch, CSR,<br/>trap, mul/div start"]
+    EX -->|"R2"| MEM["MEM (t+3)<br/>data request"]
+    MEM -->|"R3"| WB["WB  (t+4)<br/>select result"]
+    WB -->|"R4"| RF["RF  (t+5)<br/>register file write"]
+```
+
+Because a stage works on the register in front of it, five instructions are in
+flight at once and each register is owned by exactly one module (Section 2.0).
+In the steady state, with no stall, the occupancy is:
+
+| Cycle | IF (`pc_q`) | Fetch register (ID) | R1 (EX) | R2 (MEM) | R3 (WB) | R4 (RF) |
+|---|---|---|---|---|---|---|
+| `t` | I0 | - | - | - | - | - |
+| `t+1` | I1 | I0 | - | - | - | - |
+| `t+2` | I2 | I1 | I0 | - | - | - |
+| `t+3` | I3 | I2 | I1 | I0 | - | - |
+| `t+4` | I4 | I3 | I2 | I1 | I0 | - |
+| `t+5` | I5 | I4 | I3 | I2 | I1 | I0 |
+
+`I0` is written to the register file at the end of cycle `t+5`.
 
 ![Load followed by its consumer: one bubble](figures/pipeline_load_use.svg)
 
@@ -96,6 +199,23 @@ forwarding unit covers the instructions behind it.
 
 Module [`core_fetch`](../rtl/core_fetch.sv). It owns the program counter `pc_q`
 (reset to `BOOT_ADDR`) and the fetch register.
+
+```mermaid
+flowchart TB
+    START(["each clock edge"]) --> RST{"arst_ni low?"}
+    RST -- yes --> R0["pc_q = BOOT_ADDR<br/>fetch register invalid"]
+    RST -- no --> DR{"debug_resume_i?"}
+    DR -- yes --> D1["pc_q = debug_resume_pc_i<br/>fetch register invalid"]
+    DR -- no --> EXC{"exception_i?<br/>trap, interrupt or MRET"}
+    EXC -- yes --> E1["pc_q = pc_next_i<br/>fetch register invalid"]
+    EXC -- no --> BR{"branch_i?<br/>taken branch or jump in R2"}
+    BR -- yes --> B1["pc_q = branch_pc_i<br/>fetch register invalid"]
+    BR -- no --> ST{"stall_i?<br/>pipeline_stall or load_use_stall"}
+    ST -- yes --> HOLD["hold pc_q and fetch register"]
+    ST -- no --> GR{"inst_grnt_i and inst_valid_i<br/>and fetch enabled or pending?"}
+    GR -- yes --> TAKE["instruction_q = inst_data_i<br/>instruction_pc_q = pc_q<br/>valid = 1, pc_q = pc_q + 4"]
+    GR -- no --> BUB["fetch register invalid<br/>(bubble), pc_q unchanged"]
+```
 
 * `inst_req_o` is high while the debug controller allows fetching; `inst_addr_o` is
   `pc_q`.
@@ -107,13 +227,49 @@ Module [`core_fetch`](../rtl/core_fetch.sv). It owns the program counter `pc_q`
 * Redirects take priority over sequential fetch, in this order: debug resume,
   trap/MRET (`exception_i`, target from `csr_unit`), taken branch (`branch_i`,
   target from the ALU). A redirect loads `pc_q` and invalidates the fetch register.
+  The module also has a `flush_i` input that only invalidates; in `core` it is wired
+  to the same signal as `branch_i`, so the branch case above covers it.
+* The three redirect inputs are checked before `stall_i`, so a redirect that is
+  already asserted is not delayed by a stall. Trap, interrupt and `MRET` are only
+  raised when the pipeline is not stalled; the redirects that can be asserted while
+  it is frozen are the debug resume (issued while halted) and a taken branch that
+  waits in R2, which loads the same target again and is harmless.
 * There is no prefetch queue or branch predictor: one fetch is outstanding at a
   time and the sequential path is always taken.
+* The fetch register keeps the program counter of the instruction it holds
+  (`instruction_pc_q`), which differs from `pc_q` (the address of the next
+  fetch). Decode uses `instruction_pc_q` for `AUIPC`, JAL and branches.
+
+| Signal | Source | Meaning |
+|---|---|---|
+| `fetch_enable_i` | `core_debug_control` (running and no exception hold) | Allows `inst_req_o` |
+| `fetch_pending_i` | `debug_fetch_busy_i` | A fetch accepted by the bus but not yet returned while draining for debug |
+| `stall_i` | `pipeline_stall` or `load_use_stall` | Holds `pc_q` and the fetch register |
+| `exception_i`, `pc_next_i` | `trap_redirect`, `trap_target` | Trap, interrupt, `MRET` |
+| `branch_i`, `branch_pc_i` | `branch_redirect`, `alu_result_exe.branch_target` | Taken branch or jump |
+| `debug_resume_i`, `debug_resume_pc_i` | `core_debug_control`, debug port | Resume at a given PC |
 
 ### 2.3 Decode stage
 
 Module [`core_decoder_rv32m`](../rtl/core_decoder_rv32m.sv) with
 [`core_regfile`](../rtl/core_regfile.sv).
+
+```mermaid
+flowchart LR
+    FR["Fetch register<br/>instruction, pc"] --> FLD["Field extraction<br/>opcode, funct3, funct7,<br/>rs1, rs2, rd"]
+    FLD --> IMM["Immediate generation<br/>I, S, B, U, J, CSR zimm"]
+    FLD --> CTL["Control decode<br/>core_ctrl_t<br/>illegal_inst, valid"]
+    FLD -- "rs1, rs2" --> RF[("core_regfile<br/>2 read ports")]
+    RF --> BYP["Bypass from R4<br/>when rd == rs and write enabled"]
+    R4["R4<br/>rd, wb_result"] --> BYP
+    CTL --> OPS["Operand select<br/>A: register, pc, zero<br/>B: register, immediate"]
+    IMM --> OPS
+    BYP --> OPS
+    OPS --> R1["R1<br/>op_a, op_b, store_data,<br/>sign_extended, core_ctrl_t,<br/>pc, instruction"]
+    CTL --> R1
+    FLD -. "rs1, rs2 if used" .-> HZ["to hazard_detection_unit<br/>(rs1_hazard_addr, rs2_hazard_addr)"]
+    HOLD{{"flush_i, stall_i, bubble_i"}} -. "clear or hold" .-> R1
+```
 
 * Extracts opcode and funct fields, builds the immediate for the format, and fills
   the `core_ctrl_t` control record: ALU operation, memory control, branch control,
@@ -134,7 +290,48 @@ Module [`core_decoder_rv32m`](../rtl/core_decoder_rv32m.sv) with
   holds it. The decoder also carries the instruction word (`instruction_o`) next to
   R1 for `mtval` and the trace.
 
+Operand selection per instruction class (`op_mux_sel_0` is operand A,
+`op_mux_sel_1` operand B):
+
+| Class | Operand A | Operand B | Execute uses |
+|---|---|---|---|
+| `OP` (register-register), M, Xauriga | `rs1` | `rs2` | ALU or `mul_div_unit` |
+| `OP-IMM` | `rs1` | immediate (I) | ALU |
+| `LOAD`, `JALR` | `rs1` | immediate (I) | adder: address or jump target |
+| `STORE` | `rs1` | immediate (S) | adder: address; `rs2` travels as `store_data` |
+| `BRANCH` | `rs1` | `rs2` | comparator; target = `pc` + immediate (B) from `sign_extended` |
+| `LUI` | immediate (U) | zero | ALU adds: result = immediate |
+| `AUIPC` | `pc` of the instruction | immediate (U) | ALU adds |
+| `JAL` | zero | zero | link address `pc + 4` as result; target `pc` + J immediate from `sign_extended` |
+| `FENCE`, `FENCE.I`, `WFI` | - | - | nothing (no-operation) |
+| CSR register forms | `rs1` | - | `csr_wdata_o` |
+| CSR immediate forms | zero-extended 5-bit literal (`imm_full`) | - | `csr_wdata_o` |
+
+The multiply and divide operations always take `rs1` and `rs2`. The decoder keeps
+`store_data` as the unmodified `rs2` value for every instruction, which the
+forwarding unit also replaces when `rs2` has a younger producer.
+
 ### 2.4 Register file
+
+The register file is read combinationally in the decode cycle and written at the
+end of the cycle in which the instruction is in R4:
+
+```mermaid
+flowchart LR
+    A1["rs1_addr"] --> RF[("32 x 32 bit<br/>x0 = 0")]
+    A2["rs2_addr"] --> RF
+    RF --> D1["rsrc0_data_o -> rs1"]
+    RF --> D2["rsrc1_data_o -> rs2"]
+    R4["R4: rd_addr, wb_result,<br/>reg_write_en"] -- "write at clock edge<br/>unless pipeline_stall" --> RF
+    DBG["debug port<br/>(only while halted)"] -- "priority write" --> RF
+    R4 -. "same-cycle bypass<br/>in the decoder" .-> D1
+    R4 -. "same-cycle bypass" .-> D2
+```
+
+A read in the same cycle as the write returns the **old** value from the array;
+the decoder compensates with its bypass (`rs*_data_fwd`), which replaces the read
+value by the R4 value when `rd == rs`, `rd != x0` and the R4 control record has
+`reg_write_en`.
 
 [`core_regfile`](../rtl/core_regfile.sv): 32 registers of 32 bits.
 
@@ -151,6 +348,28 @@ Module [`core_decoder_rv32m`](../rtl/core_decoder_rv32m.sv) with
 Module [`core_execution`](../rtl/core_execution.sv) with [`alu`](../rtl/alu.sv),
 [`mul_div_unit`](../rtl/mul_div_unit.sv) and the interface to
 [`csr_unit`](../rtl/csr_unit.sv).
+
+```mermaid
+flowchart LR
+    R1["R1<br/>core_ctrl_t, pc, instruction"] --> ISS{"issue?<br/>valid, not flushed,<br/>not preempted by irq"}
+    FWD["forwarding_unit<br/>op_a, op_b, store_data"] --> ALU
+    FWD --> MD
+    FWD --> CSRW["csr_wdata_o = op_a"]
+    ISS --> ALU["alu<br/>add/sub, logic, shifts,<br/>compare, Xauriga"]
+    ISS --> BR["branch compare<br/>BEQ BNE BLT BGE BLTU BGEU"]
+    ISS --> MD["mul_div_unit<br/>valid_i if mul_en and not stalled"]
+    ISS --> CSRI["CSR interface<br/>csr_en, op, addr, write"]
+    ISS --> TRAP["trap detect<br/>illegal, ECALL, EBREAK, MRET"]
+    ALU --> RES{{"result select"}}
+    BR --> TGT["branch_taken<br/>branch_target"]
+    CSRI --> CSRU["csr_unit"] -- "csr_rdata_i" --> RES
+    MD -- "mul_result when done" --> RES
+    RES -- "alu_out" --> R2["R2<br/>alu_out, branch_taken,<br/>branch_target, store_data,<br/>core_ctrl_t"]
+    TGT --> R2
+    R1 -- "core_ctrl_t" --> R2
+    TRAP -- "exception_o, exc_cause_o,<br/>exc_tval_o, mret_o" --> RED["to core: trap_redirect,<br/>csr_unit, fetch"]
+    R2 -- "branch_redirect" --> RED2["to core: fetch<br/>(next cycle)"]
+```
 
 **ALU.** Combinational, 32 bits:
 
@@ -193,6 +412,48 @@ Both have no data-dependent latency and no use penalty. MULH/MULHSU/MULHU use ex
 sign/zero extension of the 64-bit product; division by zero and `INT_MIN / -1` follow the
 architecture. `hw/core/tb/mul_div_tb.sv` compares both against an RV32M model.
 
+How the unit and the pipeline cooperate (both styles). The instruction enters R2
+at the end of its EX cycle, where `valid_i` starts the unit; from the next cycle
+`busy_o` freezes every stage through `pipeline_stall`. In the last frozen cycle
+`result_valid_o` is high and the result **overwrites `alu_out` of the instruction in
+R2** (`core_execution`, in the branch taken while it is stalled); the following
+cycle the pipeline moves on with the correct value.
+
+```mermaid
+sequenceDiagram
+    participant R1 as R1 (EX)
+    participant U as mul_div_unit
+    participant P as pipeline
+    participant R2 as R2
+    R1->>U: valid_i, op_a, op_b, mul_op (cycle e)
+    R1->>R2: instruction moves to R2 (end of e)
+    U-->>P: busy_o = 1 (cycles e+1 ...)
+    Note over P: pipeline_stall: R1 to R4 hold
+    U-->>R2: result_valid_o = 1 in the last busy cycle, alu_out = result_o
+    U-->>P: busy_o = 0
+    Note over P: pipeline resumes with the result in R2
+```
+
+Single-cycle unit: `busy_o = valid_q`, one frozen cycle. Serial unit
+([`mul_div_unit`](../rtl/mul_div_unit.sv), `STYLE = 0`) state machine:
+
+```mermaid
+stateDiagram-v2
+    [*] --> S_IDLE
+    S_IDLE --> S_RUN: valid_i, load operands and signs
+    S_RUN --> S_RUN: count below 31, one step
+    S_RUN --> S_DONE: count equals 31
+    S_DONE --> S_IDLE: result consumed
+```
+
+`busy_o` is high in `S_RUN` and `S_DONE` (33 cycles), `result_valid_o` only in
+`S_DONE`. Multiply uses the partial product `p_q` (`{high, low}`): each step adds
+the multiplicand when `p_q[0]` is set and shifts right. Divide keeps
+`{remainder, quotient}` in `p_q`: each step shifts left, subtracts the divisor if
+it fits and sets the next quotient bit. Signed operations work on magnitudes and
+negate the result (`neg_q` for product/quotient, `rneg_q` for the remainder).
+Division by zero returns all ones (remainder: the dividend) in both styles.
+
 ![Multiply](figures/pipeline_muldiv.svg)
 
 *Source: [`wavedrom/pipeline_muldiv.json`](wavedrom/pipeline_muldiv.json).*
@@ -206,6 +467,22 @@ architecture. `hw/core/tb/mul_div_tb.sv` compares both against an RV32M model.
 Module [`core_mem`](../rtl/core_mem.sv). The request for the instruction in R2 is
 generated **combinationally** from R2 in the MEM cycle; there is no request register.
 
+```mermaid
+flowchart LR
+    R2["R2<br/>alu_out = address,<br/>store_data, mem_ctrl"] --> REQ{"valid and mem_sel?"}
+    REQ -- yes --> REQO["data_mem_req_o, valid_o = 1<br/>ren = load_sel, wen = store_sel<br/>addr = alu_out"]
+    REQ -- no --> IDLE["no request<br/>(address and data buses unused)"]
+    R2 --> STORE["Store steering<br/>wstrb = lanes by mem_op<br/>wdata = rs2 shifted to the lane"]
+    STORE --> WBUS[("data_mem_wdata_o<br/>data_mem_wstrb_o")]
+    DRD[("data_mem_rdata_i<br/>aligned word")] --> LOAD["Load extract<br/>shift by address bits,<br/>sign or zero extend"]
+    R2 -- "mem_op, address[1:0]" --> LOAD
+    LOAD --> R3["R3: mem_rdata_o"]
+    R2 -- "alu_out, core_ctrl_t" --> R3
+    GR{{"data_mem_grnt_i"}} --> ST["memory_stall_o =<br/>req and not grnt"]
+    REQO --> ST
+    ST -. "pipeline_stall" .-> ALLR["freezes R1, R2, R3, R4,<br/>fetch register and PC"]
+```
+
 * `data_mem_req_o` and `data_mem_valid_o` are high for loads and stores; `ren`/`wen`
   select the direction; `data_mem_addr_o` is the full effective byte address.
 * **Store**: byte lanes and data are positioned in `data_mem_wdata_o` and enabled by
@@ -216,13 +493,41 @@ generated **combinationally** from R2 in the MEM cycle; there is no request regi
 * While `data_mem_req_o` is high and `data_mem_grnt_i` is low, `memory_stall` freezes
   the entire pipeline.
 * Reserved load/store widths are filtered by the decoder and never reach the bus.
+* R3 is loaded whenever the pipeline is not stalled, with the address/ALU result,
+  the control record and the extracted load data. A non-memory instruction simply
+  passes its ALU result through.
+
+| Cycle in MEM | `req` | `grnt` | `memory_stall` | R3 updated at the end of the cycle |
+|---|---|---|---|---|
+| Load or store, memory answers at once | 1 | 1 | 0 | Yes: instruction moves on, load data captured |
+| Load or store, memory busy | 1 | 0 | 1 | No: everything holds, request unchanged |
+| Not a memory instruction | 0 | - | 0 | Yes: ALU result passes through |
 
 ### 2.7 Writeback stage
 
-Module [`core_writeback`](../rtl/core_writeback.sv): selects load data
-(`mem_sel`) or the ALU/CSR/multiply result, registers it into R4 together with the
-control record and `rd`. The register file is written from R4 in the next cycle. The
-R4 value is forwarded to the instruction in R1 and bypassed in decode.
+Module [`core_writeback`](../rtl/core_writeback.sv). R4 holds **both** candidates, the
+ALU/CSR/multiply result (`alu_result_q`) and the load data (`mem_read_data_q`),
+with the control record and `rd`. The result select (`mem_sel`) is a multiplexer
+after the register that produces `wb_result_o`; the register file is written from it
+in the same cycle, i.e. at the end of the RF slot. The `wb_result_o` value is also
+forwarded to the instruction in R1 and bypassed in decode.
+
+```mermaid
+flowchart LR
+    R3A["R3: alu_result_mem"] --> RQ["R4 registers<br/>alu_result_q<br/>mem_read_data_q<br/>core_ctrl_q"]
+    R3B["R3: rd_mem_data<br/>(load data)"] --> RQ
+    R3C["R3: core_ctrl_t"] --> RQ
+    ST{{"pipeline_stall"}} -. "holds R4" .-> RQ
+    RQ --> MUX{"core_ctrl_q.mem_ctrl.mem_sel"}
+    MUX -- "1: load" --> WBR["wb_result_o"]
+    MUX -- "0: other" --> WBR
+    WBR -- "rd_addr, reg_write_en" --> RF[("register file write")]
+    WBR -. "forward (R4)" .-> FWD{{"forwarding_unit"}}
+    WBR -. "bypass" .-> DEC["decode read"]
+```
+
+Two assertions in the module check that `wb_result_o` equals the load data when
+`mem_sel` is set and the ALU result otherwise.
 
 ### 2.8 Hazards, forwarding and stalls
 
@@ -242,10 +547,55 @@ instruction in R1, preferring the youngest producer:
 | R3 | Load data (for loads) or ALU result | |
 | R4 | Final write-back value | |
 
+```mermaid
+flowchart TB
+    R1["R1: rs1_addr, rs2_addr,<br/>op_mux_sel (register operand?)"] --> CMP
+    subgraph CMP["forwarding_unit, per operand A and B"]
+        direction TB
+        C1{"R2 writes rd == rs<br/>and is not a load?"} -- yes --> S1["use R2 result<br/>alu_result_exe.alu_out"]
+        C1 -- no --> C2{"R3 writes rd == rs?"}
+        C2 -- yes --> S2["use R3 result<br/>load data or ALU result"]
+        C2 -- no --> C3{"R4 writes rd == rs?"}
+        C3 -- yes --> S3["use R4 result<br/>wb_result"]
+        C3 -- no --> S4["keep the value read at decode"]
+    end
+    S1 --> OUT["operands_o<br/>op_a and op_b replaced only if the operand is a register;<br/>store_data replaced by the rs2 match"]
+    S2 --> OUT
+    S3 --> OUT
+    S4 --> OUT
+    OUT --> EX["Execute"]
+```
+
+A producer matches when its control record has `reg_write_en`, `rd != x0` and
+`rd` equals the source register address recorded in R1. `x0` is never a
+producer. Immediate and `pc` operands are not replaced: only an operand whose
+select is `REG_OPERAND` is. The rs2 match also replaces `store_data`
+(and therefore the multiply/divide operand B).
+
 Store data is forwarded the same way. A load whose consumer is two or more
 instructions behind needs no stall. Loads into `x0` never cause a stall.
 A wrong-path instruction in R1 during a redirect has no side effect: CSR, trap,
 multiply and memory actions are all qualified by the absence of a flush.
+
+The [`hazard_detection_unit`](../rtl/hazard_detection_unit.sv) is a purely
+combinational block:
+
+```mermaid
+flowchart LR
+    MB["mul_div_busy"] --> ORG(("OR"))
+    MS["memory_stall"] --> ORG
+    DH["debug_halted"] --> ORG
+    ORG --> PS["pipeline_stall"]
+    LD["load_r1 (R1 is a load)"] --> ANDG(("AND"))
+    RD["rd_r1 != x0 and<br/>rd_r1 == rs1_id or rs2_id"] --> ANDG
+    ANDG --> LU["load_use_stall"]
+    PS -. "freeze everything" .-> ALL["fetch, R1, R2, R3, R4"]
+    LU -. "hold front end,<br/>bubble into R1" .-> FE["fetch register, PC, R1"]
+```
+
+`rs1_id` and `rs2_id` come from the instruction waiting in the fetch register (the
+one being decoded), not from R1; they are zero when the instruction does not read
+that source.
 
 ### 2.9 Execution-time summary
 
@@ -253,6 +603,151 @@ Instruction latencies are in [`isa_reference.md`](isa_reference.md) Section 9. I
 short: one instruction per cycle; load-use +1; taken branch/jump +3; multiply/divide
 +1; data wait states stall the whole pipeline; trap or interrupt entry and `MRET`
 cost two bubbles.
+
+### 2.10 Stall, flush and bubble matrix
+
+Every interlock is expressed as "hold a register" or "replace a register by a
+bubble". The table lists what each control does to each register (blank means no
+effect). The signals are generated in [`core`](../rtl/core.sv) from the units in
+Section 2.8 and Section 2.11.
+
+| Control | Fetch register and `pc_q` | R1 (decode) | R2 (execute) | R3 (memory) | R4 (writeback) | Register file write |
+|---|---|---|---|---|---|---|
+| `pipeline_stall` (`mul_busy`, `memory_stall`, `debug_halted`) | hold | hold | hold (a finishing multiply/divide writes its result into it) | hold | hold | blocked |
+| `load_use_stall` | hold | bubble inserted | advances | advances | advances | |
+| `branch_redirect` (taken branch/jump in R2) | `pc_q` = target, register cleared | cleared | the instruction that was in R1 is replaced by a bubble | advances | advances | |
+| `trap_redirect` (exception, interrupt, `MRET`) | `pc_q` = `trap_target`, register cleared | cleared | a faulting or preempted instruction is replaced by a bubble; ECALL, EBREAK and `MRET` pass through without effect | advances | advances | |
+| Debug resume | `pc_q` = `debug_resume_pc_i`, register cleared | | | | | |
+| Reset (`arst_ni`) | `pc_q` = `BOOT_ADDR` | cleared | cleared | cleared | cleared | |
+
+Priority inside `core_fetch` is resume, trap/`MRET`, branch, then sequential fetch
+(Section 2.2). `core_decoder_rv32m` gives `flush_i` priority over `stall_i` and
+`bubble_i`; `core_execution` and the later stages only update when
+`pipeline_stall` is low, so a branch that is itself stalled in R2 stays there until
+the freeze ends.
+
+### 2.11 Redirect and trap path
+
+Control transfers are resolved in two different places, which is why they cost a
+different number of bubbles.
+
+```mermaid
+flowchart TB
+    subgraph EXS["EX cycle: instruction in R1"]
+        I1{"issue?<br/>valid, not flushed,<br/>not preempted"}
+        I1 --> TR{"illegal encoding,<br/>illegal CSR access,<br/>ECALL, EBREAK or MRET?"}
+        IRQ{"irq_pending and R1 valid<br/>and not pipeline_stall<br/>and not branch_redirect?"} -- yes --> IT["irq_take"]
+        TR -- yes --> EXC["exception or mret"]
+    end
+    IT --> TRD["trap_redirect = exception or irq_take or mret"]
+    EXC --> TRD
+    TRD --> CSRS["csr_unit: mepc, mcause, mtval,<br/>MPIE and MIE (or MRET restore)"]
+    CSRS --> TGT["trap_target = MRET ? mepc : trap_vector<br/>(without Zicsr: halt at the faulting PC)"]
+    TGT --> FETCH["core_fetch: pc_q = target<br/>fetch register and R1 cleared"]
+    subgraph MEMS["MEM cycle: instruction in R2"]
+        B1{"branch_sel and branch_taken?"} -- yes --> BR["branch_redirect"]
+    end
+    BR --> BT["target = alu_result_exe.branch_target<br/>(pc + imm, or (rs1 + imm) with bit 0 cleared)"]
+    BT --> FETCH
+```
+
+* **Taken branch or jump.** The comparison happens in EX; the result is registered
+  in R2 and `branch_redirect` is derived from R2 in the next cycle. By then the next
+  three instructions are in IF, the fetch register and R1, and all are squashed: three
+  bubbles (Section 2.13).
+* **Trap, interrupt and `MRET`.** The decision is taken from R1 itself, in the same
+  cycle as EX, so only the two younger instructions (IF and the fetch register) are
+  squashed: two bubbles. `csr_unit` updates its state at the end of that cycle and
+  the target is already available combinationally (`trap_vector` or `mepc`).
+* **Exceptions.** The instruction that traps is replaced by a bubble in R2, so it
+  never writes a register, memory or CSR and does not retire. An interrupt does the
+  same for the instruction it preempts, which re-executes after `MRET` because
+  `mepc` holds its address. When an interrupt and the exception of the same
+  instruction occur together, the instruction is squashed as preempted
+  (`issue` excludes `irq_take`) and `trap_cause` is the interrupt code.
+* **Wrong path.** An instruction in R1 while a taken branch is in R2 is not issued
+  (`issue` includes `!flush_i`), so it cannot trap, write a CSR, start a multiply
+  or divide, or retire.
+* **Without Zicsr** there is no `mtvec`, no `mepc` and no handler: an exception
+  asserts a halt request, `trap_target` is the faulting PC and the core stops in the
+  debug halt state with `pc` at the faulting instruction (Section 2.12 and
+  [`configuration.md`](configuration.md)).
+
+### 2.12 Debug halt controller
+
+[`core_debug_control`](../rtl/core_debug_control.sv) implements the three-state
+halt/resume machine of Section 8.1. It connects to the pipeline as follows:
+
+| Signal | To | Effect |
+|---|---|---|
+| `fetch_enable_o` | `core_fetch` (`inst_req_o`) | High only in RUNNING |
+| `halted_o` | `hazard_detection_unit` (`debug_halted`), `debug_halted_o` | HALTED freezes the pipeline through `pipeline_stall` |
+| `fetch_resume_o` | `core_fetch` | `debug_resume_i` while HALTED: load `debug_resume_pc_i`, invalidate the fetch register |
+| `gpr_write_enable_o` | `core_decoder_rv32m` | Debug register writes are accepted only while HALTED |
+
+The transition DRAINING to HALTED needs `pipeline_empty`: the fetch register and
+the `valid` bits of R1 to R4 are all clear, there is no data request, the
+multiply/divide unit is idle and no fetch is outstanding (`debug_fetch_busy_i`).
+Dropping the halt request while DRAINING returns directly to RUNNING. The same
+mechanism parks the core at a fault when Zicsr is not built (the halt request is
+`debug_halt_req_i || exception_hold`).
+
+### 2.13 Worked examples
+
+Each table lists the instruction in each slot per cycle (`-` is a bubble). `IF` is
+the instruction whose address is on `inst_addr_o`, `ID` the instruction in the
+fetch register, `EX` the one in R1, `MEM` in R2, `WB` in R3 and `RF` in R4.
+
+**Forwarding sources.** `add x1,x2,x3` (I1) followed by five instructions that read
+`x1` shows every path by which a result reaches a consumer:
+
+| Consumer | When it executes relative to I1 | Where `x1` comes from |
+|---|---|---|
+| I2 | I1 is in R2 | forwarding unit, R2 `alu_out` |
+| I3 | I1 is in R3 | forwarding unit, R3 result |
+| I4 | I1 is in R4 | forwarding unit, R4 `wb_result` |
+| I5 | I1 is in R4 while I5 is decoded | decoder bypass from R4 |
+| I6 | I1 was written at the end of the previous cycle | register file read |
+
+No stall occurs in any case. A load as I1 differs only for I2 (Section 2.8).
+
+**Load followed by its consumer** (`lw x5,0(x1)`, `add x6,x5,x5`, `sub x7,x6,x1`):
+
+| Cycle | IF | ID | EX | MEM | WB | Control |
+|---|---|---|---|---|---|---|
+| 1 | `lw` | - | - | - | - | |
+| 2 | `add` | `lw` | - | - | - | |
+| 3 | `sub` | `add` | `lw` | - | - | `load_use_stall = 1`: `add` reads `x5`, the load is in R1 |
+| 4 | `sub` | `add` | - | `lw` | - | bubble in R1; fetch register and `pc_q` held for one cycle |
+| 5 | next | `sub` | `add` | - | `lw` | `x5` forwarded from R3 (load data) |
+
+**Taken branch** (`beq` taken, three wrong-path instructions `w1` to `w3`, target `T`):
+
+| Cycle | IF | ID | EX | MEM | WB | RF | Control |
+|---|---|---|---|---|---|---|---|
+| 1 | `beq` | - | - | - | - | - | |
+| 2 | `w1` | `beq` | - | - | - | - | |
+| 3 | `w2` | `w1` | `beq` | - | - | - | comparison in the ALU |
+| 4 | `w3` | `w2` | `w1` | `beq` | - | - | `branch_redirect = 1`; `w1`, `w2`, `w3` squashed |
+| 5 | `T` | - | - | - | `beq` | - | three bubbles in a row |
+| 6 | `T+1` | `T` | - | - | - | `beq` | |
+
+**Data wait** (`lw` with two wait cycles; cycles `m` to `m+2`): the load is in R2 and
+`data_mem_req_o = 1` for all three cycles, `data_mem_grnt_i` is 0, 0, 1 and
+`memory_stall` is 1, 1, 0. Every register holds in the first two cycles; in the third
+the load data is captured into R3 and the pipeline advances, so the cost is two cycles.
+
+**Interrupt entry** (instruction `X` in R1 when `irq_take` is raised):
+
+| Cycle | IF | ID | EX | MEM | Control |
+|---|---|---|---|---|---|
+| 0 | `Z` | `Y` | `X` | | `irq_take = 1`: `mepc` = address of `X`, `pc_q` loaded with the vector |
+| 1 | `H` | - | - | - | `X`, `Y` and `Z` squashed; `H` is the first handler instruction |
+| 2 | `H+1` | `H` | - | - | |
+| 3 | `H+2` | `H+1` | `H` | - | handler instruction in EX, three cycles after `X` was |
+
+After the handler returns with `MRET` (taken the same way), `X` is fetched again from
+`mepc`.
 
 ## 3. Configuration
 
