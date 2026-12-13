@@ -15,7 +15,7 @@ wrapper mentions a technology or a pad cell.
 
 ```mermaid
 flowchart TB
-    subgraph IMPL["implementation/asic  (physical layer)"]
+    subgraph IMPL["auriga-impl repository  (physical layer)"]
         WRAP["auriga_asic_wrapper<br/>Sky130 pad cells, power pads,<br/>behavioral pad models for simulation"]
         SRAM["auriga_ram_array (Sky130)<br/>4 x 256x32 SRAM macros"]
     end
@@ -62,7 +62,7 @@ flowchart LR
 
 | Level | Module | Owns | Source |
 | --- | --- | --- | --- |
-| ASIC top | `auriga_asic_wrapper` | Pad cells, supply pads, pad-to-index wiring, the Sky130 RAM macros | [`implementation/asic/rtl/`](../implementation/asic/rtl/) |
+| ASIC top | `auriga_asic_wrapper` | Pad cells, supply pads, pad-to-index wiring, the Sky130 RAM macros | [`auriga-impl`](https://github.com/arkhan91/auriga-impl) `asic/rtl/` (not in this repository) |
 | Chip | `auriga_chip` | The pad list as three vectors; instantiates the I/O mux and the SoC | [`hw/auriga/rtl/auriga_chip.sv`](../hw/auriga/rtl/auriga_chip.sv) |
 | I/O mux | `auriga_io_mux` | Which function drives each pad (JTAG/UART/GPIO), pad polarity | [`auriga_io_mux.sv`](../hw/auriga/rtl/auriga_io_mux.sv) |
 | SoC | `auriga_soc` | Connecting every block to its slot and interrupt number; no addresses of its own | [`auriga_soc.sv`](../hw/auriga/rtl/auriga_soc.sv) |
@@ -85,7 +85,8 @@ Design rules this layering enforces:
   [`auriga_soc_map_pkg`](../hw/auriga/rtl/auriga_soc_map_pkg.sv), generated from
   [`auriga_soc.json`](../hw/auriga/data/auriga_soc.json) (section 7).
 - **One file list per block.** Each directory has a `.f` filelist; simulation,
-  FPGA and ASIC flows compose the same lists.
+  FPGA and ASIC flows compose the same lists, from the implementation repository
+  ([IMPLEMENTATION_INTERFACE.md](IMPLEMENTATION_INTERFACE.md)).
 
 ## 2. TileLink fabric
 
@@ -213,9 +214,9 @@ is replaceable without touching the design:
 | Primitive | Used by | Simulation / FPGA | ASIC |
 | --- | --- | --- | --- |
 | `auriga_rom_array` | boot ROM | behavioral, preloaded from `BOOT_ROM_INIT_FILE` (synthesized as logic) | same |
-| `auriga_ram_array` | main RAM, TCM | [behavioral](../hw/memory/ram/rtl/auriga_ram_array.sv) (inferred block RAM) | [four Sky130 SRAM macros](../implementation/asic/rtl/auriga_ram_array_sky130.sv), same module name and ports |
+| `auriga_ram_array` | main RAM, TCM | [behavioral](../hw/memory/ram/rtl/auriga_ram_array.sv) (inferred block RAM) | four Sky130 SRAM macros in `auriga-impl` (`asic/rtl/auriga_ram_array_sky130.sv`), same module name and ports |
 
-The ASIC filelist lists the Sky130 file and leaves out the behavioral one; no
+The ASIC filelist (in `auriga-impl`) lists the Sky130 file and leaves out the behavioral one; no
 `ifdef` and no macro name appears in the design. Macro contents are undefined
 after power-up and cannot be preloaded. Details:
 [`hw/memory/doc/README.md`](../hw/memory/doc/README.md).
@@ -252,7 +253,7 @@ File lists (`.f`, Verilator `-F` syntax, paths relative to the list):
 | `hw/*/…/*.f` | one list per block: `tilelink.f`, `core.f`, `jtag.f`, `memory.f`, `memory_sim.f`, `dma.f`, `peripherals.f`, `system.f`, `auriga.f` |
 | `hw/system/platform_sim.f` | platform with behavioral memories (platform tests, SoC ISA tests) |
 | `hw/auriga/auriga_sim.f` | the whole chip for simulation and FPGA |
-| `implementation/asic/auriga_asic.f` | the same design plus the Sky130 RAM array and the pad ring; source of truth for `VERILOG_FILES` in `config.json` (`make -C implementation/asic sync-filelist`) |
+| `auriga-impl: asic/auriga_asic.f` | the same design (the design lists with `memory.f`, without `memory_sim.f`) plus the Sky130 RAM array and the pad ring; kept in the implementation repository |
 
 [`tools/filelist/filelist.py`](../tools/filelist/filelist.py) expands a list, and
 rejects missing, duplicated and looping entries.
@@ -266,8 +267,7 @@ rejects missing, duplicated and looping entries.
 | Core unit, debug and UVM | `make -C hw/core/verify unit`, `… uvm UVM_HOME=…` | pass, 6 / 6 |
 | Fabric, memory, subsystem, register adapter, generated fabric, generator | `make -C hw/memory/verilator_tb test` | pass, 30 generator tests |
 | DMA | `make -C hw/dma/verilator_tb test` | pass |
-| System controller, interrupt controller, platform, SoC, SoC interrupts, ASIC top, JTAG | `make -C hw/system/verilator_tb test` | pass |
-| ASIC inputs and filelist | `make -C implementation/asic check-config` | pass |
+| System controller, interrupt controller, platform, SoC, SoC interrupts, chip pad vectors, JTAG | `make -C hw/system/verilator_tb test` | pass |
 | File lists | `python3 tools/filelist/test_filelist.py` | pass |
 
 `soc-irq` runs C firmware on the full SoC: a DMA interrupt through the interrupt
@@ -281,9 +281,9 @@ register and the DMA interrupt output each make it fail.
 
 - Simulation only. Lint and an elaboration of the Sky130 path with the macro
   blackboxes are clean; no synthesis, timing, power, place-and-route or silicon
-  result is claimed for this architecture change. The ASIC flow's earlier open
-  items (power grid, routing) are described in
-  [`implementation/asic/README.md`](../implementation/asic/README.md).
+  result is claimed for this architecture change. The ASIC flow and its open
+  items (power grid, routing) are in the
+  [`auriga-impl`](https://github.com/arkhan91/auriga-impl) repository.
 - The fabric is a crossbar for one outstanding request per host and per device;
   there are no bursts, atomics or coherence.
 - Interrupts are machine-mode only. The core still has no illegal-instruction or

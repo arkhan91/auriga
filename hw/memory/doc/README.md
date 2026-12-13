@@ -35,8 +35,9 @@ rdata_o  last read data
 ```
 
 `auriga_ram_array` is the single point where a technology enters. Simulation and
-FPGA flows use the behavioral file (inferred block RAM); the ASIC flow lists
-[`implementation/asic/rtl/auriga_ram_array_sky130.sv`](../../../implementation/asic/rtl/auriga_ram_array_sky130.sv)
+FPGA flows use the behavioral file (inferred block RAM); the ASIC flow (in the
+[`auriga-impl`](https://github.com/arkhan91/auriga-impl) repository) lists its own
+`asic/rtl/auriga_ram_array_sky130.sv`
 instead, which has the same module name and ports and builds a 1024-word RAM from
 four 256 x 32 Sky130 SRAM macros. To target another technology, add a file with
 this module name and interface to that flow's filelist. Macro contents are

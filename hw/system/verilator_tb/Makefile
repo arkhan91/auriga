@@ -10,7 +10,7 @@
 #   soc-smoke           full SoC: one operation on every device
 #   soc-irq             full SoC: DMA, timer and software interrupts through the
 #                       interrupt controller and the core's trap logic
-#   asic-wrapper-smoke  the ASIC top with behavioral pad models
+#   chip-smoke          the chip on its pad vectors (pin-function mux, no pad cells)
 #   jtag-debug-test     JTAG halt/resume of the core
 #   generate / check-generated   address map, register header and doc from
 #                       hw/auriga/data/auriga_soc.json
@@ -31,7 +31,6 @@ SW := ../../../sw/simple
 CORE_SMOKE_MEM := $(SW)/core_smoke.mem
 SOC_SMOKE_MEM := $(SW)/soc_smoke.mem
 SOC_IRQ_MEM := $(SW)/soc_irq.mem
-ASIC_DIR := ../../../implementation/asic
 GENERATOR := ../../../tools/tilelink_soc_generator/generate_tilelink_soc.py
 SOC_JSON := $(HW)/auriga/data/auriga_soc.json
 GEN_ARGS := --package $(HW)/auriga/rtl/auriga_soc_map_pkg.sv \
@@ -39,12 +38,12 @@ GEN_ARGS := --package $(HW)/auriga/rtl/auriga_soc_map_pkg.sv \
 	--doc $(HW)/auriga/doc/address_map.md
 
 .PHONY: all test clean generate check-generated syscon-test irq-ctrl-test \
-	platform-smoke soc-smoke soc-irq asic-wrapper-smoke jtag-debug-test
+	platform-smoke soc-smoke soc-irq chip-smoke jtag-debug-test
 
 all: test
 
 test: syscon-test irq-ctrl-test platform-smoke soc-smoke soc-irq \
-	asic-wrapper-smoke jtag-debug-test check-generated
+	chip-smoke jtag-debug-test check-generated
 
 generate:
 	$(PYTHON) $(GENERATOR) $(SOC_JSON) $(GEN_ARGS)
@@ -82,10 +81,9 @@ soc-irq: $(SOC_IRQ_MEM) $(BUILD_DIR)/soc/Vtb_auriga_soc
 $(BUILD_DIR)/soc/Vtb_auriga_soc:
 	$(call build_tb,soc,tb_auriga_soc,$(AURIGA_FILES) $(HW)/auriga/tb/tb_auriga_soc.sv)
 
-asic-wrapper-smoke: $(SOC_SMOKE_MEM)
-	$(call build_tb,asic_wrapper,tb_auriga_asic_wrapper,$(AURIGA_FILES) \
-		$(ASIC_DIR)/rtl/auriga_asic_wrapper.sv $(ASIC_DIR)/tb/tb_auriga_asic_wrapper.sv)
-	cd $(BUILD_DIR)/asic_wrapper && ./Vtb_auriga_asic_wrapper +firmware=$(abspath $(SOC_SMOKE_MEM))
+chip-smoke: $(SOC_SMOKE_MEM)
+	$(call build_tb,chip,tb_auriga_chip,$(AURIGA_FILES) $(HW)/auriga/tb/tb_auriga_chip.sv)
+	cd $(BUILD_DIR)/chip && ./Vtb_auriga_chip +firmware=$(abspath $(SOC_SMOKE_MEM))
 
 jtag-debug-test:
 	$(call build_tb,jtag_debug,tb_auriga_jtag_debug,-F $(HW)/core/core.f -F $(HW)/debug/jtag/jtag.f \

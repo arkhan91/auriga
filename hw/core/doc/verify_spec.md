@@ -29,7 +29,7 @@ debug-mode CSRs are unimplemented (Section 9).
 | `core_tb` (arithmetic, byte/word memory, branch flush) | PASS |
 | `core_perf_tb` | PASS |
 | `core_debug_tb` (`+iwait` 0, 1, 4, 9; 24 halt/resume rounds plus a jump loop) | PASS |
-| `make -C hw/system/verilator_tb test` (JTAG debug, SoC smoke, SoC interrupt firmware, platform, system and interrupt controller, ASIC top) | PASS |
+| `make -C hw/system/verilator_tb test` (JTAG debug, SoC smoke, SoC interrupt firmware, platform, system and interrupt controller, chip pad vectors) | PASS |
 | UVM functional coverage (merged) | 27 / 33 bins (84.6%) at the previous revision; not re-measured; misses are ACT-only bins and 3 store-mask bins |
 
 Every ISA run also checks the retirement trace (Section 5.3).

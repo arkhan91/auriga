@@ -25,7 +25,7 @@ configured.
 ## The hierarchy and who owns what
 
 ```text
-auriga_asic_wrapper      implementation/asic/rtl  pad cells, supply pads only
+auriga_asic_wrapper      auriga-impl asic/rtl     pad cells, supply pads only (separate repository)
 `-- auriga_chip          hw/auriga                pad vectors, no pad cells
     |-- auriga_io_mux                             which function drives each pad
     `-- auriga_soc                                slots and interrupt numbers
@@ -76,9 +76,10 @@ JTAG/debug cross-domain behavior; pads; firmware boot image.
 ### 3. Keep the file lists consistent
 
 Each block has a `.f` filelist; flows compose them (`hw/system/platform_sim.f`,
-`hw/auriga/auriga_sim.f`, `implementation/asic/auriga_asic.f`). A file is listed
-once. After changing the ASIC list run `make -C implementation/asic sync-filelist`;
-`check-config` fails if `config.json` differs. `python3 tools/filelist/test_filelist.py`
+`hw/auriga/auriga_sim.f`; an implementation repository adds its own, such as the
+ASIC list in `auriga-impl`). A file is listed
+once. The implementation repository keeps its own `config.json` in step with its list
+(`make -C asic sync-filelist` there). `python3 tools/filelist/test_filelist.py`
 fails if a design file mentions a technology.
 
 ### 4. Verify routing and map consistency
@@ -117,10 +118,13 @@ oscillator, pad ring or package as verified RTL.
 
 ### 7. Technology
 
-Technology enters through exactly two kinds of files in `implementation/`: the pad
+Technology enters through exactly two kinds of files, kept in the `auriga-impl`
+repository: the pad
 ring around `auriga_chip`, and a replacement `auriga_ram_array`. To add another
-technology, add files with the same module names to that flow's filelist; do not
-add `ifdef`s to `hw/`.
+technology, add files with the same module names to that repository's filelist; do not
+add `ifdef`s to `hw/`. The contract is in `doc/IMPLEMENTATION_INTERFACE.md`; changing
+a pad index, `auriga_ram_array` port or filelist name is an interface change that
+the implementation repository must follow.
 
 ### 8. Verify end to end
 
@@ -131,16 +135,15 @@ Test in layers:
 - System controller and interrupt controller.
 - Platform and SoC firmware (smoke and interrupts).
 - DMA and cache interaction if changed.
-- ASIC or FPGA build only for the relevant implementation target.
+- ASIC or FPGA build only in the implementation repository, for the relevant target.
 
 Exact repository targets:
 
 ```sh
 make -C hw/memory/verilator_tb test      # fabric, memories, adapter, generator
 make -C hw/dma/verilator_tb test
-make -C hw/system/verilator_tb test      # syscon, irq ctrl, platform, soc-smoke, soc-irq, ASIC top, JTAG, generated files
+make -C hw/system/verilator_tb test      # syscon, irq ctrl, platform, soc-smoke, soc-irq, chip pad vectors, JTAG, generated files
 make -C hw/core/verify isa isa-soc       # when the core or bridge changed
-make -C implementation/asic check-config
 ```
 
 Firmware images come from `sw/simple` (`soc_smoke.mem`, `soc_irq.mem`) and need
@@ -149,8 +152,7 @@ Firmware images come from `sw/simple` (`soc_smoke.mem`, `soc_irq.mem`) and need
 ### 9. Document
 
 Update `doc/SOC_ARCHITECTURE.md`, `hw/auriga/doc/README.md`, the generated address
-map (regenerate), `hw/system/doc/README.md`, the TileLink guide, implementation
-READMEs and exact commands. Keep implemented behavior separate from proposals and
+map (regenerate), `hw/system/doc/README.md`, the TileLink guide, the interface document and exact commands. Keep implemented behavior separate from proposals and
 from unverified electrical or physical assumptions.
 
 ## Review checklist
@@ -158,7 +160,7 @@ from unverified electrical or physical assumptions.
 - [ ] The address map and interrupt numbers come from the JSON; generated files are current.
 - [ ] Every block is connected to the intended slot; windows and masks match.
 - [ ] Internal windows do not overlap external devices.
-- [ ] No pad cell or technology name in `hw/`; technology only in `implementation/`.
+- [ ] No pad cell or technology name in `hw/`; technology only in the implementation repository.
 - [ ] Reset assertions and releases reach the intended domains.
 - [ ] Clock topology is not implemented with illegal RTL gating.
 - [ ] Cache/DMA ownership is coherent or explicitly software-managed.

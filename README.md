@@ -22,7 +22,7 @@ compliance is not claimed. The SoC architecture is described in
 - ✅ **Branch Handling** - Taken branches and jumps redirect fetch and flush younger pipeline work (static not-taken policy)
 - ✅ **Advanced Forwarding** - 3-level data forwarding (EX→EX, MEM→EX, WB→EX)
 - ✅ **Hazard Detection** - RAW dependencies, one-bubble load-use handling
-- **SoC architecture** - Technology-independent chip (`auriga_chip`) kept separate from the ASIC pad-ring wrapper; TileLink-UL crossbar with parallel transfers, system controller (reset, ID, scratch, software interrupt), PLIC-style interrupt controller, DMA with fixed-address and abort, memory subsystem with a technology-replaceable RAM array; address map generated from one JSON file
+- **SoC architecture** - Technology-independent chip (`auriga_chip`, pad vectors) with the pad ring left to the implementation repository; TileLink-UL crossbar with parallel transfers, system controller (reset, ID, scratch, software interrupt), PLIC-style interrupt controller, DMA with fixed-address and abort, memory subsystem with a technology-replaceable RAM array; address map generated from one JSON file
 
 ### Performance
 - **CPI/IPC:** Reported by the core performance testbench for its specific simulated workload; not a silicon performance guarantee
@@ -111,9 +111,8 @@ open hw/core/doc/riscv_spec.md  # Core architecture
 | [Core verification specification](hw/core/doc/verify_spec.md) | Verification flow, ISA compliance evidence, requirements and results |
 | [doc/BUILD.md](doc/BUILD.md) | Detailed build instructions |
 | [doc/PROJECT_GRAPH.md](doc/PROJECT_GRAPH.md) | RTL, SoC, and firmware verification graph |
-| [implementation/README.md](implementation/README.md) | ASIC LibreLane and FPGA implementation setup |
-| [implementation/asic/README.md](implementation/asic/README.md) | SKY130A RTL-to-GDS flow and limitations |
-| [implementation/fpga/README.md](implementation/fpga/README.md) | Xilinx Vivado project setup |
+| [doc/IMPLEMENTATION_INTERFACE.md](doc/IMPLEMENTATION_INTERFACE.md) | What an ASIC or FPGA implementation repository consumes from this design |
+| [auriga-impl](https://github.com/arkhan91/auriga-impl) | ASIC (SKY130A LibreLane) and FPGA (Xilinx Vivado) implementation flows, in a separate repository |
 | [doc/TILELINK_SOC_GUIDE.md](doc/TILELINK_SOC_GUIDE.md) | TileLink-UL fabric: address map, composing a SoC, adding a device |
 | [hw/auriga/doc/address_map.md](hw/auriga/doc/address_map.md) | Generated address map and interrupt numbers |
 | [doc/STRUCTURE.md](doc/STRUCTURE.md) | Project organization |
@@ -165,10 +164,8 @@ auriga/
 │   ├── memory/           # TileLink RAM, ROM, TCM, cache, memory subsystem
 │   ├── peripherals/      # GPIO, timer, UART, SPI master, peripheral subsystem
 │   └── system/           # Platform top, core complex, system controller, interrupt controller
-├── implementation/       # Separate ASIC and FPGA implementation flows
-│   ├── asic/             # LibreLane SKY130A flow: pad-ring wrapper (rtl/), Sky130 RAM array, constraints
-│   ├── fpga/xilinx/      # Vivado project generator
-│   └── legacy_genus/     # Archived former syn/ setup
+├── (implementation)       # ASIC/FPGA flows live in the separate auriga-impl repository,
+│                          # which checks this repository out as a submodule
 │
 ├── sw/                   # Software (C programs)
 │   ├── simple/           # Hello World & examples
@@ -248,7 +245,7 @@ complete ISA compliance (no illegal-instruction, RV32C or Zifencei coverage).
 ```bash
 make -C hw/memory/verilator_tb test    # fabric, memories, register adapter, generator
 make -C hw/dma/verilator_tb test
-make -C hw/system/verilator_tb test    # system/interrupt controller, SoC firmware, ASIC top
+make -C hw/system/verilator_tb test    # system/interrupt controller, SoC firmware, chip pad vectors
 ```
 
 The supported protocol profile, configurable address map, register maps, and

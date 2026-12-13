@@ -21,9 +21,8 @@ remain under each subsystem's `doc/` directory. Superseded reports belong in
 | `hw/debug/jtag/` | JTAG transport and RISC-V debug logic |
 | `sw/` | Firmware, software tests, and benchmarks |
 | `emulator/` | Verilator-based software/RTL emulator |
-| `implementation/asic/` | SKY130 ASIC implementation flow and constraints |
-| `implementation/fpga/` | FPGA implementation support |
 | `scripts/`, `tools/` | Build and development utilities; `tools/tilelink_soc_generator/` (address map) and `tools/filelist/` |
+| [`auriga-impl`](https://github.com/arkhan91/auriga-impl) (separate repository) | ASIC and FPGA implementation flows; see [IMPLEMENTATION_INTERFACE.md](IMPLEMENTATION_INTERFACE.md) |
 | `doc/archive/` | Historical reports retained only for provenance |
 
 Build outputs and generated implementation results are not documentation

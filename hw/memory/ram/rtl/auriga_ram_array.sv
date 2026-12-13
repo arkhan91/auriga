@@ -5,7 +5,8 @@
 //
 // This is the technology-replaceable RAM primitive. Simulation and FPGA flows
 // use this file; an ASIC flow replaces it with a module of the same name and
-// ports that instantiates its SRAM macros (see implementation/asic/rtl). Keep
+// ports that instantiates its SRAM macros (kept in the implementation repository,
+// see doc/IMPLEMENTATION_INTERFACE.md). Keep
 // the interface identical:
 //
 //   ce_i     access enable for one cycle

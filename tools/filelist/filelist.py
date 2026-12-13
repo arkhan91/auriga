@@ -4,10 +4,11 @@
 A filelist is a text file with one path per line. `#` starts a comment, blank
 lines are ignored, and `-F <file>` includes another filelist. Paths are relative
 to the file that names them, which is how Verilator's `-F` treats them, so the
-same lists drive simulation, FPGA project generation and the ASIC flow.
+same lists drive simulation here and the FPGA and ASIC flows of an implementation
+repository that checks this one out.
 
     filelist.py hw/auriga/auriga_sim.f
-    filelist.py implementation/asic/auriga_asic.f --relative-to implementation/asic
+    filelist.py ../asic/auriga_asic.f --relative-to ../asic
 
 A file listed twice is an error: tools disagree about duplicate modules, so the
 lists keep every file once.

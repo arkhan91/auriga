@@ -65,8 +65,8 @@ flowchart LR
 the interrupt controller and the crossbar. `auriga_soc` adds the memory
 subsystem, the peripheral subsystem and the DMA in their device slots, using the
 generated address map; `auriga_chip` adds the pin-function mux and presents pad
-vectors; the ASIC top, which holds the pad cells, is in
-`implementation/asic/rtl/`. The crossbar lets transfers between different
+vectors; the ASIC top, which holds the pad cells, is in the
+[`auriga-impl`](https://github.com/arkhan91/auriga-impl) repository. The crossbar lets transfers between different
 host/device pairs run in parallel, with one request outstanding per host and per
 device. The cache stays disabled because it is not coherent with DMA.
 
@@ -87,8 +87,8 @@ flowchart LR
     IMAGE --> SOC_TB["tb_auriga_soc<br/>+test=smoke / +test=irq"]
     SOC_TB --> SOC["auriga_soc"]
     SOC --> ONCHIP["ROM / RAM / TCM, peripherals,<br/>DMA, interrupt controller"]
-    IMAGE --> ASIC_TB["tb_auriga_asic_wrapper"]
-    ASIC_TB --> ASIC["auriga_asic_wrapper<br/>(behavioral pads) -> auriga_chip"]
+    IMAGE --> CHIP_TB["tb_auriga_chip"]
+    CHIP_TB --> CHIP["auriga_chip<br/>(pad vectors)"]
     CORE_TB["core testbenches and ISA tests"] --> CORE["core with testbench memories"]
 ```
 
@@ -96,8 +96,8 @@ The emulator harness and the SoC testbenches are separate verification paths. Th
 platform smoke testbench supplies a `tlul_ram` and loads a firmware image through
 `+firmware`; `tb_auriga_soc` runs firmware on the full SoC and `+test=irq` runs
 the interrupt firmware (DMA through the interrupt controller, machine timer and
-software interrupts). The ASIC-top test runs the SoC smoke firmware through the pad
-wrapper's behavioral models.
+software interrupts). The chip test runs the SoC smoke firmware through the
+`auriga_chip` pad vectors and checks the JTAG/UART pad routing.
 
 ## Source map
 
@@ -106,7 +106,7 @@ wrapper's behavioral models.
 | Core pipeline | `hw/core/rtl/` |
 | Platform, core complex, system controller, interrupt controller | `hw/system/rtl/` |
 | SoC, chip, I/O mux, generated address map and testbench | `hw/auriga/` |
-| ASIC pad-ring wrapper, Sky130 RAM array, constraints | `implementation/asic/` |
+| ASIC and FPGA flows, pad ring, technology RAM array, constraints | separate [`auriga-impl`](https://github.com/arkhan91/auriga-impl) repository |
 | TileLink-UL package, crossbar, register adapter and core bridge | `hw/interconnects/tilelink/rtl/` |
 | Memories, cache and memory subsystem | `hw/memory/` |
 | JTAG debug | `hw/debug/jtag/rtl/` |
@@ -120,4 +120,5 @@ wrapper's behavioral models.
 For build commands, see [BUILD.md](BUILD.md). For the TileLink interface,
 address mapping, and SoC composition details, see
 [TILELINK_SOC_GUIDE.md](TILELINK_SOC_GUIDE.md). For RTL-to-GDS and FPGA
-implementation, see [implementation/README.md](../implementation/README.md).
+implementation, see [IMPLEMENTATION_INTERFACE.md](IMPLEMENTATION_INTERFACE.md)
+and the separate [`auriga-impl`](https://github.com/arkhan91/auriga-impl) repository.

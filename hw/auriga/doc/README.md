@@ -1,8 +1,10 @@
 # Auriga chip and SoC
 
 `hw/auriga/` holds the technology-independent top of the design. The ASIC pad
-ring is **not** here: it lives in `implementation/asic/rtl/`. Overall structure:
-[`doc/SOC_ARCHITECTURE.md`](../../../doc/SOC_ARCHITECTURE.md). Address map:
+ring is **not** here: it lives in the separate
+[`auriga-impl`](https://github.com/arkhan91/auriga-impl) repository (`asic/rtl/`). Overall structure:
+[`doc/SOC_ARCHITECTURE.md`](../../../doc/SOC_ARCHITECTURE.md). What an implementation
+repository consumes: [`doc/IMPLEMENTATION_INTERFACE.md`](../../../doc/IMPLEMENTATION_INTERFACE.md). Address map:
 [`address_map.md`](address_map.md) (generated).
 
 | Module | File | Role |
@@ -56,8 +58,9 @@ wrapper around `auriga_chip`:
 
 | Wrapper | Where | Notes |
 | --- | --- | --- |
-| `auriga_asic_wrapper` | [`implementation/asic/rtl/`](../../../implementation/asic/rtl/auriga_asic_wrapper.sv) | Sky130 pad ring plus six supply pads. Without `AURIGA_USE_SKY130_IO` it uses behavioral tri-state pad models for simulation |
-| FPGA | [`implementation/fpga/`](../../../implementation/fpga/README.md) | Uses `auriga_soc` directly (plain signals); a board wrapper maps the pins |
+| `auriga_asic_wrapper` | [`auriga-impl`](https://github.com/arkhan91/auriga-impl) `asic/rtl/` | Sky130 pad ring plus six supply pads. Without `AURIGA_USE_SKY130_IO` it uses behavioral tri-state pad models for simulation |
+| FPGA | [`auriga-impl`](https://github.com/arkhan91/auriga-impl) `fpga/` | Uses `auriga_soc` directly (plain signals); a board wrapper maps the pins |
+| Testbench | [`tb/tb_auriga_chip.sv`](../tb/tb_auriga_chip.sv) | Resolves the pad vectors of `auriga_chip` and runs the smoke firmware |
 | Testbench | [`tb/tb_auriga_soc.sv`](../tb/tb_auriga_soc.sv) | Drives `auriga_soc` with firmware |
 
 The supply pads (`vdda`, `vssa`, `vccd`, `vssd`, `vddio`, `vssio`) are package-level
@@ -68,15 +71,16 @@ creates and regulates no supply, and nothing here is electrical signoff.
 ## Build and test
 
 ```sh
-make -C hw/system/verilator_tb soc-smoke soc-irq asic-wrapper-smoke
+make -C hw/system/verilator_tb soc-smoke soc-irq chip-smoke
 make -C hw/system/verilator_tb generate        # after editing data/auriga_soc.json
 make -C hw/system/verilator_tb check-generated
-make -C implementation/asic check-config lint synth
 ```
 
 `soc-smoke` and `soc-irq` run firmware from `sw/simple` on `auriga_soc`;
-`asic-wrapper-smoke` runs the same firmware through the ASIC top with behavioral
-pads and checks the JTAG/UART pad routing. The RTL pad instances are not a
+`chip-smoke` runs the same firmware through `auriga_chip` on its pad vectors
+(no pad cells) and checks the JTAG/UART pad routing. The pad ring, its simulation
+with pad models, and the ASIC/FPGA checks are in the implementation repository.
+The RTL pad instances there are not a
 completed pad ring or physical layout: pad, corner and filler placement, power-ring
 integration, package pin mapping and electrical/ESD signoff are still required for
 the selected SKY130A PDK and package.

@@ -576,9 +576,8 @@ fi
 
 ## See Also
 
-- [implementation/README.md](../implementation/README.md) - ASIC and FPGA implementation flows
-- [implementation/asic/README.md](../implementation/asic/README.md) - SKY130A LibreLane RTL-to-GDS setup
-- [implementation/fpga/README.md](../implementation/fpga/README.md) - Xilinx Vivado project setup
+- [IMPLEMENTATION_INTERFACE.md](IMPLEMENTATION_INTERFACE.md) - what ASIC and FPGA implementation repositories consume
+- [auriga-impl](https://github.com/arkhan91/auriga-impl) - ASIC and FPGA implementation flows (separate repository)
 - [README.md](../README.md) - Main project README
 - [STRUCTURE.md](./STRUCTURE.md) - Project organization
 - [emulator/README.md](../emulator/README.md) - Emulator docs

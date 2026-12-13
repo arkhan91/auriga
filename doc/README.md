@@ -16,7 +16,7 @@ remain the authoritative references for RTL behavior, interfaces, and verificati
 | Integrate or modify hardware | [Core README](../hw/core/README.md), [system README](../hw/system/doc/README.md), or [subsystem index](../hw/) |
 | Review verification scope | [Core verification specification](../hw/core/doc/verify_spec.md) |
 | Run software or firmware | [Software README](../sw/README.md) and [emulator README](../emulator/README.md) |
-| Prepare ASIC or FPGA implementation | [Implementation README](../implementation/README.md) |
+| Prepare ASIC or FPGA implementation | [Implementation interface](IMPLEMENTATION_INTERFACE.md) and the [`auriga-impl`](https://github.com/arkhan91/auriga-impl) repository |
 | Contribute changes | [Contributing guide](CONTRIBUTING.md) |
 
 ## Core and SoC references
@@ -34,8 +34,8 @@ remain the authoritative references for RTL behavior, interfaces, and verificati
   and [generator guide](../hw/interconnects/tilelink/doc/GENERATOR.md)
 - DMA: [DMA README](../hw/dma/doc/README.md) and
   [programming specification](../hw/dma/doc/TLUL_DMA_SPEC.md)
-- Implementation: [ASIC flow](../implementation/asic/README.md) and
-  [FPGA flow](../implementation/fpga/README.md)
+- Implementation: [interface to implementation repositories](IMPLEMENTATION_INTERFACE.md);
+  the ASIC and FPGA flows are in [`auriga-impl`](https://github.com/arkhan91/auriga-impl)
 
 ## Documentation rules
 

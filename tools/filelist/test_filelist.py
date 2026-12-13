@@ -47,7 +47,6 @@ class FilelistTests(unittest.TestCase):
         for relative in (
             "hw/auriga/auriga_sim.f",
             "hw/system/platform_sim.f",
-            "implementation/asic/auriga_asic.f",
         ):
             files = expand(REPO / relative)
             self.assertGreater(len(files), 20, relative)
@@ -56,11 +55,18 @@ class FilelistTests(unittest.TestCase):
             self.assertLess(names.index("tlul_pkg.sv"), names.index("tlul_interconnect.sv"))
             self.assertLess(names.index("core_pkg.sv"), names.index("core.sv"))
 
-    def test_asic_list_swaps_only_the_ram_array(self):
-        sim = {p.name for p in expand(REPO / "hw/auriga/auriga_sim.f")}
-        asic = {p.name for p in expand(REPO / "implementation/asic/auriga_asic.f")}
-        self.assertEqual(sim - asic, {"auriga_ram_array.sv"})
-        self.assertEqual(asic - sim, {"auriga_ram_array_sky130.sv", "auriga_asic_wrapper.sv"})
+    def test_ram_array_is_the_only_replaceable_design_file(self):
+        # An implementation flow lists hw/auriga/auriga.f and its sibling design
+        # lists plus its own auriga_ram_array; only the simulation list adds the
+        # behavioral one.
+        sim = [p.name for p in expand(REPO / "hw/auriga/auriga_sim.f")]
+        self.assertEqual(sim.count("auriga_ram_array.sv"), 1)
+        design = [p.name for p in expand(REPO / "hw/memory/memory.f")]
+        self.assertNotIn("auriga_ram_array.sv", design)
+        self.assertEqual(
+            [p.name for p in expand(REPO / "hw/memory/memory_sim.f")],
+            ["auriga_ram_array.sv"],
+        )
 
     def test_design_filelists_contain_no_technology_files(self):
         for relative in ("hw/auriga/auriga_sim.f", "hw/system/platform_sim.f"):

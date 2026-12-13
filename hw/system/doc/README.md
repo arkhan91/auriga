@@ -119,7 +119,7 @@ From the repository root:
 
 ```sh
 make -C hw/system/verilator_tb syscon-test irq-ctrl-test platform-smoke
-make -C hw/system/verilator_tb soc-smoke soc-irq asic-wrapper-smoke jtag-debug-test
+make -C hw/system/verilator_tb soc-smoke soc-irq chip-smoke jtag-debug-test
 make -C hw/system/verilator_tb test          # everything above + check-generated
 make -C hw/core/verify isa-soc               # riscv-tests through the SoC, every core profile
 ```

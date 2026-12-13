@@ -24,7 +24,7 @@ pads, firmware boot, or system verification are involved.
 
 | Skill | Responsibility |
 | --- | --- |
-| `auriga-soc-integration` | Compose and verify the SoC: hierarchy, generated address map and interrupts, file lists, clocks/resets, DMA, pads, and the design/ASIC-wrapper split |
+| `auriga-soc-integration` | Compose and verify the SoC: hierarchy, generated address map and interrupts, file lists, clocks/resets, DMA, pads, and the design/implementation-repository split |
 | `auriga-uvm-verify` | Build SoC or module UVM environments; use explicit cross-block scope for system tests |
 | `auriga-docs` | Document system composition, boot, and implementation status |
 
