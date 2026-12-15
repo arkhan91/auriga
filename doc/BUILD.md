@@ -208,6 +208,10 @@ make -C hw/dma/verilator_tb test
 make -C hw/system/verilator_tb test
 ```
 
+The DMA also has a module-level UVM bench (needs an Accellera UVM source tree):
+`make -C hw/dma/verify/uvm test UVM_HOME=/path/to/uvm`, described in
+[hw/dma/verify/uvm/README.md](../hw/dma/verify/uvm/README.md).
+
 SoC firmware images come from `sw/simple` (`make soc_smoke.mem soc_irq.mem`) and
 need `riscv64-unknown-elf-gcc`. See [SOC_ARCHITECTURE.md](SOC_ARCHITECTURE.md) for
 the hierarchy and [TILELINK_SOC_GUIDE.md](TILELINK_SOC_GUIDE.md) for the supported

@@ -109,6 +109,7 @@ works on paths relative to the repository root, so it can be called from any dir
 | `run_core_isa_tests.py` | Builds and runs riscv-tests and the Auriga directed tests on the core or the SoC, with wait-state profiles, parameter variants (`--core-param`) and a non-zero boot address (`--boot-addr`) | `make -C hw/core/verify isa` / `isa-soc` |
 | `run_core_act.py` | Runs ACT4 ELF images in the core UVM testbench | `hw/core/verify/compliance/Makefile` |
 | `run_core_uvm_test.sh` | Runs one core UVM test and keeps its log and coverage file | `hw/core/verify/uvm/Makefile` |
+| `run_dma_uvm_test.sh` | Runs one DMA UVM test, keeps its log and coverage file, and fails unless the log reports `DMA_TEST_PASSED` | `hw/dma/verify/uvm/Makefile` |
 | `run_spi_uvm_test.sh` | Runs one SPI UVM test | `hw/peripherals/spi/verify/dv/Makefile` |
 | `hex_to_mem.py` | Converts a raw binary to a `.mem` image | `sw/simple/Makefile` |
 

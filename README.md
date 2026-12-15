@@ -245,6 +245,7 @@ complete ISA compliance (no illegal-instruction, RV32C or Zifencei coverage).
 ```bash
 make -C hw/memory/verilator_tb test    # fabric, memories, register adapter, generator
 make -C hw/dma/verilator_tb test
+make -C hw/dma/verify/uvm test UVM_HOME=/path/to/uvm   # DMA UVM bench (module level)
 make -C hw/system/verilator_tb test    # system/interrupt controller, SoC firmware, chip pad vectors
 ```
 

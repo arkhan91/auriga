@@ -1,5 +1,11 @@
 # TileLink-UL Memory-to-Memory DMA Specification
 
+## Implementation and verification status
+
+RTL implemented. Verified in simulation only (Verilator 5.053): the directed bench and
+the UVM bench pass (`make -C hw/dma/verify/uvm test`, seed 1; `dma_random_test` also
+passed seeds 2 to 6 with 300 iterations). No synthesis, timing or silicon results.
+
 ## Purpose and scope
 
 `tlul_dma` copies 32-bit words between two address ranges using one TileLink-UL
@@ -87,7 +93,20 @@ transfer runs.
 Starting a transfer clears `DONE`, `ABORTED` and the error. If the configuration is
 invalid (empty, not a multiple of four, misaligned, or a range past `0xFFFF_FFFF`;
 a fixed side is checked only for alignment) the command is accepted but the engine
-stays idle, sets `ERROR` with code 1 and issues no memory request.
+stays idle, sets `ERROR` with code 1, clears `REMAINING` and issues no memory
+request. A valid start loads `REMAINING` with `LENGTH / 4`.
+
+`REMAINING` counts the words whose write has not completed. It is `0` after a
+completed transfer and after a rejected start; after a failure or an abort it keeps
+the number of words not copied. The word that failed is still counted.
+
+Register accesses take effect in the clock cycle that accepts the request and read
+the state from before that cycle; the response follows one cycle later. If a memory
+response and a register access are accepted in the same cycle, the engine's update
+is applied last: a completion, error or abort is never lost to a `STATUS` clear
+accepted in that cycle, and an `ABORT` accepted in the cycle of a word's write
+response takes effect after the next word (if the word was the last, the transfer
+completes normally).
 
 ## Transfer and TileLink behavior
 
@@ -115,7 +134,25 @@ as they use different devices. It does not rely on cache coherence: if the CPU h
 cached the source or destination, software must clean or invalidate as required.
 The data cache is disabled in the Auriga SoC.
 
+## Clock, reset and invariants
+
+All logic is clocked by `clk_i`. `arst_ni` is an asynchronous active-low reset. Reset
+clears every register, drops any transfer in progress (no further request is issued)
+and clears `irq_o`. A TileLink device must discard a response that is still pending
+when the DMA is reset; the DMA does not accept one while idle.
+
+The RTL carries concurrent assertions (checked when simulating with Verilator
+`--assert`) for: `a_valid` and the A fields stay stable until `a_ready`; `STATUS.BUSY`
+equals "engine not idle"; `REMAINING` is between 1 and `LENGTH / 4` while busy; no abort
+request survives the end of a transfer; `STATUS.ERROR` is set exactly when
+`ERROR_CODE` is not zero.
+
 ## Verification
+
+Two independent benches check the module. Neither covers the SoC; integration with the
+interrupt controller and firmware is in the SoC smoke tests.
+
+### Directed regression
 
 ```sh
 make -C hw/dma/verilator_tb test
@@ -130,4 +167,45 @@ interrupt clearing. At SoC level the `soc-smoke` and `soc-irq` firmware tests us
 the DMA with and without the interrupt controller.
 
 The firmware tests do not exercise every mode: fixed-address transfers and abort are
-checked only in the standalone testbench.
+checked only in the module benches.
+
+### UVM module bench
+
+```sh
+make -C hw/dma/verify/uvm test UVM_HOME=/path/to/uvm     # all tests
+make -C hw/dma/verify/uvm dma_error_test UVM_HOME=...    # one test
+make -C hw/dma/verify/uvm coverage UVM_HOME=...          # tests + merged coverage
+```
+
+The bench drives the control port with a TileLink-UL agent and answers the DMA host
+port with a reactive memory agent (configurable stalls, latency and injected faults).
+The scoreboard holds an independent reference model written from this specification;
+it checks every register response and the `irq_o` level at the cycle the access is
+accepted, every memory request (opcode, address, size, mask, source, data) and the
+final memory contents. The [verification plan](../verify/uvm/vp/verification_plan.md)
+lists the requirements, the tests that close them and the coverage; the
+[README](../verify/uvm/README.md) describes the environment.
+
+| Test | Scope |
+| --- | --- |
+| `dma_reset_test` | Reset values, register map before and after a reset |
+| `dma_register_test` | Read/write registers, byte lanes, `CTRL`, `STATUS` W1C, read-only `REMAINING`, every denied access form |
+| `dma_copy_test` | Sizes up to 256 words, interrupt on and off, back-to-back, overlapping ranges, five memory timing profiles |
+| `dma_fixed_test` | Fixed source, fixed destination, both; address-space limits |
+| `dma_error_test` | Every configuration error, every response fault in both directions on first, middle and last word, recovery |
+| `dma_abort_test` | Abort at chosen points, with the last word, under latency, with an error, writes while busy |
+| `dma_reset_transfer_test` | Reset while idle, mid-transfer, with a response outstanding, with a request waiting |
+| `dma_random_test` | Random transfers, timing, faults, aborts and register traffic (`+verilator+seed+<n>`, `+DMA_ITERATIONS=<n>`) |
+| `dma_checker_selfcheck_test` | Injects wrong predictions and a stray write; passes only if the scoreboard flags each |
+
+## Known limitations
+
+- There is no timeout. If the device never answers, the DMA waits and an abort does
+  not take effect (it waits for the word in flight); only reset recovers it.
+- A write to memory that fails after the data was accepted (a corrupt or malformed
+  acknowledgement) is not rolled back; software must treat the destination as partly
+  written.
+- Same-cycle ordering between a register access and a memory response (see above) is
+  modelled by the UVM reference but is only hit by the random test, not by a directed
+  test.
+- No cache coherence, descriptors, scatter-gather or sub-word transfers.

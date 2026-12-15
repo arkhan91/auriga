@@ -253,6 +253,7 @@ module tlul_dma #(
                     busy_q <= 1'b0;
                     error_q <= 1'b1;
                     error_code_q <= DMA_ERR_CONFIG;
+                    words_remaining_q <= '0;
                     state_q <= DMA_IDLE;
                 end
             end
@@ -313,4 +314,41 @@ module tlul_dma #(
             endcase
         end
     end
+
+    // Invariants of the control state, checked in simulation.
+    property p_a_stable_until_accepted;
+        @(posedge clk_i) disable iff (!arst_ni)
+        (dma_host_o.a_valid && !dma_device_i.a_ready) |=>
+            (dma_host_o.a_valid && $stable(dma_host_o.a));
+    endproperty
+    assert property (p_a_stable_until_accepted)
+        else $error("DMA changed a pending request before it was accepted.");
+
+    property p_busy_matches_state;
+        @(posedge clk_i) disable iff (!arst_ni)
+        busy_q == (state_q != DMA_IDLE);
+    endproperty
+    assert property (p_busy_matches_state)
+        else $error("DMA busy flag disagrees with the engine state.");
+
+    property p_remaining_bounded;
+        @(posedge clk_i) disable iff (!arst_ni)
+        busy_q |-> (words_remaining_q != 0) && (words_remaining_q <= (length_q >> 2));
+    endproperty
+    assert property (p_remaining_bounded)
+        else $error("DMA remaining word count is out of range while busy.");
+
+    property p_idle_has_no_abort_pending;
+        @(posedge clk_i) disable iff (!arst_ni)
+        !busy_q |-> !abort_pending_q;
+    endproperty
+    assert property (p_idle_has_no_abort_pending)
+        else $error("DMA kept an abort request after the transfer ended.");
+
+    property p_error_code_matches_flag;
+        @(posedge clk_i) disable iff (!arst_ni)
+        error_q == (error_code_q != DMA_ERR_NONE);
+    endproperty
+    assert property (p_error_code_matches_flag)
+        else $error("DMA error flag disagrees with the error code.");
 endmodule : tlul_dma

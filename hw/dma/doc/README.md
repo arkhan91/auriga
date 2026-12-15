@@ -28,3 +28,10 @@ Run the standalone regression with:
 ```sh
 make -C hw/dma/verilator_tb test
 ```
+
+The module-level UVM bench (reference-model scoreboard, fault-injecting memory agent,
+coverage) is in [`../verify/uvm`](../verify/uvm/README.md):
+
+```sh
+make -C hw/dma/verify/uvm test UVM_HOME=/path/to/uvm
+```

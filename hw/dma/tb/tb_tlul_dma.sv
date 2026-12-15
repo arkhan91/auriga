@@ -199,6 +199,9 @@ module tb_tlul_dma;
         cpu_read(DMA_BASE + 32'h10, readback);
         if (readback[2:0] != 3'b100 || readback[11:8] != 4'd1)
             $fatal(1, "A bad configuration should report error code 1: %h", readback);
+        cpu_read(DMA_BASE + 32'h14, readback);
+        if (readback != 32'd0)
+            $fatal(1, "A rejected start should clear REMAINING: %0d", readback);
         cpu_write(DMA_BASE + 32'h10, 32'd4);
 
         // Fixed source: one word is replicated to consecutive destination words
