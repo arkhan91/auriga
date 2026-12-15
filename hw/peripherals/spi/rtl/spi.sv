@@ -106,19 +106,23 @@ module spi_engine #(
     assign IRQ = control_q[0] &&
                  (MASTER_MODE ? master_done_q : slave_rx_valid_q);
 
-    always_comb begin
-        if (MASTER_MODE) begin
-            SCLK = master_sclk_q;
-            MOSI = master_mosi_q;
-            SS = master_ss_q;
-            SLV_MISO_O = 1'bz;
-        end else begin
-            SCLK = 1'bz;
-            MOSI = 1'bz;
-            SS = 1'bz;
-            SLV_MISO_O = slave_selected_q ? slave_tx_shift_q[7] : 1'bz;
+    generate
+        if (MASTER_MODE) begin : gen_master_outputs
+            always_comb begin
+                SCLK = master_sclk_q;
+                MOSI = master_mosi_q;
+                SS = master_ss_q;
+                SLV_MISO_O = 1'bz;
+            end
+        end else begin : gen_slave_outputs
+            always_comb begin
+                SCLK = 1'bz;
+                MOSI = 1'bz;
+                SS = 1'bz;
+                SLV_MISO_O = slave_selected_q ? slave_tx_shift_q[7] : 1'bz;
+            end
         end
-    end
+    endgenerate
 
     // TileLink register interface.
     always_ff @(posedge clk_i or negedge arst_ni) begin
