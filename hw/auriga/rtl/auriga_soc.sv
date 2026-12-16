@@ -24,7 +24,8 @@ module auriga_soc #(
     // Software for the SoC must be built for the matching ISA (scripts/core_profiles.py).
     parameter int CORE_PROFILE = core_pkg::PROFILE_PERFORMANCE,
     parameter int CORE_RV32E_EN = 0,
-    parameter logic [31:0] CORE_TRAP_ADDR = 32'h0000_0000
+    parameter logic [31:0] CORE_TRAP_ADDR = 32'h0000_0000,
+    parameter logic [31:0] CORE_BOOT_ADDR = 32'h0000_0000
 ) (
     input  logic        clk_i,
     input  logic        arst_ni,
@@ -109,6 +110,7 @@ module auriga_soc #(
         .CORE_PROFILE(CORE_PROFILE),
         .CORE_RV32E_EN(CORE_RV32E_EN),
         .CORE_TRAP_ADDR(CORE_TRAP_ADDR),
+        .CORE_BOOT_ADDR(CORE_BOOT_ADDR),
         .SYSCON_BASE_ADDR(SYSCON_BASE),
         .SYSCON_ADDR_MASK(SYSCON_MASK),
         .IRQ_CTRL_BASE_ADDR(IRQ_CTRL_BASE),

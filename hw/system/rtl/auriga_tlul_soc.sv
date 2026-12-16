@@ -40,6 +40,7 @@ module auriga_tlul_soc #(
     parameter int          CORE_HPM_COUNTERS = -1,
     parameter int          CORE_REGFILE_RESET = -1,
     parameter logic [31:0] CORE_TRAP_ADDR = 32'h0000_0000,
+    parameter logic [31:0] CORE_BOOT_ADDR = 32'h0000_0000,
     parameter logic [31:0] SYSCON_BASE_ADDR = 32'hF000_0000,
     parameter logic [31:0] SYSCON_ADDR_MASK = 32'hFFFF_F000,
     parameter logic [31:0] IRQ_CTRL_BASE_ADDR = 32'hF000_1000,
@@ -115,7 +116,8 @@ module auriga_tlul_soc #(
         .CORE_XAURIGA_EN(CORE_XAURIGA_EN),
         .CORE_HPM_COUNTERS(CORE_HPM_COUNTERS),
         .CORE_REGFILE_RESET(CORE_REGFILE_RESET),
-        .CORE_TRAP_ADDR(CORE_TRAP_ADDR)
+        .CORE_TRAP_ADDR(CORE_TRAP_ADDR),
+        .CORE_BOOT_ADDR(CORE_BOOT_ADDR)
     ) u_core_complex (
         .clk_i(clk_i),
         .core_reset_ni_i(core_reset_ni_o),
