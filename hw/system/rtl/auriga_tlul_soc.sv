@@ -18,9 +18,12 @@
 // Host order on the fabric: 0 instruction fetch, 1 core data, 2.. DMA hosts.
 module auriga_tlul_soc #(
     parameter int unsigned NUM_DMA_MASTERS = 1,
+    parameter int unsigned NUM_EXTERNAL_MASTERS = 0,
     parameter int unsigned NUM_DEVICES = 4,
     parameter int unsigned NUM_DMA_PORTS =
         (NUM_DMA_MASTERS == 0) ? 1 : NUM_DMA_MASTERS,
+    parameter int unsigned NUM_EXTERNAL_PORTS =
+        (NUM_EXTERNAL_MASTERS == 0) ? 1 : NUM_EXTERNAL_MASTERS,
     parameter int unsigned NUM_IRQ_SOURCES = 4,
     parameter bit ENABLE_DCACHE = 1'b0,
     parameter int unsigned DCACHE_SIZE_BYTES = 256,
@@ -66,10 +69,13 @@ module auriga_tlul_soc #(
     input  logic [31:0]                device_mask_i [NUM_DEVICES],
     input  tlul_pkg::tl_h2d_t          dma_host_i [NUM_DMA_PORTS],
     output tlul_pkg::tl_d2h_t          dma_host_o [NUM_DMA_PORTS],
+    input  tlul_pkg::tl_h2d_t          external_host_i [NUM_EXTERNAL_PORTS],
+    output tlul_pkg::tl_d2h_t          external_host_o [NUM_EXTERNAL_PORTS],
     output tlul_pkg::tl_h2d_t          device_host_o [NUM_DEVICES],
     input  tlul_pkg::tl_d2h_t          device_host_i [NUM_DEVICES]
 );
-    localparam int unsigned NUM_HOSTS = NUM_DMA_MASTERS + 2;
+    localparam int unsigned NUM_HOSTS =
+        NUM_DMA_MASTERS + NUM_EXTERNAL_MASTERS + 2;
     localparam int unsigned NUM_INTERNAL_DEVICES = 2;
     localparam int unsigned NUM_FABRIC_DEVICES = NUM_DEVICES + NUM_INTERNAL_DEVICES;
     localparam int unsigned FABRIC_SYSCON = 0;
@@ -138,6 +144,15 @@ module auriga_tlul_soc #(
     end
     if (NUM_DMA_MASTERS == 0) begin : gen_no_dma_host
         assign dma_host_o[0] = '0;
+    end
+    for (genvar external = 0; external < NUM_EXTERNAL_MASTERS; external++) begin : gen_external_host
+        assign host_i[external + NUM_DMA_MASTERS + 2] =
+            external_host_i[external];
+        assign external_host_o[external] =
+            host_o[external + NUM_DMA_MASTERS + 2];
+    end
+    if (NUM_EXTERNAL_MASTERS == 0) begin : gen_no_external_host
+        assign external_host_o[0] = '0;
     end
 
     assign debug_halted_o = debug_halted;

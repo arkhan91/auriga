@@ -19,6 +19,7 @@ module auriga_soc #(
     parameter int unsigned TCM_WORDS = 1024,
     parameter string BOOT_ROM_INIT_FILE = "",
     parameter bit ENABLE_DCACHE = 1'b0,
+    parameter int unsigned NUM_EXTERNAL_MASTERS = 0,
     // Core profile: 0 smallest, 1 small, 2 medium, 3 performance, 4 full (see core_pkg).
     // Software for the SoC must be built for the matching ISA (scripts/core_profiles.py).
     parameter int CORE_PROFILE = core_pkg::PROFILE_PERFORMANCE,
@@ -55,7 +56,9 @@ module auriga_soc #(
     output logic        spi_irq_o,
     output logic        dma_irq_o,
     output logic        irq_external_o,
-    output logic        irq_software_o
+    output logic        irq_software_o,
+    input  tlul_pkg::tl_h2d_t  external_host_i [NUM_EXTERNAL_MASTERS],
+    output tlul_pkg::tl_d2h_t  external_host_o [NUM_EXTERNAL_MASTERS]
 );
     import tlul_pkg::*;
     import auriga_soc_map_pkg::*;
@@ -69,6 +72,8 @@ module auriga_soc #(
     tl_h2d_t     dma_host_i [NUM_DMA_MASTERS];
     tl_d2h_t     dma_host_o [NUM_DMA_MASTERS];
     tl_h2d_t     dma_request;
+    tl_h2d_t     external_host [NUM_EXTERNAL_MASTERS];
+    tl_d2h_t     external_device [NUM_EXTERNAL_MASTERS];
 
     logic [NUM_IRQ_SOURCES-1:0] irq_source;
 
@@ -78,6 +83,10 @@ module auriga_soc #(
     end
 
     assign dma_host_i[0] = dma_request;
+    for (genvar external = 0; external < NUM_EXTERNAL_MASTERS; external++) begin : gen_external_host
+        assign external_host[external] = external_host_i[external];
+        assign external_host_o[external] = external_device[external];
+    end
 
     always_comb begin
         irq_source = '0;
@@ -93,6 +102,7 @@ module auriga_soc #(
 
     auriga_tlul_soc #(
         .NUM_DMA_MASTERS(NUM_DMA_MASTERS),
+        .NUM_EXTERNAL_MASTERS(NUM_EXTERNAL_MASTERS),
         .NUM_DEVICES(NUM_DEVICES),
         .NUM_IRQ_SOURCES(NUM_IRQ_SOURCES),
         .ENABLE_DCACHE(ENABLE_DCACHE),
@@ -128,6 +138,8 @@ module auriga_soc #(
         .device_mask_i(dev_mask),
         .dma_host_i(dma_host_i),
         .dma_host_o(dma_host_o),
+        .external_host_i(external_host),
+        .external_host_o(external_device),
         .device_host_o(dev_host),
         .device_host_i(dev_rsp)
     );
