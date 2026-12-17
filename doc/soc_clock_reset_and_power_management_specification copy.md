@@ -1,6 +1,6 @@
 # SoC Clock, Reset, and Power Management Specification
 
-This specification defines a centralized **Clock, Reset, and Power Management Subsystem** modeled on open-source security-grade microcontroller architectures (specifically **OpenTitan's** `clkmgr`, `rstmgr`, and `pwrmgr` architecture) and aligned with modern industrial SoC practices (ARM low-power handshakes and **IEEE 1801 UPF** power intent). It isolates always-on (AON) control logic from switchable active domains, ensuring deterministic startup, glitch-free clock gating, and safe low-power transitions.
+This specification defines a centralized **Clock, Reset, and Power Management Subsystem** modeled on open-source security-grade microcontroller architectures and aligned with modern industrial SoC practices (ARM low-power handshakes and **IEEE 1801 UPF** power intent). It isolates always-on (AON) control logic from switchable active domains, ensuring deterministic startup, glitch-free clock gating, and safe low-power transitions.
 
 ## 1. Architectural Overview & Module Partitioning
 

@@ -23,6 +23,14 @@ make regress UVM_HOME=/path/to/uvm
 make clean
 ```
 
+The required executables are `riscv64-unknown-elf-gcc`,
+`riscv64-unknown-elf-objcopy`, `riscv64-unknown-elf-nm`, and
+`riscv64-unknown-elf-objdump`. On Ubuntu/Debian/WSL install them with:
+
+```sh
+sudo apt-get install gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
+```
+
 The SoC-level JTAG debug and smoke tests live in `hw/system/verilator_tb`:
 
 ```sh

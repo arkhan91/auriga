@@ -1195,9 +1195,12 @@ This sequence assembles and links with [`sw/simple/link.ld`](../../../sw/simple/
 (symbols `_stack_top`, `_data_lma`, `_sdata`, `_edata`, `_sbss`, `_ebss`) using
 `riscv64-unknown-elf-gcc -march=rv32im_zicsr -mabi=ilp32 -nostartfiles`.
 
-**Toolchain flags.** Build firmware with `-march=rv32im_zicsr -mabi=ilp32` (add `x`
-operations through `.insn`). Do not enable the C extension: the core does not
-decode compressed instructions and executes them as illegal instructions.
+**Toolchain flags.** `riscv64-unknown-elf-gcc` is the repository's default GNU
+cross-tool executable prefix; it does not imply an RV64 firmware target. The
+toolchain's `-march` and `-mabi` options select Auriga's RV32 output. Build
+firmware with `-march=rv32im_zicsr -mabi=ilp32` (or the matching core profile
+from `scripts/core_profiles.py`). Do not enable the C extension: the core does
+not decode compressed instructions and executes them as illegal instructions.
 
 ### 9.3 Boot in the SoC
 

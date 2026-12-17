@@ -19,6 +19,7 @@ Complete build instructions for all components.
 
 ```bash
 # Ubuntu/Debian/WSL
+sudo apt-get update
 sudo apt-get install verilator python3 build-essential \
   gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
 
@@ -26,36 +27,67 @@ sudo apt-get install verilator python3 build-essential \
 brew install verilator python3
 
 # Check installations
-verilator --version          # Should be 4.100+
-python3 --version            # Should be 3.6+
-riscv64-unknown-elf-gcc --version  # RISC-V toolchain
+verilator --version                    # 4.100+
+python3 --version                      # 3.6+
+riscv64-unknown-elf-gcc --version      # RISC-V GCC
+riscv64-unknown-elf-objcopy --version  # ELF-to-binary conversion
+riscv64-unknown-elf-nm --version       # ISA-test symbol lookup
 ```
 
 ### RISC-V Toolchain Installation
 
-Option 1: **Pre-built binaries (recommended)**
+Auriga uses the GNU RISC-V bare-metal ELF toolchain. The repository scripts
+default to the `riscv64-unknown-elf-` executable prefix. Despite the `64` in
+the prefix, this does not mean Auriga requires RV64 GCC or an RV64 ELF target.
+The prefix is the common GNU toolchain/distribution triplet for a bare-metal
+RISC-V toolchain that provides RV32 multilib support. Auriga is explicitly
+32-bit; firmware uses `-march=rv32i`, `rv32im`, `rv32e`, or the relevant Z
+extension, and `-mabi=ilp32` or `-mabi=ilp32e`.
+
+Install GCC and the Binutils utilities together. GCC provides
+`riscv64-unknown-elf-gcc`; Binutils provides `objcopy`, `nm`, `objdump`, and
+the remaining ELF utilities.
+
+Option 1: **Ubuntu/Debian/WSL packages (recommended when available)**
+```bash
+sudo apt-get update
+sudo apt-get install gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
+
+for tool in gcc objcopy nm objdump; do
+  command -v "riscv64-unknown-elf-$tool"
+done
+```
+
+Option 2: **Pre-built binaries**
 ```bash
 # Download from releases
 # https://github.com/riscv-collab/riscv-gnu-toolchain/releases
 tar xzf riscv64-unknown-elf-gcc-*.tar.gz
-export PATH=$PATH:$(pwd)/riscv64-unknown-elf-gcc/bin
+export PATH="$(pwd)/riscv64-unknown-elf-gcc/bin:$PATH"
 ```
 
-Option 2: **Build from source**
+Option 3: **Build from source**
 ```bash
 git clone https://github.com/riscv-collab/riscv-gnu-toolchain
 cd riscv-gnu-toolchain
 ./configure --prefix=/opt/riscv --with-arch=rv32im_zicsr --with-abi=ilp32
 make -j $(nproc)
-export PATH=$PATH:/opt/riscv/bin
+export PATH="/opt/riscv/bin:$PATH"
 ```
 
-Option 3: **Via package manager (if available)**
+Option 4: **Alternative prefix**
 ```bash
-# Some distributions have it
-sudo apt-get install gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf  # Debian/Ubuntu
-brew install riscv-tools                  # macOS
+# Software builds can use another installed triplet:
+make -C sw/simple CROSS_COMPILE=riscv32-unknown-elf- check_toolchain
 ```
+
+Using a different prefix is only supported if it provides the same GCC and
+Binutils commands and supports the profile requested by `-march` and `-mabi`.
+The ISA runners accept explicit tool paths, for example
+`python3 scripts/run_core_isa_tests.py --gcc /path/to/riscv64-unknown-elf-gcc`
+and `make -C hw/core/verify isa GCC=/path/...` is not supported: pass tools to
+the Python runner through `ISA_ARGS`, as in
+`make -C hw/core/verify isa ISA_ARGS="--gcc /path/to/riscv64-unknown-elf-gcc"`.
 
 ---
 

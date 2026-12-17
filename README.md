@@ -341,7 +341,10 @@ verilator --trace-fst=false trace.vcd
 - **Optional: ModelSim** - RTL simulation
 
 ### Software Development
-- **RISC-V GCC Toolchain** - `riscv64-unknown-elf-gcc`
+- **RISC-V GNU GCC/Binutils toolchain** - `riscv64-unknown-elf-gcc` (RV32-capable
+  bare-metal toolchain despite its common `riscv64` executable prefix),
+  `riscv64-unknown-elf-objcopy`, `riscv64-unknown-elf-nm`, and
+  `riscv64-unknown-elf-objdump`
 - **Python 3.6+** - Utility scripts
 - **Python 3 libraries** - (numpy, scipy for analysis)
 
@@ -351,13 +354,14 @@ verilator --trace-fst=false trace.vcd
 
 ### Installation
 ```bash
-# Ubuntu/Debian
-sudo apt-get install verilator python3
+# Ubuntu/Debian/WSL
+sudo apt-get install verilator python3 build-essential \
+  gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
 
 # macOS
 brew install verilator python3
 
-# RISC-V toolchain (pre-built recommended)
+# RISC-V toolchain
 # From: https://github.com/riscv-collab/riscv-gnu-toolchain/releases
 ```
 

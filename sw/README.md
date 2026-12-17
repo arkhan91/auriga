@@ -202,7 +202,7 @@ riscv64-unknown-elf-objdump -d hello_world_ld.elf | head -50
 
 ### Check section sizes
 ```bash
-riscv64-unknown-elf-site -d hello_world_ld.elf
+riscv64-unknown-elf-objdump -d hello_world_ld.elf
 ```
 
 ## Tools Required
