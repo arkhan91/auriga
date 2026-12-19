@@ -42,7 +42,7 @@ physical power-domain implementation. Proposed items are design intent and have 
 | Domain | Covered by |
 | --- | --- |
 | System | Interconnect, memories, DMA, interrupt controller, JTAG debug logic, debug monitor |
-| Core | Core, TileLink bridge, data cache |
+| Core | Core, data cache; the TileLink bridge is flushed, not reset, so a request in the fabric is completed |
 | Peripheral | GPIO, timer, UART, SPI |
 | External reset only | System controller (`RESET_CAUSE`, scratch registers) |
 

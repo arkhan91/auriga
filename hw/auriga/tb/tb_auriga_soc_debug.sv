@@ -255,6 +255,27 @@ module tb_auriga_soc_debug;
         if (run_guard >= 400000)
             $fatal(1, "Firmware did not complete after the debug session");
 
+        // ---- Software core reset while the core is fetching --------------
+        // The reset may hit a request that is in flight in the fabric. The core must restart
+        // and the fabric must not hang: clear the firmware result, reset the core through
+        // the system controller, and wait for the firmware to write it again.
+        for (int attempt = 0; attempt < 5; attempt++) begin
+            sba_write32(MAIN_RAM_BASE, 32'h0);
+            repeat (attempt * 7) @(posedge clk);
+            sba_write32(SYSCON_BASE + 32'h04, 32'h1);
+            run_guard = 0;
+            while (u_dut.u_memory.u_main_ram.gen_ram.u_array.mem[0] !== 32'h0000_005A &&
+                   run_guard < 100000) begin
+                @(posedge clk);
+                run_guard++;
+            end
+            if (run_guard >= 100000)
+                $fatal(1, "The core did not restart after software reset %0d", attempt);
+        end
+        sba_read32(SYSCON_BASE + 32'h0C, value);
+        if (!value[1])
+            $fatal(1, "RESET_CAUSE does not show the software reset: %08h", value);
+
         $display("AURIGA_SOC_DEBUG_PASS");
         $finish;
     end

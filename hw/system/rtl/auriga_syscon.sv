@@ -69,9 +69,9 @@ module auriga_syscon #(
     localparam logic [11:0] OFF_SCRATCH1    = 12'h024;
     // Debug registers live in auriga_debug_monitor and are reached through the
     // debug_reg_* port: 0x028-0x030 and everything from 0x100.
-    localparam logic [11:0] OFF_DEBUG_FIRST = 12'h028;
-    localparam logic [11:0] OFF_DEBUG_LAST  = 12'h030;
-    localparam logic [11:0] OFF_DEBUG_BLOCK = 12'h100;
+    localparam logic [11:0] DEBUG_WINDOW_LOW_FIRST = 12'h028;
+    localparam logic [11:0] DEBUG_WINDOW_LOW_LAST  = 12'h030;
+    localparam logic [11:0] DEBUG_WINDOW_HIGH_FIRST = 12'h100;
 
     localparam logic [31:0] SOC_ID = 32'h4155_5247;
 
@@ -191,8 +191,8 @@ module auriga_syscon #(
         endcase
     end
 
-    assign debug_select = (reg_addr >= OFF_DEBUG_FIRST && reg_addr <= OFF_DEBUG_LAST) ||
-                          reg_addr >= OFF_DEBUG_BLOCK;
+    assign debug_select = (reg_addr >= DEBUG_WINDOW_LOW_FIRST && reg_addr <= DEBUG_WINDOW_LOW_LAST) ||
+                          reg_addr >= DEBUG_WINDOW_HIGH_FIRST;
     assign debug_reg_addr_o = reg_addr;
     assign debug_reg_we_o = reg_we && debug_select;
     assign debug_reg_wdata_o = reg_wdata;

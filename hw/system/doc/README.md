@@ -63,8 +63,14 @@ running and stable before reset is released.
 | peripheral (`peripheral_reset_ni_o`) | with system | system reset, or `RESET_CTRL.PERIPHERAL_RESET_HOLD` |
 
 The system reset covers the interconnect, memories, DMA, the interrupt controller
-and the JTAG debug logic; the core reset covers the core, bridge and cache; the
-peripheral reset covers GPIO, timer, UART and SPI. The system controller itself
+and the JTAG debug logic; the core reset covers the core and the data cache; the
+peripheral reset covers GPIO, timer, UART and SPI. The core's TileLink bridge follows the
+system reset and is only *flushed* by the core reset: a request already in the fabric is
+completed and its response is taken and dropped, because the interconnect and devices keep
+running and would otherwise wait forever for a response nobody accepts (a software core reset
+while the core was fetching used to hang the fabric this way). The optional data cache is
+reset by the core reset and has no such protection, so do not soft-reset the core with
+`ENABLE_DCACHE` while it is accessing memory. The system controller itself
 and its reset-cause and scratch registers use the external reset directly, so
 they stay readable across a core or peripheral reset. Assertion is asynchronous
 from `arst_ni`; a software reset is synchronous and needs a running clock. The
@@ -159,7 +165,10 @@ make -C hw/core/verify isa-soc               # riscv-tests through the SoC, ever
   `0x100` up) is forwarded and offsets the monitor rejects are denied.
 - `jtag-debug-test`, `soc-debug-test`: JTAG halt, resume, step, `EBREAK`, register, CSR
   and system bus access, and the whole SoC debugged through JTAG with the debug monitor
-  (see the [debug guide](../../debug/doc/debug_guide.md#verification)).
+  (see the [debug guide](../../debug/doc/debug_guide.md#verification)). `soc-debug-test` ends
+  with software core resets while the core is fetching; the firmware must start again each time
+  (with the bridge reset by the core reset again, it hangs the fabric).
+  `tb_tlul_core_bridge` also checks the bridge flush with slow slaves.
 - `irq-ctrl-test`: defaults, disabled sources, claim and in-service behavior,
   level re-pend after completion, priority and tie ordering, threshold, priority 0,
   edge gateways (also a held line and an edge during service), out-of-range

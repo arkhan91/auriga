@@ -139,7 +139,7 @@ flowchart LR
     SYNC --> SYSR["system reset<br/>fabric, memories, DMA,<br/>IRQ controller, JTAG logic"]
     SYSR --> COREA{{"AND"}}
     SOFT["soft core reset<br/>(RESET_CTRL.CORE_RESET,<br/>2 cycles, after the write response)"] --> COREA
-    COREA --> CORER["core reset<br/>core, bridge, cache"]
+    COREA --> CORER["core reset<br/>core, data cache<br/>(bridge: flushed)"]
     SYSR --> PERA{{"AND"}}
     HOLD["RESET_CTRL.PERIPHERAL_RESET_HOLD"] --> PERA
     PERA --> PERR["peripheral reset<br/>GPIO, timer, UART, SPI"]

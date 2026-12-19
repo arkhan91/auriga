@@ -6,7 +6,8 @@
 // fetch and data) and takes the machine interrupt lines.
 //
 //   clk_i                    system clock; the only functional clock
-//   core_reset_ni_i          resets the core, bridge and cache (software-resettable)
+//   core_reset_ni_i          resets the core and the data cache (software-resettable); the
+//                            TileLink bridge is flushed by it instead and follows the system reset
 //   system_reset_ni_i        resets the JTAG debug logic with the rest of the system
 //   jtag_*                   JTAG pins; TCK is a separate asynchronous domain handled
 //                            inside auriga_jtag_debug
@@ -199,9 +200,12 @@ module auriga_core_complex #(
     logic [31:0]       bridge_data_rdata;
     logic              bridge_data_error;
 
+    // The bridge follows the system reset, not the core reset: a request it has issued is
+    // completed by the fabric even if the core is reset meanwhile (see tlul_core_bridge).
     tlul_core_bridge u_core_bridge (
         .clk_i(clk_i),
-        .arst_ni(core_reset_ni_i),
+        .arst_ni(system_reset_ni_i),
+        .flush_i(!core_reset_ni_i),
         .inst_req_i(core_reset_ni_i && inst_req),
         .inst_addr_i(inst_addr),
         .inst_busy_o(inst_tl_busy),

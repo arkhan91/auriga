@@ -239,18 +239,34 @@ class RegisterMapMatchesRtlTests(unittest.TestCase):
 
     LOCALPARAM = re.compile(r"localparam\s+logic\s*\[\d+:0\]\s+OFF_(\w+)\s*=\s*\d+'h([0-9A-Fa-f_]+)\s*;")
 
-    def check(self, rtl, registers_json):
-        rtl_offsets = {
-            name: int(value.replace("_", ""), 16)
-            for name, value in self.LOCALPARAM.findall((REPO / rtl).read_text(encoding="utf-8"))
-        }
+    def check(self, rtl, registers_json, extra_rtl=()):
+        rtl_offsets = {}
+        for path in (rtl, *extra_rtl):
+            rtl_offsets.update(
+                {
+                    name: int(value.replace("_", ""), 16)
+                    for name, value in self.LOCALPARAM.findall((REPO / path).read_text(encoding="utf-8"))
+                }
+            )
         registers = json.loads((REPO / registers_json).read_text(encoding="utf-8"))["registers"]
-        json_offsets = {r["name"]: int(r["offset"], 16) for r in registers}
+        # A register array (count > 1) is described by its first register; the RTL names the
+        # block base, and only those names that the RTL declares are compared.
+        json_scalars = {r["name"]: int(r["offset"], 16) for r in registers if r.get("count", 1) == 1}
+        json_arrays = {r["name"]: int(r["offset"], 16) for r in registers if r.get("count", 1) > 1}
         self.assertTrue(rtl_offsets, f"no OFF_ localparams found in {rtl}")
-        self.assertEqual(rtl_offsets, json_offsets, f"{rtl} and {registers_json} disagree")
+        rtl_scalars = {n: o for n, o in rtl_offsets.items() if n not in json_arrays}
+        rtl_arrays = {n: o for n, o in rtl_offsets.items() if n in json_arrays}
+        self.assertEqual(rtl_scalars, json_scalars, f"{rtl} and {registers_json} disagree")
+        for name, offset in rtl_arrays.items():
+            self.assertEqual(offset, json_arrays[name], f"{name} in {rtl} and {registers_json} disagree")
 
     def test_syscon(self):
-        self.check("hw/system/rtl/auriga_syscon.sv", "hw/system/data/syscon_regs.json")
+        # The debug registers of the system controller window live in the debug monitor.
+        self.check(
+            "hw/system/rtl/auriga_syscon.sv",
+            "hw/system/data/syscon_regs.json",
+            extra_rtl=("hw/system/rtl/auriga_debug_monitor.sv",),
+        )
 
     def test_irq_ctrl(self):
         self.check("hw/system/rtl/auriga_irq_ctrl.sv", "hw/system/data/irq_ctrl_regs.json")

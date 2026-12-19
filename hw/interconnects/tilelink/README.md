@@ -16,7 +16,7 @@ TileLink implementation. How the SoC uses it:
 | `rtl/tlul_pkg.sv` | `tlul_pkg` | Request/response types and opcode constants; compile first |
 | `rtl/tlul_reg_adapter.sv` | `tlul_reg_adapter` | TileLink device to one-cycle register bus, with protocol checks and side-effect gating |
 | `rtl/tlul_interconnect.sv` | `tlul_interconnect` | Crossbar: per-host address decode, per-device round-robin arbitration, parallel transfers, denied response for unmapped addresses |
-| `rtl/tlul_core_bridge.sv` | `tlul_core_bridge` | Core instruction and data ports to two TileLink hosts |
+| `rtl/tlul_core_bridge.sv` | `tlul_core_bridge` | Core instruction and data ports to two TileLink hosts; `flush_i` drops held responses and discards the response of a request in flight when the core is reset |
 
 Memories, peripherals, the DMA and the platform are in `hw/memory/`,
 `hw/peripherals/`, `hw/dma/` and `hw/system/`.

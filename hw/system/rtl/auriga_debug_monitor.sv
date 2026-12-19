@@ -45,16 +45,18 @@ module auriga_debug_monitor #(
     input  logic              data_error_i,
     input  core_pkg::trace_t  trace_i
 );
-    localparam logic [11:0] OFF_STATUS       = 12'h028;
-    localparam logic [11:0] OFF_CORE         = 12'h02C;
-    localparam logic [11:0] OFF_CTRL         = 12'h030;
-    localparam logic [11:0] HOST_BASE        = 12'h100;
-    localparam logic [11:0] DEVICE_BASE      = 12'h300;
-    localparam logic [11:0] LINK_END         = 12'h500;
-    localparam logic [11:0] OFF_TRACE_CTRL   = 12'h500;
-    localparam logic [11:0] OFF_TRACE_STATUS = 12'h504;
-    localparam logic [11:0] OFF_TRACE_TOTAL  = 12'h508;
-    localparam logic [11:0] TRACE_ENTRY_BASE = 12'h510;
+    // Offsets in the system controller window. The names after OFF_ match
+    // hw/system/data/syscon_regs.json; the per-link blocks start at their first register.
+    localparam logic [11:0] OFF_DEBUG_STATUS      = 12'h028;
+    localparam logic [11:0] OFF_DEBUG_CORE        = 12'h02C;
+    localparam logic [11:0] OFF_DEBUG_CTRL        = 12'h030;
+    localparam logic [11:0] OFF_HOST_LAST_ADDR    = 12'h100;
+    localparam logic [11:0] OFF_DEVICE_LAST_ADDR  = 12'h300;
+    localparam logic [11:0] LINK_END              = 12'h500;
+    localparam logic [11:0] OFF_TRACE_CTRL        = 12'h500;
+    localparam logic [11:0] OFF_TRACE_STATUS      = 12'h504;
+    localparam logic [11:0] OFF_TRACE_TOTAL       = 12'h508;
+    localparam logic [11:0] OFF_TRACE_PC          = 12'h510;
 
     initial begin
         if (NUM_HOSTS > 16 || NUM_DEVICES > 16)
@@ -171,8 +173,8 @@ module auriga_debug_monitor #(
     int unsigned link_index;
     int unsigned entry_index;
 
-    assign link_offset = reg_addr_i - ((reg_addr_i < DEVICE_BASE) ? HOST_BASE : DEVICE_BASE);
-    assign entry_offset = reg_addr_i - TRACE_ENTRY_BASE;
+    assign link_offset = reg_addr_i - ((reg_addr_i < OFF_DEVICE_LAST_ADDR) ? OFF_HOST_LAST_ADDR : OFF_DEVICE_LAST_ADDR);
+    assign entry_offset = reg_addr_i - OFF_TRACE_PC;
     assign link_index = int'(link_offset[8:5]);
     assign entry_index = int'(entry_offset[11:4]);
 
@@ -182,21 +184,21 @@ module auriga_debug_monitor #(
         read_only = 1'b0;
         trace_read_index = '0;
 
-        if (reg_addr_i == OFF_STATUS) begin
+        if (reg_addr_i == OFF_DEBUG_STATUS) begin
             mapped = 1'b1;
             reg_rdata_o = {device_sticky, host_sticky};
-        end else if (reg_addr_i == OFF_CORE) begin
+        end else if (reg_addr_i == OFF_DEBUG_CORE) begin
             mapped = 1'b1;
             reg_rdata_o = {30'b0, data_error_q, instruction_error_q};
-        end else if (reg_addr_i == OFF_CTRL) begin
+        end else if (reg_addr_i == OFF_DEBUG_CTRL) begin
             mapped = 1'b1;
-        end else if (reg_addr_i >= HOST_BASE && reg_addr_i < DEVICE_BASE) begin
+        end else if (reg_addr_i >= OFF_HOST_LAST_ADDR && reg_addr_i < OFF_DEVICE_LAST_ADDR) begin
             if (link_index < NUM_HOSTS) begin
                 mapped = 1'b1;
                 read_only = 1'b1;
                 reg_rdata_o = host_word[link_index][reg_addr_i[4:2]];
             end
-        end else if (reg_addr_i >= DEVICE_BASE && reg_addr_i < LINK_END) begin
+        end else if (reg_addr_i >= OFF_DEVICE_LAST_ADDR && reg_addr_i < LINK_END) begin
             if (link_index < NUM_DEVICES) begin
                 mapped = 1'b1;
                 read_only = 1'b1;
@@ -213,7 +215,7 @@ module auriga_debug_monitor #(
             mapped = 1'b1;
             read_only = 1'b1;
             reg_rdata_o = trace_total;
-        end else if (reg_addr_i >= TRACE_ENTRY_BASE && TRACE_DEPTH > 0 &&
+        end else if (reg_addr_i >= OFF_TRACE_PC && TRACE_DEPTH > 0 &&
                      entry_index < TRACE_DEPTH) begin
             mapped = 1'b1;
             read_only = 1'b1;
@@ -231,11 +233,11 @@ module auriga_debug_monitor #(
     assign write_ok = reg_we_i && !reg_error_o;
 
     always_comb begin
-        clear_all = write_ok && reg_addr_i == OFF_CTRL && reg_wdata_i[0];
+        clear_all = write_ok && reg_addr_i == OFF_DEBUG_CTRL && reg_wdata_i[0];
         trace_clear = write_ok && reg_addr_i == OFF_TRACE_CTRL && reg_wdata_i[1];
         host_clear_error = '0;
         device_clear_error = '0;
-        if (write_ok && reg_addr_i == OFF_STATUS) begin
+        if (write_ok && reg_addr_i == OFF_DEBUG_STATUS) begin
             host_clear_error = reg_wdata_i[15:0];
             device_clear_error = reg_wdata_i[31:16];
         end
@@ -251,7 +253,7 @@ module auriga_debug_monitor #(
                 instruction_error_q <= 1'b1;
             if (data_error_i)
                 data_error_q <= 1'b1;
-            if (write_ok && reg_addr_i == OFF_CORE) begin
+            if (write_ok && reg_addr_i == OFF_DEBUG_CORE) begin
                 if (reg_wdata_i[0] && !instruction_error_i)
                     instruction_error_q <= 1'b0;
                 if (reg_wdata_i[1] && !data_error_i)

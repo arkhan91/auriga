@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 arkhan91
+// Core instruction and data ports to two TileLink-UL hosts, one request in flight on each.
+//
+// flush_i is high while the core is in reset (a software core reset leaves the fabric
+// running). It drops a held response and discards the response of a request that is still
+// in flight: the fabric completes every request it accepted, so the bridge must keep
+// accepting that response even though the core that asked for it has been reset. Reset the
+// bridge with the system reset, not the core reset, or an in-flight request leaves the
+// fabric waiting for a response that nobody takes.
 module tlul_core_bridge (
     input  logic              clk_i,
     input  logic              arst_ni,
+    input  logic              flush_i,
     input  logic              inst_req_i,
     input  logic [31:0]       inst_addr_i,
     output logic              inst_busy_o,
@@ -28,19 +37,21 @@ module tlul_core_bridge (
 
     logic inst_wait_q;
     logic inst_response_q;
+    logic inst_drop_q;
     logic [31:0] inst_saved_addr_q;
     logic [31:0] inst_data_q;
     logic inst_error_q;
 
     logic data_wait_q;
     logic data_response_q;
+    logic data_drop_q;
     logic [31:0] data_saved_addr_q;
     logic [31:0] data_data_q;
     logic data_error_q;
 
     always_comb begin
         inst_tl_o = '0;
-        inst_tl_o.a_valid = inst_req_i && !inst_wait_q && !inst_response_q;
+        inst_tl_o.a_valid = inst_req_i && !inst_wait_q && !inst_response_q && !flush_i;
         inst_tl_o.a.opcode = TL_A_GET;
         inst_tl_o.a.size = 2'd2;
         inst_tl_o.a.source = 4'd0;
@@ -55,7 +66,7 @@ module tlul_core_bridge (
         inst_data_o = inst_data_q;
 
         data_tl_o = '0;
-        data_tl_o.a_valid = data_req_i && !data_wait_q && !data_response_q;
+        data_tl_o.a_valid = data_req_i && !data_wait_q && !data_response_q && !flush_i;
         data_tl_o.a.opcode = data_read_i ? TL_A_GET :
                              (data_wstrb_i == 4'b1111) ?
                              TL_A_PUT_FULL : TL_A_PUT_PARTIAL;
@@ -76,11 +87,13 @@ module tlul_core_bridge (
         if (!arst_ni) begin
             inst_wait_q <= 1'b0;
             inst_response_q <= 1'b0;
+            inst_drop_q <= 1'b0;
             inst_saved_addr_q <= '0;
             inst_data_q <= '0;
             inst_error_q <= 1'b0;
             data_wait_q <= 1'b0;
             data_response_q <= 1'b0;
+            data_drop_q <= 1'b0;
             data_saved_addr_q <= '0;
             data_data_q <= '0;
             data_error_q <= 1'b0;
@@ -91,7 +104,8 @@ module tlul_core_bridge (
             end
             if (inst_wait_q && inst_tl_i.d_valid) begin
                 inst_wait_q <= 1'b0;
-                if (inst_tl_i.d.source == 4'd0 &&
+                inst_drop_q <= 1'b0;
+                if (!flush_i && !inst_drop_q && inst_tl_i.d.source == 4'd0 &&
                     inst_saved_addr_q == inst_addr_i) begin
                     inst_data_q <= inst_tl_i.d.denied ? 32'b0 : inst_tl_i.d.data;
                     inst_error_q <= inst_tl_i.d.denied;
@@ -109,7 +123,8 @@ module tlul_core_bridge (
             end
             if (data_wait_q && data_tl_i.d_valid) begin
                 data_wait_q <= 1'b0;
-                if (data_tl_i.d.source == 4'd1 &&
+                data_drop_q <= 1'b0;
+                if (!flush_i && !data_drop_q && data_tl_i.d.source == 4'd1 &&
                     data_saved_addr_q == data_addr_i) begin
                     data_data_q <= data_tl_i.d.data;
                     data_error_q <= data_tl_i.d.denied;
@@ -119,6 +134,19 @@ module tlul_core_bridge (
             if (data_response_q &&
                 (!data_req_i || data_addr_i != data_saved_addr_q))
                 data_response_q <= 1'b0;
+
+            // The core is in reset: forget held responses, and discard the response of a
+            // request that is still in flight (it is taken, then dropped).
+            if (flush_i) begin
+                inst_response_q <= 1'b0;
+                inst_error_q <= 1'b0;
+                if (inst_wait_q && !inst_tl_i.d_valid)
+                    inst_drop_q <= 1'b1;
+                data_response_q <= 1'b0;
+                data_error_q <= 1'b0;
+                if (data_wait_q && !data_tl_i.d_valid)
+                    data_drop_q <= 1'b1;
+            end
         end
     end
 endmodule
