@@ -24,7 +24,7 @@ remain under each subsystem's `doc/` directory. Superseded reports belong in
 | `scripts/`, `tools/` | Build and development utilities; `tools/tilelink_soc_generator/` (address map) and `tools/filelist/` |
 | [`auriga-impl`](https://github.com/arkhan91/auriga-impl) (separate repository) | ASIC and FPGA implementation flows; see [IMPLEMENTATION_INTERFACE.md](IMPLEMENTATION_INTERFACE.md) |
 | `doc/archive/` | Historical reports retained only for provenance |
-| `doc/soc_clock_reset_and_power_management_specification copy.md` | Proposed clock/reset/power-management subsystem; not implemented (the SoC has the reset and system controllers only) |
+| [`doc/soc_clock_reset_and_power_management_specification.md`](soc_clock_reset_and_power_management_specification.md) | Implemented clock/reset behavior and proposed clock-gating and power-management extensions (no RTL for the proposals) |
 
 Build outputs and generated implementation results are not documentation
 sources. Refer to the relevant README or guide before relying on a generated
