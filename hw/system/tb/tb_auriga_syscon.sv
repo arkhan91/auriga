@@ -34,6 +34,13 @@ module tb_auriga_syscon;
 
     always #5 clk = ~clk;
 
+    // Debug window stub: only 0x028 and 0x100 exist.
+    logic [11:0] debug_reg_addr;
+    logic        debug_reg_we;
+    logic [31:0] debug_reg_wdata;
+    logic        debug_write_seen = 1'b0;
+    logic [31:0] debug_write_data;
+
     auriga_syscon #(
         .SOC_VERSION(32'h0002_0304),
         .NUM_IRQ_SOURCES(6),
@@ -51,8 +58,20 @@ module tb_auriga_syscon;
         .core_reset_ni_o(core_reset_n),
         .peripheral_reset_ni_o(peripheral_reset_n),
         .peripheral_clock_enable_o(peripheral_clock_enable),
-        .software_irq_o(software_irq)
+        .software_irq_o(software_irq),
+        .debug_reg_addr_o(debug_reg_addr),
+        .debug_reg_we_o(debug_reg_we),
+        .debug_reg_wdata_o(debug_reg_wdata),
+        .debug_reg_rdata_i(32'hD0D0_0000 | {20'b0, debug_reg_addr}),
+        .debug_reg_error_i(debug_reg_addr != 12'h028 && debug_reg_addr != 12'h100)
     );
+
+    always @(posedge clk) begin
+        if (debug_reg_we) begin
+            debug_write_seen <= 1'b1;
+            debug_write_data <= debug_reg_wdata;
+        end
+    end
 
     task automatic access(
         input logic [2:0] opcode,
@@ -256,12 +275,28 @@ module tb_auriga_syscon;
         access(TL_A_PUT_FULL, REG_SOC_ID, 32'h0, 4'b1111, denied, ignored);
         if (!denied)
             $fatal(1, "Write to SOC_ID was not denied");
-        access(TL_A_GET, BASE + 32'h30, '0, 4'b1111, denied, data);
+        access(TL_A_GET, BASE + 32'h34, '0, 4'b1111, denied, data);
         if (!denied || data != 32'b0)
             $fatal(1, "Unmapped register was not denied");
-        access(TL_A_PUT_FULL, BASE + 32'h30, 32'h1, 4'b1111, denied, ignored);
+        access(TL_A_PUT_FULL, BASE + 32'h34, 32'h1, 4'b1111, denied, ignored);
         if (!denied)
             $fatal(1, "Write to an unmapped register was not denied");
+
+        // The debug window is forwarded; offsets the monitor rejects are denied.
+        read32(BASE + 32'h28, data);
+        if (data != 32'hD0D0_0028)
+            $fatal(1, "Debug status read was not forwarded: %08h", data);
+        read32(BASE + 32'h100, data);
+        if (data != 32'hD0D0_0100)
+            $fatal(1, "Debug monitor read was not forwarded: %08h", data);
+        access(TL_A_GET, BASE + 32'h30, '0, 4'b1111, denied, data);
+        if (!denied || data != 32'b0)
+            $fatal(1, "Debug offset rejected by the monitor was not denied");
+        if (debug_write_seen)
+            $fatal(1, "A debug write was seen before any was issued");
+        write32(BASE + 32'h28, 32'hCAFE_F00D);
+        if (!debug_write_seen || debug_write_data != 32'hCAFE_F00D)
+            $fatal(1, "Debug write was not forwarded");
         access(TL_A_GET, REG_SCRATCH0 + 32'h2, '0, 4'b1111, denied, data);
         if (!denied)
             $fatal(1, "Misaligned access was not denied");

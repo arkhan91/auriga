@@ -40,6 +40,13 @@
       "instance": "u_dma",
       "tilelink": {"request_port": "dma_host_o", "response_port": "dma_device_i"},
       "role": "DMA memory master"
+    },
+    {
+      "name": "debug_sba",
+      "module": "auriga_core_complex",
+      "instance": "u_core_complex",
+      "tilelink": {"request_port": "sba_tl_o", "response_port": "sba_tl_i"},
+      "role": "JTAG debug system bus access (last host on the fabric)"
     }
   ],
   "slaves": [

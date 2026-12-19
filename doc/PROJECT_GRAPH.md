@@ -40,7 +40,7 @@ flowchart LR
     subgraph CPU["auriga_core_complex"]
         CORE["core"]
         JTAG["auriga_jtag_debug"]
-        CORE <-->|"halt / resume, PC and GPR access"| JTAG
+        CORE <-->|"halt / resume / step, GPR and CSR access"| JTAG
         BRIDGE["tlul_core_bridge"]
         CACHE["tlul_cache<br/>(optional data path)"]
         CORE -->|"instruction"| BRIDGE

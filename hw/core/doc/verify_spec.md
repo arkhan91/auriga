@@ -28,8 +28,8 @@ debug-mode CSRs are unimplemented (Section 9).
 | UVM directed suite (6 tests) | **6 / 6**, 0 UVM_ERROR / UVM_FATAL |
 | `core_tb` (arithmetic, byte/word memory, branch flush) | PASS |
 | `core_perf_tb` | PASS |
-| `core_debug_tb` (`+iwait` 0, 1, 4, 9; 24 halt/resume rounds plus a jump loop) | PASS |
-| `make -C hw/system/verilator_tb test` (JTAG debug, SoC smoke, SoC interrupt firmware, platform, system and interrupt controller, chip pad vectors) | PASS |
+| `core_debug_tb` (`+iwait` 0, 1, 4, 9; 24 halt/resume rounds plus a jump loop, single-step, CSR access, EBREAK-to-debug) | PASS |
+| `make -C hw/system/verilator_tb test` (JTAG debug, SoC debug, SoC smoke, SoC interrupt firmware, platform, system and interrupt controller, chip pad vectors) | PASS |
 | UVM functional coverage (merged) | 27 / 33 bins (84.6%) at the previous revision; not re-measured; misses are ACT-only bins and 3 store-mask bins |
 
 Every ISA run also checks the retirement trace (Section 5.3).
@@ -72,11 +72,11 @@ flowchart LR
 | Target | Location | Scope | Limits |
 |---|---|---|---|
 | Standalone TBs | `hw/core/tb/core_tb.sv`, `core_perf_tb.sv` | Small directed program; workload CPI | Not architectural compliance |
-| Debug regression | `hw/core/tb/core_debug_tb.sv` | Halt at many moments behind random fetch latency; resume at the same PC; GPR write while halted; PC redirect; halt inside a jump loop | Instruction stream is synthetic |
+| Debug regression | `hw/core/tb/core_debug_tb.sv` | Halt at many moments behind random fetch latency; resume at the same PC; GPR write while halted; PC redirect; halt inside a jump loop; single-step (sequential code and a jump loop: pc and `x1`/`x4` advance by exactly one instruction); CSR read/write and nonexistent CSR while halted; EBREAK-to-debug (`mepc`/`mcause` untouched) and the trapping EBREAK | Instruction stream is synthetic |
 | UVM directed suite | `hw/core/verify/uvm/` | Functional scenarios with scoreboard and coverage | Six fixed programs |
 | ISA compliance | `hw/core/verify/compliance/isa/` | riscv-tests + Auriga directed tests; core and SoC DUTs | See Section 5 |
 | ACT4 adapter | `hw/core/verify/compliance/` (runner: `scripts/run_core_act.py`) | External architectural certification flow | **Not run**: ACT4, Sail and tools are not installed here |
-| SoC debug/smoke | `hw/system/verilator_tb/` | JTAG halt/resume, SoC and wrapper smoke | SoC-level only |
+| SoC debug/smoke | `hw/system/verilator_tb/` | JTAG halt/resume/step, register, CSR and system bus access ([debug guide](../../debug/doc/debug_guide.md#verification)), SoC and wrapper smoke | SoC-level only |
 
 ## 4. Commands
 
@@ -89,7 +89,7 @@ make -C hw/core/verify profiles        # every profile with RV32I and RV32E, plu
 make -C hw/core/verify isa-soc         # through the TileLink bridge
 make -C hw/core/verify uvm UVM_HOME=/path/to/uvm
 make -C hw/core/verify regress UVM_HOME=/path/to/uvm   # all of the above
-make -C hw/system/verilator_tb jtag-debug-test soc-smoke soc-irq
+make -C hw/system/verilator_tb jtag-debug-test soc-debug-test soc-smoke soc-irq
 make -C hw/core/verify clean
 ```
 
@@ -180,7 +180,7 @@ program at `CFG_BASE` (`0x3FF80`) so that one source adapts to the variant.
 | CORE-003 | Load-use dependency and forwarding | UVM `load-use`; `load_use.S`; `rv32ui` loads | Closed |
 | CORE-004 | Byte/halfword stores and loads | UVM `subword`; `rv32ui` `lb/lh/sb/sh` | Closed |
 | CORE-005 | M extension, including corner cases | UVM `m-extension`; `rv32um`; `muldiv_forward.S` | Closed |
-| CORE-006 | Debug halt, GPR access, resume PC | UVM `debug`; `core_debug_tb`; `jtag-debug-test` | Closed |
+| CORE-006 | Debug halt, GPR access, resume PC, single-step, CSR access, EBREAK-to-debug | UVM `debug` (halt, GPR, resume); `core_debug_tb`; `jtag-debug-test`; `soc-debug-test` | Closed |
 | CORE-007 | ACT4 pass/fail through `tohost` | `core_act_test`, ACT adapter | **Open**: ACT4 not run |
 | CORE-008 | Accepted data-transaction coverage | UVM coverage (store-mask 4/7 bins) | Partly closed |
 | CORE-009 | RV32I conformance (riscv-tests) | 41 tests x 3 profiles + SoC | Closed |

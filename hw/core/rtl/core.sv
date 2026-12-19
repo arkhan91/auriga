@@ -43,6 +43,8 @@ module core #(
     input  logic         debug_halt_req_i,
     input  logic         debug_resume_i,
     input  logic [31:0]  debug_resume_pc_i,
+    input  logic         debug_step_i,          // Resume executes exactly one instruction, then halts
+    input  logic         debug_ebreakm_i,       // EBREAK halts into debug instead of trapping
     input  logic         debug_fetch_busy_i,
     output logic         debug_halted_o,
     output logic [31:0]  debug_pc_o,
@@ -50,6 +52,14 @@ module core #(
     input  logic [4:0]   debug_gpr_addr_i,
     input  logic [31:0]  debug_gpr_wdata_i,
     output logic [31:0]  debug_gpr_rdata_o,
+    // CSR access while halted: a read probe (req only) returns the value and whether
+    // the CSR exists; a write is a one-cycle req with we set (CSRRW semantics).
+    input  logic         debug_csr_req_i,
+    input  logic         debug_csr_we_i,
+    input  logic [11:0]  debug_csr_addr_i,
+    input  logic [31:0]  debug_csr_wdata_i,
+    output logic [31:0]  debug_csr_rdata_o,
+    output logic         debug_csr_exists_o,
     // Machine interrupt requests (level, active high)
     input  logic         irq_external_i,
     input  logic         irq_timer_i,
@@ -118,7 +128,9 @@ module core #(
     logic        debug_fetch_enable;
     logic        debug_resume_fetch;
     logic        debug_gpr_write_enable;
-
+    logic        debug_stepping;
+    logic        fetch_accept;
+    logic        debug_csr_active;
 
     logic [4:0]  rs1_hazard_addr;    // Registers read by the instruction in the fetch register
     logic [4:0]  rs2_hazard_addr;
@@ -172,42 +184,47 @@ module core #(
     logic        trap_redirect;
     logic [31:0] trap_target;
     exc_cause_t  trap_cause;
-
+    logic        exception_to_debug;
+    logic        exception_hold;
+    // Interrupts are masked while a single step is in flight (dcsr.stepie = 0).
     assign irq_take = irq_pending && core_ctrl_dec.valid &&
-                      !pipeline_stall && !branch_redirect;
+                      !pipeline_stall && !branch_redirect && !debug_stepping;
     assign trap_cause = irq_take ? exc_cause_t'(irq_code) : exc_cause;
     assign trap_redirect = exception || irq_take || mret;
-    assign trap_target = CFG_ZICSR ? (mret ? csr_mepc : trap_vector) : exc_pc;
+    // A halting exception (see below) parks the pc at the faulting instruction.
+    assign trap_target = (CFG_ZICSR && !exception_to_debug) ?
+                         (mret ? csr_mepc : trap_vector) : exc_pc;
 
     assign debug_pc_o = pc_fetch;
 
-    // Without Zicsr a synchronous exception has no handler: the core stops in the debug
-    // halt state with pc at the faulting instruction until the debugger resumes it.
-    // Instructions older than the fault complete; younger ones are squashed and the
-    // fetch of the sequential path is dropped.
+    // An exception that reaches no handler stops the core in the debug halt state with
+    // pc at the faulting instruction until the debugger resumes it. That is every
+    // synchronous exception without Zicsr, and EBREAK when the debugger enabled
+    // ebreak-to-debug (dcsr.ebreakm). Instructions older than the fault complete; younger
+    // ones are squashed and the fetch of the sequential path is dropped.
     logic exception_halt_q;
 
-    if (!CFG_ZICSR) begin : gen_exception_halt
-        always_ff @(posedge clk_i or negedge arst_ni) begin
-            if (!arst_ni)
-                exception_halt_q <= 1'b0;
-            else if (debug_resume_fetch)
-                exception_halt_q <= 1'b0;
-            else if (exception)
-                exception_halt_q <= 1'b1;
-        end
-    end else begin : gen_no_exception_halt
-        assign exception_halt_q = 1'b0;
+    assign exception_to_debug = exception && !irq_take &&
+                                (!CFG_ZICSR ||
+                                 (debug_ebreakm_i && exc_cause == EXC_BREAKPOINT));
+
+    always_ff @(posedge clk_i or negedge arst_ni) begin
+        if (!arst_ni)
+            exception_halt_q <= 1'b0;
+        else if (debug_resume_fetch)
+            exception_halt_q <= 1'b0;
+        else if (exception_to_debug)
+            exception_halt_q <= 1'b1;
     end
 
-    logic exception_hold;
-    assign exception_hold = !CFG_ZICSR && (exception || exception_halt_q);
-
+    assign exception_hold = exception_to_debug || exception_halt_q;
     core_debug_control u_core_debug_control (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
         .halt_req_i(debug_halt_req_i || exception_hold),
         .resume_i(debug_resume_i),
+        .step_i(debug_step_i),
+        .fetch_accept_i(fetch_accept),
         .fetch_busy_i(debug_fetch_busy_i),
         .instruction_valid_i(instruction_valid),
         .decode_valid_i(core_ctrl_dec.valid),
@@ -219,7 +236,8 @@ module core #(
         .halted_o(debug_halted_o),
         .fetch_enable_o(debug_fetch_enable),
         .fetch_resume_o(debug_resume_fetch),
-        .gpr_write_enable_o(debug_gpr_write_enable)
+        .gpr_write_enable_o(debug_gpr_write_enable),
+        .stepping_o(debug_stepping)
     );
 
     // Fetch Unit
@@ -246,7 +264,8 @@ module core #(
         .instruction_o(instruction),
         .instruction_valid_o(instruction_valid),
         .instruction_pc_o(instruction_pc),
-        .program_cnt_o(pc_fetch)
+        .program_cnt_o(pc_fetch),
+        .fetch_accept_o(fetch_accept)
     );
 
     // Decode Unit - instruction decoder (register file read, immediate generation)
@@ -333,7 +352,7 @@ module core #(
         .csr_write_o(csr_write),
         .csr_wdata_o(csr_wdata),
         .csr_rdata_i(csr_rdata),
-        .csr_illegal_i(csr_illegal),
+        .csr_illegal_i(csr_illegal && !debug_csr_active),
         .mul_busy_o(mul_busy),
         .exception_o(exception),
         .branch_redirect_o(branch_redirect),
@@ -401,7 +420,11 @@ module core #(
         hpm_event[EV_CSR]         = retire && (core_ctrl_dec.csr_ctrl.csr_op != CSR_NOP);
     end
 
-    // CSR Unit
+    // CSR Unit. While the hart is halted the debugger owns the CSR port: the
+    // pipeline is empty, so no CSR instruction competes with it.
+    assign debug_csr_active = debug_csr_req_i && debug_halted_o;
+    assign debug_csr_rdata_o = csr_rdata;
+
     if (CFG_ZICSR) begin : gen_csr
         csr_unit #(
             .HART_ID(HART_ID),
@@ -415,14 +438,14 @@ module core #(
         ) u_csr_unit (
             .clk_i(clk_i),
             .arst_ni(arst_ni),
-            .csr_en_i(csr_en),
-            .csr_op_i(csr_op),
-            .csr_addr_i(csr_addr),
-            .csr_write_i(csr_write),
-            .csr_wdata_i(csr_wdata),
+            .csr_en_i(debug_csr_active || csr_en),
+            .csr_op_i(debug_csr_active ? CSRRW : csr_op),
+            .csr_addr_i(debug_csr_active ? debug_csr_addr_i : csr_addr),
+            .csr_write_i(debug_csr_active ? debug_csr_we_i : csr_write),
+            .csr_wdata_i(debug_csr_active ? debug_csr_wdata_i : csr_wdata),
             .csr_rdata_o(csr_rdata),
             .csr_illegal_o(csr_illegal),
-            .exception_i(exception || irq_take),
+            .exception_i((exception && !exception_to_debug) || irq_take),
             .exc_interrupt_i(irq_take),
             .exc_cause_i(trap_cause),
             .exc_pc_i(exc_pc),
@@ -438,9 +461,11 @@ module core #(
             .retire_i(retire),
             .hpm_event_i(hpm_event)
         );
+        assign debug_csr_exists_o = !csr_illegal;
     end else begin : gen_no_csr
         assign csr_rdata = '0;
         assign csr_illegal = 1'b0;
+        assign debug_csr_exists_o = 1'b0;
         assign trap_vector = '0;
         assign csr_mepc = '0;
         assign irq_pending = 1'b0;

@@ -31,7 +31,7 @@ contains no memory or cache.
 | Multiply/divide | Single-cycle unit: two cycles per instruction (one frozen cycle). Serial unit (medium profile): 34 cycles (33 frozen) |
 | Traps | ECALL, EBREAK, illegal instruction, illegal CSR access, machine external/timer/software interrupts, vectored `mtvec`. Without Zicsr (smallest profile) an exception halts the core at the faulting PC instead |
 | Performance monitors | `mcycle`, `minstret` and up to 29 programmable 64-bit event counters |
-| Debug | Halt, resume at a given PC, GPR read/write while halted |
+| Debug | Halt, resume at a given PC, single-step, EBREAK-to-debug, GPR and CSR read/write while halted |
 | Trace | Optional retirement trace port (`TRACE_EN`) with a simulation printer |
 | Configuration | Profile (smallest, small, medium, performance, full) and knobs: RV32E, Zicsr, Zicntr, interrupts, M level, multiply/divide style, Xauriga, counters, register reset, trap address, boot address, hart id, trace |
 | Reset | Asynchronous active-low `arst_ni`; fetch starts at `BOOT_ADDR` (default `0x00000000`) |
@@ -675,22 +675,25 @@ flowchart TB
 
 ### 2.12 Debug halt controller
 
-[`core_debug_control`](../rtl/core_debug_control.sv) implements the three-state
-halt/resume machine of Section 8.1. It connects to the pipeline as follows:
+[`core_debug_control`](../rtl/core_debug_control.sv) implements the five-state
+halt/resume/step machine of Section 8.1. It connects to the pipeline as follows:
 
 | Signal | To | Effect |
 |---|---|---|
-| `fetch_enable_o` | `core_fetch` (`inst_req_o`) | High only in RUNNING |
+| `fetch_enable_o` | `core_fetch` (`inst_req_o`) | High in RUNNING and in STEPPING (until one fetch is accepted) |
 | `halted_o` | `hazard_detection_unit` (`debug_halted`), `debug_halted_o` | HALTED freezes the pipeline through `pipeline_stall` |
 | `fetch_resume_o` | `core_fetch` | `debug_resume_i` while HALTED: load `debug_resume_pc_i`, invalidate the fetch register |
 | `gpr_write_enable_o` | `core_decoder_rv32m` | Debug register writes are accepted only while HALTED |
+| `stepping_o` | `core` (`irq_take`) | Interrupts are masked in STEPPING and STEP_DRAIN |
+| `fetch_accept_i` | `core_fetch` (`fetch_accept_o`) | The fetched word entered the instruction register: ends STEPPING |
 
 The transition DRAINING to HALTED needs `pipeline_empty`: the fetch register and
 the `valid` bits of R1 to R4 are all clear, there is no data request, the
 multiply/divide unit is idle and no fetch is outstanding (`debug_fetch_busy_i`).
 Dropping the halt request while DRAINING returns directly to RUNNING. The same
-mechanism parks the core at a fault when Zicsr is not built (the halt request is
-`debug_halt_req_i || exception_hold`).
+mechanism parks the core at a fault when Zicsr is not built, and at an `EBREAK` when
+`debug_ebreakm_i` is set (the halt request is `debug_halt_req_i || exception_hold`, and
+`exception_to_debug` makes the trap target the faulting PC instead of `mtvec`).
 
 ### 2.13 Worked examples
 
@@ -780,7 +783,7 @@ Unused features are tied off at the core boundary:
 
 | Feature | Tie-off |
 |---|---|
-| Debug | `debug_halt_req_i`, `debug_resume_i`, `debug_gpr_we_i`, `debug_fetch_busy_i` = 0 |
+| Debug | `debug_halt_req_i`, `debug_resume_i`, `debug_step_i`, `debug_ebreakm_i`, `debug_gpr_we_i`, `debug_csr_req_i`, `debug_csr_we_i`, `debug_fetch_busy_i` = 0 |
 | Interrupts | `irq_*_i` = 0 |
 | Trace | leave `trace_o` unconnected with `TRACE_EN = 0` |
 
@@ -802,9 +805,10 @@ claimed here.
 | | `data_mem_wdata_o[31:0]`, `data_mem_wstrb_o[3:0]` | Out | Store data on its lanes; byte enables |
 | | `data_mem_grnt_i`, `data_mem_rdata_i[31:0]` | In | Grant; aligned read word valid in the grant cycle |
 | Interrupts | `irq_external_i`, `irq_timer_i`, `irq_software_i` | In | Machine interrupt request levels |
-| Debug | `debug_halt_req_i`, `debug_resume_i`, `debug_resume_pc_i[31:0]`, `debug_fetch_busy_i` | In | See Section 8.1 |
+| Debug | `debug_halt_req_i`, `debug_resume_i`, `debug_resume_pc_i[31:0]`, `debug_step_i`, `debug_ebreakm_i`, `debug_fetch_busy_i` | In | See Section 8.1 |
 | | `debug_halted_o`, `debug_pc_o[31:0]` | Out | Halted indication; next fetch PC |
 | | `debug_gpr_we_i`, `debug_gpr_addr_i[4:0]`, `debug_gpr_wdata_i[31:0]`, `debug_gpr_rdata_o[31:0]` | In/Out | Register access while halted |
+| | `debug_csr_req_i`, `debug_csr_we_i`, `debug_csr_addr_i[11:0]`, `debug_csr_wdata_i[31:0]`, `debug_csr_rdata_o[31:0]`, `debug_csr_exists_o` | In/Out | CSR access while halted |
 | Trace | `trace_o` (`trace_t`) | Out | Retirement trace record (Section 8.2) |
 
 ### 4.2 Instruction port protocol
@@ -1049,6 +1053,9 @@ stateDiagram-v2
     DRAINING --> RUNNING: halt request dropped
     DRAINING --> HALTED: pipeline empty
     HALTED --> RUNNING: debug_resume_i
+    HALTED --> STEPPING: debug_resume_i with debug_step_i
+    STEPPING --> STEP_DRAIN: one fetch accepted
+    STEP_DRAIN --> HALTED: pipeline empty
 ```
 
 * **Halt.** `debug_halt_req_i` moves the core to DRAINING: fetch stops
@@ -1059,9 +1066,24 @@ stateDiagram-v2
 * **Registers.** While halted, `debug_gpr_addr_i` reads a register combinationally
   on `debug_gpr_rdata_o`; `debug_gpr_we_i` writes `debug_gpr_wdata_i` (writes to `x0`
   are ignored, writes while not halted are ignored).
+* **CSRs.** While halted, `debug_csr_req_i` with `debug_csr_addr_i` reads a CSR
+  combinationally on `debug_csr_rdata_o`, and `debug_csr_exists_o` says whether the
+  configuration has it (always 0 without Zicsr). A one-cycle `debug_csr_req_i` with
+  `debug_csr_we_i` writes it with CSRRW semantics; read-only CSRs must be filtered by the
+  caller. The pipeline is empty while halted, so no CSR instruction competes, and an access
+  to a nonexistent CSR raises no exception.
 * **Resume.** `debug_resume_i` while halted loads the PC with `debug_resume_pc_i`,
   invalidates the fetch register and returns to RUNNING. Drop the halt request with
   the resume.
+* **Single step.** A resume with `debug_step_i` high enters STEPPING: exactly one
+  instruction word is fetched (`core_fetch.fetch_accept_o`), then STEP_DRAIN lets it complete
+  and the core halts again. A taken branch, a load or store, or a trap is one step; `debug_pc_o`
+  is then the next instruction (the branch or trap target). Machine interrupts are masked while
+  the step is in flight (`dcsr.stepie` = 0) and are taken after the next resume.
+* **EBREAK to debug.** With `debug_ebreakm_i` high (`dcsr.ebreakm`) an `EBREAK` is not a trap:
+  older instructions complete, younger ones are squashed, the CSRs are untouched and the core
+  halts with `debug_pc_o` at the `EBREAK`. Without Zicsr the core halts on every synchronous
+  exception, as before.
 * Because the pipeline drains before halting, every instruction is executed exactly
   once across halt/resume. `debug_pc_o` shows the next fetch address.
 * `mcycle` keeps counting while halted; `minstret` does not change.
@@ -1070,8 +1092,8 @@ stateDiagram-v2
 
 *Source: [`wavedrom/debug_halt_resume.json`](wavedrom/debug_halt_resume.json).*
 
-The debug module reads `dpc` and `dcsr` itself; the core has no debug-mode CSRs,
-no single-step, no EBREAK-to-debug and no program buffer.
+The debug module keeps `dpc` and `dcsr` (`step`, `ebreakm`, `cause`) itself; the core has no
+debug-mode CSRs, no triggers and no program buffer.
 
 ### 8.2 Retirement trace
 
@@ -1277,7 +1299,7 @@ not read from the diagrams.
   debug interface. The halt contract is verified on the bare core, not at SoC level.
 * No supervisor or user mode, no PMP, no delegation, no `mstatush`, no `time` or user
   `hpmcounter` aliases.
-* No debug-mode CSRs, single-step or triggers in the core; no halt-on-EBREAK.
+* No debug-mode CSRs, triggers (hardware breakpoints) or program buffer in the core.
 * Vectored `mtvec` and `mtval` for interrupts are covered only by the CSR-level tests,
   not by a dedicated interrupt test.
 * No branch prediction, no instruction prefetch; taken branches cost three bubbles.

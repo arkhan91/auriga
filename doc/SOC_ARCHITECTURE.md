@@ -47,9 +47,13 @@ flowchart LR
         XB["tlul_interconnect<br/>crossbar"]
         SC["auriga_syscon<br/>+ auriga_reset_ctrl"]
         IC["auriga_irq_ctrl"]
+        MON["auriga_debug_monitor"]
     end
     CC -- "host 0 instruction<br/>host 1 data" --> XB
     DMAH["DMA host (external)"] -- "host 2" --> XB
+    CC -- "debug system bus access,<br/>last host" --> XB
+    XB -. "observed" .-> MON
+    MON -- "registers in<br/>syscon window" --> SC
     XB -- "slot 0" --> SC
     XB -- "slot 1" --> IC
     XB -- "slots 2.. external devices" --> DEV["ROM, RAM, TCM, GPIO,<br/>timer, UART, SPI, DMA control"]
@@ -67,7 +71,8 @@ flowchart LR
 | I/O mux | `auriga_io_mux` | Which function drives each pad (JTAG/UART/GPIO), pad polarity | [`auriga_io_mux.sv`](../hw/auriga/rtl/auriga_io_mux.sv) |
 | SoC | `auriga_soc` | Connecting every block to its slot and interrupt number; no addresses of its own | [`auriga_soc.sv`](../hw/auriga/rtl/auriga_soc.sv) |
 | Platform | `auriga_tlul_soc` | Hosts, internal devices, fabric; takes the external device windows as arrays | [`hw/system/rtl/auriga_tlul_soc.sv`](../hw/system/rtl/auriga_tlul_soc.sv) |
-| Core complex | `auriga_core_complex` | Core, TileLink bridge, optional data cache, JTAG debug | [`auriga_core_complex.sv`](../hw/system/rtl/auriga_core_complex.sv) |
+| Core complex | `auriga_core_complex` | Core, TileLink bridge, optional data cache, JTAG debug (halt/step, registers, CSRs, system bus access host) | [`auriga_core_complex.sv`](../hw/system/rtl/auriga_core_complex.sv) |
+| Debug monitor | `auriga_debug_monitor` | Per-host/device link monitors, sticky error flags, retirement history; see the [debug guide](../hw/debug/doc/debug_guide.md) | [`auriga_debug_monitor.sv`](../hw/system/rtl/auriga_debug_monitor.sv) |
 | Memory | `auriga_memory_subsystem` | Memory sizes and window checks | [`hw/memory/subsystem/`](../hw/memory/subsystem/rtl/auriga_memory_subsystem.sv) |
 | Peripherals | `auriga_peripheral_subsystem` | The four peripherals and their pins/interrupts | [`hw/peripherals/subsystem/`](../hw/peripherals/subsystem/rtl/auriga_peripheral_subsystem.sv) |
 
@@ -267,7 +272,7 @@ rejects missing, duplicated and looping entries.
 | Core unit, debug and UVM | `make -C hw/core/verify unit`, `… uvm UVM_HOME=…` | pass, 6 / 6 |
 | Fabric, memory, subsystem, register adapter, generated fabric, generator | `make -C hw/memory/verilator_tb test` | pass, 30 generator tests |
 | DMA | `make -C hw/dma/verilator_tb test` | pass |
-| System controller, interrupt controller, platform, SoC, SoC interrupts, chip pad vectors, JTAG | `make -C hw/system/verilator_tb test` | pass |
+| System controller, interrupt controller, platform, SoC, SoC interrupts, chip pad vectors, JTAG, SoC debug | `make -C hw/system/verilator_tb test` | pass |
 | File lists | `python3 tools/filelist/test_filelist.py` | pass |
 
 `soc-irq` runs C firmware on the full SoC: a DMA interrupt through the interrupt

@@ -38,6 +38,58 @@
      ]},
     {"name": "SW_IRQ", "offset": "0x1C", "access": "RW", "reset": "0x00000000"},
     {"name": "SCRATCH0", "offset": "0x20", "access": "RW", "reset": "0x00000000"},
-    {"name": "SCRATCH1", "offset": "0x24", "access": "RW", "reset": "0x00000000"}
+    {"name": "SCRATCH1", "offset": "0x24", "access": "RW", "reset": "0x00000000"},
+    {"name": "DEBUG_STATUS", "offset": "0x28", "access": "W1C", "reset": "0x00000000",
+     "description": "sticky: a host or device link returned a denied response",
+     "fields": [
+       {"name": "HOST_DENIED", "bits": "15:0", "access": "W1C", "description": "bit h: host h received a denied response"},
+       {"name": "DEVICE_DENIED", "bits": "31:16", "access": "W1C", "description": "bit d: device d answered with a denied response"}
+     ]},
+    {"name": "DEBUG_CORE", "offset": "0x2C", "access": "W1C", "reset": "0x00000000",
+     "fields": [
+       {"name": "INSTRUCTION_ERROR", "bits": "0:0", "access": "W1C", "description": "an instruction fetch was denied"},
+       {"name": "DATA_ERROR", "bits": "1:1", "access": "W1C", "description": "a load or store was denied"}
+     ]},
+    {"name": "DEBUG_CTRL", "offset": "0x30", "access": "WO", "reset": "0x00000000",
+     "fields": [
+       {"name": "CLEAR", "bits": "0:0", "access": "WO", "description": "write 1 to clear every monitor counter and capture"}
+     ]},
+    {"name": "HOST_LAST_ADDR", "offset": "0x100", "count": 16, "stride": 32, "access": "RO", "description": "address of the host's latest request"},
+    {"name": "HOST_LAST_INFO", "offset": "0x104", "count": 16, "stride": 32, "access": "RO",
+     "description": "bit 0 write, bit 1 denied, bits 3:2 log2 size, bits 7:4 source, bit 8 request pending"},
+    {"name": "HOST_ACCESSES", "offset": "0x108", "count": 16, "stride": 32, "access": "RO", "description": "requests accepted since the last clear"},
+    {"name": "HOST_ERRORS", "offset": "0x10C", "count": 16, "stride": 32, "access": "RO", "description": "denied responses since the last clear"},
+    {"name": "HOST_ERROR_ADDR", "offset": "0x110", "count": 16, "stride": 32, "access": "RO", "description": "address of the first denied request"},
+    {"name": "HOST_ERROR_INFO", "offset": "0x114", "count": 16, "stride": 32, "access": "RO",
+     "description": "bit 0 write, bits 3:2 log2 size, bits 7:4 source, bit 8 valid"},
+    {"name": "HOST_PENDING_AGE", "offset": "0x118", "count": 16, "stride": 32, "access": "RO", "description": "cycles the outstanding request has waited, 0 if none"},
+    {"name": "HOST_MAX_LATENCY", "offset": "0x11C", "count": 16, "stride": 32, "access": "RO", "description": "longest request-to-response time in cycles"},
+    {"name": "DEVICE_LAST_ADDR", "offset": "0x300", "count": 16, "stride": 32, "access": "RO", "description": "address of the device's latest request"},
+    {"name": "DEVICE_LAST_INFO", "offset": "0x304", "count": 16, "stride": 32, "access": "RO",
+     "description": "bit 0 write, bit 1 denied, bits 3:2 log2 size, bits 7:4 source host, bit 8 request pending"},
+    {"name": "DEVICE_ACCESSES", "offset": "0x308", "count": 16, "stride": 32, "access": "RO", "description": "requests accepted since the last clear"},
+    {"name": "DEVICE_ERRORS", "offset": "0x30C", "count": 16, "stride": 32, "access": "RO", "description": "denied responses since the last clear"},
+    {"name": "DEVICE_ERROR_ADDR", "offset": "0x310", "count": 16, "stride": 32, "access": "RO", "description": "address of the first denied request"},
+    {"name": "DEVICE_ERROR_INFO", "offset": "0x314", "count": 16, "stride": 32, "access": "RO",
+     "description": "bit 0 write, bits 3:2 log2 size, bits 7:4 source, bit 8 valid"},
+    {"name": "DEVICE_PENDING_AGE", "offset": "0x318", "count": 16, "stride": 32, "access": "RO", "description": "cycles the outstanding request has waited, 0 if none"},
+    {"name": "DEVICE_MAX_LATENCY", "offset": "0x31C", "count": 16, "stride": 32, "access": "RO", "description": "longest request-to-response time in cycles"},
+    {"name": "TRACE_CTRL", "offset": "0x500", "access": "RW", "reset": "0x00000001",
+     "fields": [
+       {"name": "ENABLE", "bits": "0:0", "access": "RW", "reset": "1", "description": "record retired instructions"},
+       {"name": "CLEAR", "bits": "1:1", "access": "WO", "description": "write 1 to empty the history"}
+     ]},
+    {"name": "TRACE_STATUS", "offset": "0x504", "access": "RO",
+     "fields": [
+       {"name": "COUNT", "bits": "6:0", "access": "RO", "description": "valid history entries"},
+       {"name": "DEPTH", "bits": "14:8", "access": "RO", "description": "history capacity"},
+       {"name": "IMPLEMENTED", "bits": "16:16", "access": "RO"}
+     ]},
+    {"name": "TRACE_TOTAL", "offset": "0x508", "access": "RO", "description": "instructions recorded since the last clear"},
+    {"name": "TRACE_PC", "offset": "0x510", "count": 64, "stride": 16, "access": "RO", "description": "history entry i (0 = newest): instruction address"},
+    {"name": "TRACE_INSN", "offset": "0x514", "count": 64, "stride": 16, "access": "RO", "description": "history entry i: instruction encoding"},
+    {"name": "TRACE_INFO", "offset": "0x518", "count": 64, "stride": 16, "access": "RO",
+     "description": "bit 0 trap, bit 1 interrupt, bits 6:2 cause, bits 11:7 rd, bits 15:12 load mask, bits 19:16 store mask"},
+    {"name": "TRACE_DATA", "offset": "0x51C", "count": 64, "stride": 16, "access": "RO", "description": "memory address of a load or store, else the value written to rd"}
   ]
 }

@@ -18,7 +18,7 @@ Status here is simulation only.
 | DMA | [`tlul_dma.sv`](../hw/dma/rtl/tlul_dma.sv) | Memory-to-memory copy engine (host and device) |
 | Memories | [`hw/memory/`](../hw/memory/doc/README.md) | RAM, ROM, TCM, cache, memory subsystem |
 | Peripherals | `hw/peripherals/*/rtl/` | GPIO, timer, UART, SPI master with TileLink register interfaces |
-| JTAG debug | [`hw/debug/jtag/`](../hw/debug/jtag/README.md) | Single-hart debug transport with halt, resume and register access |
+| JTAG debug | [`hw/debug/jtag/`](../hw/debug/jtag/README.md) | Single-hart debug transport: halt, resume, single-step, register/CSR access and system bus access ([debug guide](../hw/debug/doc/debug_guide.md)) |
 
 ## Protocol profile and limits
 
@@ -55,8 +55,9 @@ beyond its depth.
 ## Composing a SoC
 
 `auriga_tlul_soc` reserves host 0 for instruction fetch and host 1 for data;
-`ENABLE_DCACHE` puts the write-through cache on the data port. The remaining
-hosts are external masters (`NUM_DMA_MASTERS`, may be zero). Fabric slots 0 and 1
+`ENABLE_DCACHE` puts the write-through cache on the data port. The next hosts
+are external masters (`NUM_DMA_MASTERS`, may be zero, then `NUM_EXTERNAL_MASTERS`),
+and the JTAG debug system bus access host is last (`ENABLE_DEBUG_SBA`, default on). Fabric slots 0 and 1
 are the internal system controller and interrupt controller; every other slot is
 an external device, so at most 14 external devices fit the 16-slot fabric. The
 integrator supplies `device_base_i`/`device_mask_i` and wires `device_host_o` /

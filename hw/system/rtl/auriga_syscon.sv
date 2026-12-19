@@ -24,6 +24,10 @@
 //   0x1C SW_IRQ      RW    [0] drives the core's machine software interrupt
 //   0x20 SCRATCH0    RW    scratch, survives a core soft reset
 //   0x24 SCRATCH1    RW    scratch, survives a core soft reset
+//   0x28-0x30, 0x100 and up
+//                          debug monitor registers (see auriga_debug_monitor): denied
+//                          sticky flags, per-host and per-device link monitors, and the
+//                          retirement history. They are reached through debug_reg_*.
 //
 // Writes to read-only registers and accesses to unmapped offsets are denied.
 // RESET_CAUSE and the scratch registers are reset only by the external reset, so
@@ -45,18 +49,29 @@ module auriga_syscon #(
     output logic              core_reset_ni_o,
     output logic              peripheral_reset_ni_o,
     output logic              peripheral_clock_enable_o,
-    output logic              software_irq_o
+    output logic              software_irq_o,
+    // Register window of auriga_debug_monitor (see its header for the offsets)
+    output logic [11:0]       debug_reg_addr_o,
+    output logic              debug_reg_we_o,
+    output logic [31:0]       debug_reg_wdata_o,
+    input  logic [31:0]       debug_reg_rdata_i,
+    input  logic              debug_reg_error_i
 );
-    localparam logic [7:0] OFF_STATUS      = 8'h00;
-    localparam logic [7:0] OFF_RESET_CTRL  = 8'h04;
-    localparam logic [7:0] OFF_CLOCK_CTRL  = 8'h08;
-    localparam logic [7:0] OFF_RESET_CAUSE = 8'h0C;
-    localparam logic [7:0] OFF_SOC_ID      = 8'h10;
-    localparam logic [7:0] OFF_SOC_VERSION = 8'h14;
-    localparam logic [7:0] OFF_SOC_CONFIG  = 8'h18;
-    localparam logic [7:0] OFF_SW_IRQ      = 8'h1C;
-    localparam logic [7:0] OFF_SCRATCH0    = 8'h20;
-    localparam logic [7:0] OFF_SCRATCH1    = 8'h24;
+    localparam logic [11:0] OFF_STATUS      = 12'h000;
+    localparam logic [11:0] OFF_RESET_CTRL  = 12'h004;
+    localparam logic [11:0] OFF_CLOCK_CTRL  = 12'h008;
+    localparam logic [11:0] OFF_RESET_CAUSE = 12'h00C;
+    localparam logic [11:0] OFF_SOC_ID      = 12'h010;
+    localparam logic [11:0] OFF_SOC_VERSION = 12'h014;
+    localparam logic [11:0] OFF_SOC_CONFIG  = 12'h018;
+    localparam logic [11:0] OFF_SW_IRQ      = 12'h01C;
+    localparam logic [11:0] OFF_SCRATCH0    = 12'h020;
+    localparam logic [11:0] OFF_SCRATCH1    = 12'h024;
+    // Debug registers live in auriga_debug_monitor and are reached through the
+    // debug_reg_* port: 0x028-0x030 and everything from 0x100.
+    localparam logic [11:0] OFF_DEBUG_FIRST = 12'h028;
+    localparam logic [11:0] OFF_DEBUG_LAST  = 12'h030;
+    localparam logic [11:0] OFF_DEBUG_BLOCK = 12'h100;
 
     localparam logic [31:0] SOC_ID = 32'h4155_5247;
 
@@ -68,12 +83,13 @@ module auriga_syscon #(
 
     logic        reg_we;
     logic        reg_re;
-    logic [7:0]  reg_addr;
+    logic [11:0] reg_addr;
     logic [31:0] reg_wdata;
     logic [3:0]  reg_be;
     logic [31:0] reg_rdata;
     logic        reg_error;
     logic        write_ok;
+    logic        debug_select;
 
     logic        core_reset_pending_q;
     logic        core_reset_request;
@@ -88,7 +104,7 @@ module auriga_syscon #(
     logic        response_accepted;
 
     tlul_reg_adapter #(
-        .ADDR_WIDTH(8)
+        .ADDR_WIDTH(12)
     ) u_adapter (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
@@ -164,9 +180,22 @@ module auriga_syscon #(
             OFF_SW_IRQ: reg_rdata[0] = software_irq_q;
             OFF_SCRATCH0: reg_rdata = scratch_q[0];
             OFF_SCRATCH1: reg_rdata = scratch_q[1];
-            default: reg_error = 1'b1;
+            default: begin
+                if (debug_select) begin
+                    reg_rdata = debug_reg_rdata_i;
+                    reg_error = debug_reg_error_i;
+                end else begin
+                    reg_error = 1'b1;
+                end
+            end
         endcase
     end
+
+    assign debug_select = (reg_addr >= OFF_DEBUG_FIRST && reg_addr <= OFF_DEBUG_LAST) ||
+                          reg_addr >= OFF_DEBUG_BLOCK;
+    assign debug_reg_addr_o = reg_addr;
+    assign debug_reg_we_o = reg_we && debug_select;
+    assign debug_reg_wdata_o = reg_wdata;
 
     assign write_ok = reg_we && !reg_error;
 

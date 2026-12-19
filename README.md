@@ -31,6 +31,7 @@ compliance is not claimed. The SoC architecture is described in
 ### Hardware Verification
 - **RTL inventory:** See `hw/core/rtl/`; module count is not a verification claim
 - ✅ **Core Verification** - Standalone testbenches, riscv-tests ISA compliance, UVM suite, JTAG debug regression
+- ✅ **SoC Debug** - JTAG halt/step/registers/CSRs, system bus access to every block and a debug monitor, verified on the full SoC in simulation ([debug guide](hw/debug/doc/debug_guide.md))
 - **Simulation:** Verilator emulator/harness and standalone Verilator core tests
 - ✅ **Timing Analysis** - FST trace format for detailed inspection
 - **Coverage Tracking** - Coverage instrumentation is available in supported simulator flows; the focused core tests are not full ISA coverage

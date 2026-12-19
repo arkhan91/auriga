@@ -3,7 +3,7 @@
 package auriga_soc_map_pkg;
 
     localparam logic [31:0] SOC_VERSION = 32'h00010000;
-    localparam int unsigned NUM_HOSTS = 3;
+    localparam int unsigned NUM_HOSTS = 4;
     localparam int unsigned NUM_INTERNAL_DEVICES = 2;
     localparam int unsigned NUM_DEVICES = 8;
 
@@ -11,6 +11,7 @@ package auriga_soc_map_pkg;
     localparam int unsigned HOST_CPU_INSTRUCTION = 0;
     localparam int unsigned HOST_CPU_DATA = 1;
     localparam int unsigned HOST_DMA = 2;
+    localparam int unsigned HOST_DEBUG_SBA = 3;
 
     // Internal devices (fabric slots 0..NUM_INTERNAL_DEVICES-1, owned by the platform)
     localparam logic [31:0] SYSCON_BASE = 32'hF0000000;

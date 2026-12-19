@@ -12,6 +12,7 @@ Clock `clk_i` 40 MHz, asynchronous active-low reset `arst_ni`, TileLink-UL with 
 | 0 | `cpu_instruction` | `auriga_core_complex` | CPU instruction fetch |
 | 1 | `cpu_data` | `auriga_core_complex` | CPU loads and stores |
 | 2 | `dma` | `tlul_dma` | DMA memory master |
+| 3 | `debug_sba` | `auriga_core_complex` | JTAG debug system bus access (last host on the fabric) |
 
 ## Devices
 
@@ -58,6 +59,32 @@ Internal devices belong to the platform; external devices are wired by the SoC. 
 | `0x01C` | `SW_IRQ` | RW | 0x00000000 |
 | `0x020` | `SCRATCH0` | RW | 0x00000000 |
 | `0x024` | `SCRATCH1` | RW | 0x00000000 |
+| `0x028` | `DEBUG_STATUS` | W1C | 0x00000000 |
+| `0x02C` | `DEBUG_CORE` | W1C | 0x00000000 |
+| `0x030` | `DEBUG_CTRL` | WO | 0x00000000 |
+| `0x100` | `HOST_LAST_ADDR[16]` | RO |  |
+| `0x104` | `HOST_LAST_INFO[16]` | RO |  |
+| `0x108` | `HOST_ACCESSES[16]` | RO |  |
+| `0x10C` | `HOST_ERRORS[16]` | RO |  |
+| `0x110` | `HOST_ERROR_ADDR[16]` | RO |  |
+| `0x114` | `HOST_ERROR_INFO[16]` | RO |  |
+| `0x118` | `HOST_PENDING_AGE[16]` | RO |  |
+| `0x11C` | `HOST_MAX_LATENCY[16]` | RO |  |
+| `0x300` | `DEVICE_LAST_ADDR[16]` | RO |  |
+| `0x304` | `DEVICE_LAST_INFO[16]` | RO |  |
+| `0x308` | `DEVICE_ACCESSES[16]` | RO |  |
+| `0x30C` | `DEVICE_ERRORS[16]` | RO |  |
+| `0x310` | `DEVICE_ERROR_ADDR[16]` | RO |  |
+| `0x314` | `DEVICE_ERROR_INFO[16]` | RO |  |
+| `0x318` | `DEVICE_PENDING_AGE[16]` | RO |  |
+| `0x31C` | `DEVICE_MAX_LATENCY[16]` | RO |  |
+| `0x500` | `TRACE_CTRL` | RW | 0x00000001 |
+| `0x504` | `TRACE_STATUS` | RO |  |
+| `0x508` | `TRACE_TOTAL` | RO |  |
+| `0x510` | `TRACE_PC[64]` | RO |  |
+| `0x514` | `TRACE_INSN[64]` | RO |  |
+| `0x518` | `TRACE_INFO[64]` | RO |  |
+| `0x51C` | `TRACE_DATA[64]` | RO |  |
 
 ## `irq_ctrl` registers (base `0xF0001000`)
 

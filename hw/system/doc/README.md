@@ -8,10 +8,21 @@ Status of everything here is simulation only.
 | Module | File | Role |
 | --- | --- | --- |
 | `auriga_tlul_soc` | [`rtl/auriga_tlul_soc.sv`](../rtl/auriga_tlul_soc.sv) | Platform: hosts, internal devices, crossbar; external device windows are inputs |
-| `auriga_core_complex` | [`rtl/auriga_core_complex.sv`](../rtl/auriga_core_complex.sv) | Core, TileLink bridge, optional data cache, JTAG debug |
-| `auriga_syscon` | [`rtl/auriga_syscon.sv`](../rtl/auriga_syscon.sv) | TileLink registers: reset, clock enable, cause, ID, scratch, software interrupt |
+| `auriga_core_complex` | [`rtl/auriga_core_complex.sv`](../rtl/auriga_core_complex.sv) | Core, TileLink bridge, optional data cache, JTAG debug (halt, step, registers, CSRs, system bus access host) |
+| `auriga_syscon` | [`rtl/auriga_syscon.sv`](../rtl/auriga_syscon.sv) | TileLink registers: reset, clock enable, cause, ID, scratch, software interrupt; forwards the debug monitor window |
 | `auriga_reset_ctrl` | [`rtl/auriga_reset_ctrl.sv`](../rtl/auriga_reset_ctrl.sv) | Reset synchronizer and software reset domains |
 | `auriga_irq_ctrl` | [`rtl/auriga_irq_ctrl.sv`](../rtl/auriga_irq_ctrl.sv) | PLIC-style interrupt controller |
+| `auriga_debug_monitor` | [`rtl/auriga_debug_monitor.sv`](../rtl/auriga_debug_monitor.sv) | Passive monitors on every fabric host and device, sticky error flags, retirement history; register decode |
+| `auriga_link_monitor` | [`rtl/auriga_link_monitor.sv`](../rtl/auriga_link_monitor.sv) | One TileLink link: last/first-denied request, counters, outstanding-request age, latency |
+| `auriga_trace_buffer` | [`rtl/auriga_trace_buffer.sv`](../rtl/auriga_trace_buffer.sv) | Ring buffer of the last retired instructions |
+
+## Debug
+
+Each block can be inspected through JTAG without stopping the core (system bus access) and
+the core can be halted, stepped and inspected; how, per block, is in the
+[debug guide](../../debug/doc/debug_guide.md). `auriga_tlul_soc` adds the system bus access
+host as the **last** fabric host (`ENABLE_DEBUG_SBA`, default 1) and `TRACE_DEPTH` (default 0)
+sizes the retirement history. `SOC_CONFIG.HOSTS` counts the debug host.
 
 ## Core configuration
 
@@ -78,6 +89,20 @@ changes nothing.
 | `0x1C` | `SW_IRQ` | RW | 0 | 0 drives the core's machine software interrupt |
 | `0x20` | `SCRATCH0` | RW | 0 | survives a core soft reset |
 | `0x24` | `SCRATCH1` | RW | 0 | survives a core soft reset |
+| `0x28` | `DEBUG_STATUS` | W1C | 0 | sticky: 15:0 host h received a denied response, 31:16 device d answered with one |
+| `0x2C` | `DEBUG_CORE` | W1C | 0 | sticky: 0 instruction access error, 1 data access error |
+| `0x30` | `DEBUG_CTRL` | WO | 0 | 0 write 1: clear every monitor counter and capture |
+| `0x100 + 0x20*h` | host `h` monitor | RO | 0 | `LAST_ADDR`, `LAST_INFO`, `ACCESSES`, `ERRORS`, `ERROR_ADDR`, `ERROR_INFO`, `PENDING_AGE`, `MAX_LATENCY` |
+| `0x300 + 0x20*d` | device `d` monitor | RO | 0 | same layout, `d` = fabric slot |
+| `0x500` | `TRACE_CTRL` | RW | 1 | 0 record, 1 write 1 to empty the history |
+| `0x504` | `TRACE_STATUS` | RO | | 6:0 valid entries, 14:8 depth, 16 implemented |
+| `0x508` | `TRACE_TOTAL` | RO | 0 | instructions recorded since the last clear |
+| `0x510 + 0x10*i` | trace entry `i` | RO | 0 | newest first: `PC`, `INSN`, `INFO`, `DATA` |
+
+Offsets `0x028`-`0x030` and `0x100` upward belong to `auriga_debug_monitor`, which the
+system controller forwards them to; the field layouts are in the
+[debug guide](../../debug/doc/debug_guide.md#debug-monitor). Other offsets above `0x24` are
+denied.
 
 A core reset requested through `RESET_CTRL` starts after the response to that
 write has been accepted and lasts two cycles; it also sets `RESET_CAUSE[1]`.
@@ -119,7 +144,7 @@ From the repository root:
 
 ```sh
 make -C hw/system/verilator_tb syscon-test irq-ctrl-test platform-smoke
-make -C hw/system/verilator_tb soc-smoke soc-irq chip-smoke jtag-debug-test
+make -C hw/system/verilator_tb soc-smoke soc-irq chip-smoke jtag-debug-test soc-debug-test
 make -C hw/system/verilator_tb test          # everything above + check-generated
 make -C hw/core/verify isa-soc               # riscv-tests through the SoC, every core profile
 ```
@@ -129,7 +154,11 @@ make -C hw/core/verify isa-soc               # riscv-tests through the SoC, ever
   scratch with byte enables, software interrupt, soft core reset timing and that
   it waits for the response, scratch surviving it, denied accesses leaving no
   trace, asynchronous assertion and two-edge release, and that an external reset
-  clears scratch and records its cause.
+  clears scratch and records its cause, and that the debug window (`0x028`-`0x030`,
+  `0x100` up) is forwarded and offsets the monitor rejects are denied.
+- `jtag-debug-test`, `soc-debug-test`: JTAG halt, resume, step, `EBREAK`, register, CSR
+  and system bus access, and the whole SoC debugged through JTAG with the debug monitor
+  (see the [debug guide](../../debug/doc/debug_guide.md#verification)).
 - `irq-ctrl-test`: defaults, disabled sources, claim and in-service behavior,
   level re-pend after completion, priority and tie ordering, threshold, priority 0,
   edge gateways (also a held line and an edge during service), out-of-range

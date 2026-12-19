@@ -12,7 +12,7 @@ repository consumes: [`doc/IMPLEMENTATION_INTERFACE.md`](../../../doc/IMPLEMENTA
 | `auriga_chip` | [`rtl/auriga_chip.sv`](../rtl/auriga_chip.sv) | I/O mux + SoC, presented as `pad_in_i` / `pad_out_o` / `pad_oe_ni_o` vectors |
 | `auriga_io_mux` | [`rtl/auriga_io_mux.sv`](../rtl/auriga_io_mux.sv) | Which function drives each pad |
 | `auriga_chip_pkg` | [`rtl/auriga_chip_pkg.sv`](../rtl/auriga_chip_pkg.sv) | The pad list (indices) |
-| `auriga_soc` | [`rtl/auriga_soc.sv`](../rtl/auriga_soc.sv) | Platform, memory, peripherals and DMA, each in its slot. `CORE_PROFILE` (default `performance`), `CORE_RV32E_EN` and `CORE_TRAP_ADDR` select the core configuration ([`hw/core/doc/configuration.md`](../../core/doc/configuration.md)) |
+| `auriga_soc` | [`rtl/auriga_soc.sv`](../rtl/auriga_soc.sv) | Platform, memory, peripherals and DMA, each in its slot. `CORE_PROFILE` (default `performance`), `CORE_RV32E_EN` and `CORE_TRAP_ADDR` select the core configuration ([`hw/core/doc/configuration.md`](../../core/doc/configuration.md)); `ENABLE_DEBUG_SBA` (default 1) and `TRACE_DEPTH` (default 0) select the debug features ([debug guide](../../debug/doc/debug_guide.md)) |
 | `auriga_soc_map_pkg` | [`rtl/auriga_soc_map_pkg.sv`](../rtl/auriga_soc_map_pkg.sv) | Generated: windows, indices, interrupt numbers |
 
 ## Pads
@@ -62,6 +62,7 @@ wrapper around `auriga_chip`:
 | FPGA | [`auriga-impl`](https://github.com/arkhan91/auriga-impl) `fpga/` | Uses `auriga_soc` directly (plain signals); a board wrapper maps the pins |
 | Testbench | [`tb/tb_auriga_chip.sv`](../tb/tb_auriga_chip.sv) | Resolves the pad vectors of `auriga_chip` and runs the smoke firmware |
 | Testbench | [`tb/tb_auriga_soc.sv`](../tb/tb_auriga_soc.sv) | Drives `auriga_soc` with firmware |
+| Testbench | [`tb/tb_auriga_soc_debug.sv`](../tb/tb_auriga_soc_debug.sv) | Debugs `auriga_soc` over its JTAG pins: system bus access, halt/step, debug monitor |
 
 The supply pads (`vdda`, `vssa`, `vccd`, `vssd`, `vddio`, `vssio`) are package-level
 power connections, not logic. Voltage values, sequencing, decoupling, ESD
@@ -71,12 +72,14 @@ creates and regulates no supply, and nothing here is electrical signoff.
 ## Build and test
 
 ```sh
-make -C hw/system/verilator_tb soc-smoke soc-irq chip-smoke
+make -C hw/system/verilator_tb soc-smoke soc-irq chip-smoke soc-debug-test
 make -C hw/system/verilator_tb generate        # after editing data/auriga_soc.json
 make -C hw/system/verilator_tb check-generated
 ```
 
-`soc-smoke` and `soc-irq` run firmware from `sw/simple` on `auriga_soc`;
+`soc-smoke` and `soc-irq` run firmware from `sw/simple` on `auriga_soc`; `soc-debug-test`
+runs the smoke firmware while a JTAG driver debugs the SoC (system bus access, single step,
+debug monitor);
 `chip-smoke` runs the same firmware through `auriga_chip` on its pad vectors
 (no pad cells) and checks the JTAG/UART pad routing. The pad ring, its simulation
 with pad models, and the ASIC/FPGA checks are in the implementation repository.

@@ -22,6 +22,9 @@ module core_debug_tb;
     localparam logic [31:0] LOOP     = 32'h0000_0E00;
     localparam logic [31:0] ADDI_X4  = 32'h00120213; // addi x4, x4, 1
     localparam logic [31:0] JAL_X5   = 32'hFFDFF2EF; // jal x5, -4
+    localparam logic [31:0] EBRK     = 32'h0000_0F00;
+    localparam logic [31:0] ADDI_X8  = 32'h00140413; // addi x8, x8, 1
+    localparam logic [31:0] EBREAK   = 32'h0010_0073;
 
     logic clk = 1'b0;
     logic arst_n = 1'b0;
@@ -36,6 +39,14 @@ module core_debug_tb;
     logic [4:0]  gpr_addr = '0;
     logic [31:0] gpr_wdata = '0;
     logic [31:0] gpr_rdata;
+    logic        step = 1'b0;
+    logic        ebreakm = 1'b0;
+    logic        csr_req = 1'b0;
+    logic        csr_we = 1'b0;
+    logic [11:0] csr_addr = '0;
+    logic [31:0] csr_wdata = '0;
+    logic [31:0] csr_rdata;
+    logic        csr_exists;
 
     logic        inst_req, inst_grnt, inst_valid;
     logic [31:0] inst_addr, inst_data;
@@ -107,6 +118,8 @@ module core_debug_tb;
         .debug_halt_req_i(halt_req),
         .debug_resume_i(resume),
         .debug_resume_pc_i(resume_pc),
+        .debug_step_i(step),
+        .debug_ebreakm_i(ebreakm),
         .debug_fetch_busy_i(iwait_max != 0 ? fetch_busy : 1'b0),
         .debug_halted_o(halted),
         .debug_pc_o(pc),
@@ -114,6 +127,12 @@ module core_debug_tb;
         .debug_gpr_addr_i(gpr_addr),
         .debug_gpr_wdata_i(gpr_wdata),
         .debug_gpr_rdata_o(gpr_rdata),
+        .debug_csr_req_i(csr_req),
+        .debug_csr_we_i(csr_we),
+        .debug_csr_addr_i(csr_addr),
+        .debug_csr_wdata_i(csr_wdata),
+        .debug_csr_rdata_o(csr_rdata),
+        .debug_csr_exists_o(csr_exists),
         .irq_external_i(1'b0),
         .irq_timer_i(1'b0),
         .irq_software_i(1'b0),
@@ -164,7 +183,46 @@ module core_debug_tb;
     logic [31:0] x1_value;
     logic [31:0] gpr_value;
     logic [31:0] x4_prev;
+    logic [31:0] step_pc;
+    logic [31:0] mcause_before;
+    logic [31:0] x8_before;
+    logic        csr_ok;
     int unsigned run_cycles;
+
+    // Waits for the hart to halt again after a single-step resume.
+    task automatic wait_halted(input string label);
+        int unsigned waited;
+        waited = 0;
+        @(negedge clk);
+        while (!halted && waited < 200) begin
+            @(negedge clk);
+            waited++;
+        end
+        if (!halted)
+            $fatal(1, "%s: core did not halt within 200 cycles (pc=%08x)", label, pc);
+    endtask
+
+    task automatic csr_read_dbg(input logic [11:0] address, output logic [31:0] value,
+                                output logic exists);
+        csr_addr = address;
+        csr_we = 1'b0;
+        csr_req = 1'b1;
+        #1;
+        value = csr_rdata;
+        exists = csr_exists;
+        csr_req = 1'b0;
+    endtask
+
+    task automatic csr_write_dbg(input logic [11:0] address, input logic [31:0] value);
+        @(negedge clk);
+        csr_addr = address;
+        csr_wdata = value;
+        csr_we = 1'b1;
+        csr_req = 1'b1;
+        @(negedge clk);
+        csr_req = 1'b0;
+        csr_we = 1'b0;
+    endtask
 
     initial begin
         if (!$value$plusargs("iwait=%d", iwait_max))
@@ -178,6 +236,9 @@ module core_debug_tb;
             imem[i] = 32'h0000_0013;
         imem[LOOP[11:2]]     = ADDI_X4;
         imem[LOOP[11:2] + 1] = JAL_X5;
+        imem[EBRK[11:2]]     = ADDI_X8;
+        imem[EBRK[11:2] + 1] = EBREAK;
+        imem[EBRK[11:2] + 2] = ADDI_X8;
 
         repeat (3) @(negedge clk);
         arst_n = 1'b1;
@@ -247,6 +308,100 @@ module core_debug_tb;
         end
         if (x4_prev < 4)
             $fatal(1, "loop made no progress: x4=%0d", x4_prev);
+
+        // Phase 5: single-step. Every step executes exactly one instruction. The loop is
+        // `addi x4; jal x5, loop`, so the pc alternates between LOOP+4 and LOOP, x4 grows by one
+        // per addi step and x5 holds the link address after each jal step.
+        halt_core("phase 5 halt");
+        step = 1'b1;
+        resume_core(LOOP);
+        wait_halted("step into loop");
+        if (pc != LOOP + 4)
+            $fatal(1, "step of the first addi ended at pc=%08x", pc);
+        read_gpr(5'd4, x4_prev);
+        for (int round = 0; round < int'(rounds); round++) begin
+            resume_core(pc);
+            wait_halted($sformatf("jal step %0d", round));
+            read_gpr(5'd5, gpr_value);
+            if (pc != LOOP || gpr_value != LOOP + 8)
+                $fatal(1, "jal step %0d: pc=%08x x5=%08x", round, pc, gpr_value);
+            resume_core(pc);
+            wait_halted($sformatf("addi step %0d", round));
+            read_gpr(5'd4, gpr_value);
+            if (pc != LOOP + 4 || gpr_value != x4_prev + 1)
+                $fatal(1, "addi step %0d: pc=%08x x4=%0d (was %0d)", round, pc, gpr_value, x4_prev);
+            x4_prev = gpr_value;
+        end
+        // Sequential code: one step moves pc by 4 and x1 by 1.
+        resume_core(32'h0000_0000);
+        wait_halted("sequential step start");
+        for (int round = 0; round < 8; round++) begin
+            read_gpr(5'd1, x1_value);
+            step_pc = pc;
+            resume_core(pc);
+            wait_halted($sformatf("sequential step %0d", round));
+            read_gpr(5'd1, gpr_value);
+            if (pc != step_pc + 4 || gpr_value != x1_value + 1)
+                $fatal(1, "sequential step %0d: pc=%08x (was %08x) x1=%0d (was %0d)",
+                       round, pc, step_pc, gpr_value, x1_value);
+        end
+        step = 1'b0;
+        step_pc = pc;
+        resume_core(pc);
+        repeat (20) @(negedge clk);
+        halt_core("phase 5 free-run halt");
+        if (pc <= step_pc + 8)
+            $fatal(1, "free run after stepping did not advance: pc=%08x", pc);
+
+        // Phase 6: CSR access while halted.
+        csr_write_dbg(12'h340, 32'hA5A5_5A5A);
+        csr_read_dbg(12'h340, gpr_value, csr_ok);
+        if (!csr_ok || gpr_value != 32'hA5A5_5A5A)
+            $fatal(1, "mscratch via debug: ok=%0d value=%08x", csr_ok, gpr_value);
+        csr_read_dbg(12'hF14, gpr_value, csr_ok);
+        if (!csr_ok || gpr_value != 32'h0)
+            $fatal(1, "mhartid via debug: ok=%0d value=%08x", csr_ok, gpr_value);
+        csr_read_dbg(12'h7FF, gpr_value, csr_ok);
+        if (csr_ok)
+            $fatal(1, "nonexistent CSR 0x7FF reported as present");
+        resume_core(pc);
+        repeat (12) @(negedge clk);
+        halt_core("phase 6 re-halt");
+        csr_read_dbg(12'h340, gpr_value, csr_ok);
+        if (!csr_ok || gpr_value != 32'hA5A5_5A5A)
+            $fatal(1, "mscratch changed across resume: %08x", gpr_value);
+
+        // Phase 7: ebreak-to-debug. With ebreakm the core halts at the EBREAK without taking
+        // a trap; without it the EBREAK traps (mcause 3, mepc at the EBREAK).
+        csr_read_dbg(12'h342, mcause_before, csr_ok);
+        ebreakm = 1'b1;
+        read_gpr(5'd8, x8_before);
+        resume_core(EBRK);
+        wait_halted("ebreak halt");
+        if (pc != EBRK + 4)
+            $fatal(1, "ebreakm halt: pc=%08x instead of %08x", pc, EBRK + 4);
+        read_gpr(5'd8, gpr_value);
+        if (gpr_value != x8_before + 1)
+            $fatal(1, "ebreakm halt: x8=%0d (was %0d)", gpr_value, x8_before);
+        csr_read_dbg(12'h342, gpr_value, csr_ok);
+        if (gpr_value != mcause_before)
+            $fatal(1, "ebreakm halt took a trap: mcause=%08x", gpr_value);
+        resume_core(EBRK + 8);
+        repeat (12) @(negedge clk);
+        halt_core("after ebreak");
+        read_gpr(5'd8, gpr_value);
+        if (gpr_value != x8_before + 2)
+            $fatal(1, "code after the ebreak did not run once: x8=%0d (was %0d)", gpr_value, x8_before);
+        ebreakm = 1'b0;
+        resume_core(EBRK);
+        repeat (12) @(negedge clk);
+        halt_core("trapping ebreak");
+        csr_read_dbg(12'h342, gpr_value, csr_ok);
+        if (gpr_value != 32'd3)
+            $fatal(1, "ebreak without ebreakm: mcause=%08x", gpr_value);
+        csr_read_dbg(12'h341, gpr_value, csr_ok);
+        if (gpr_value != EBRK + 4)
+            $fatal(1, "ebreak without ebreakm: mepc=%08x", gpr_value);
 
         $display("CORE_DEBUG_PASS iwait=%0d rounds=%0d", iwait_max, rounds);
         $finish;

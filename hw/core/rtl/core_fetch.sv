@@ -25,7 +25,8 @@ module core_fetch #(
     output logic [31:0] instruction_o,
     output logic        instruction_valid_o,
     output logic [31:0] instruction_pc_o,
-    output logic [31:0] program_cnt_o
+    output logic [31:0] program_cnt_o,
+    output logic        fetch_accept_o      // A fetched word enters the instruction register
 );
 
     logic [31:0] pc_q;
@@ -39,6 +40,9 @@ module core_fetch #(
     assign instruction_valid_o = instruction_valid_q;
     assign instruction_pc_o = instruction_pc_q;
     assign program_cnt_o = pc_q;
+    assign fetch_accept_o = !debug_resume_i && !exception_i && !branch_i && !flush_i &&
+                            !stall_i && inst_grnt_i && inst_valid_i &&
+                            (fetch_enable_i || fetch_pending_i);
 
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni) begin
@@ -67,8 +71,7 @@ module core_fetch #(
             // must be replaced by a new one or invalidated. Leaving it valid would
             // issue the same instruction again whenever no new word is accepted
             // (instruction-side wait states, or fetch disabled while draining).
-            if (inst_grnt_i && inst_valid_i &&
-                (fetch_enable_i || fetch_pending_i)) begin
+            if (fetch_accept_o) begin
                 instruction_q <= inst_data_i;
                 instruction_pc_q <= pc_q;
                 instruction_valid_q <= 1'b1;

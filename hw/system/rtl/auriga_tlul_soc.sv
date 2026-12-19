@@ -7,6 +7,7 @@
 //   |-- auriga_core_complex   core, bridge, optional data cache, JTAG debug
 //   |-- auriga_syscon         reset/clock control, ID, scratch, software interrupt
 //   |-- auriga_irq_ctrl       platform interrupt controller -> core external interrupt
+//   |-- auriga_debug_monitor  link monitors, error flags, retirement history
 //   `-- tlul_interconnect     crossbar joining the hosts and all devices
 //
 // The platform owns policy and composition; it does not own the address map. The
@@ -15,7 +16,12 @@
 // integrator supplies one base/mask per device slot and wires the device ports.
 // auriga_soc (hw/auriga) does that from the generated address map.
 //
-// Host order on the fabric: 0 instruction fetch, 1 core data, 2.. DMA hosts.
+// Host order on the fabric: 0 instruction fetch, 1 core data, then the DMA hosts, the
+// external hosts, and last the JTAG debug system bus access host (when enabled).
+//
+// Debug: auriga_debug_monitor watches every host and device port and the core's error
+// flags; its registers appear in the system controller's window (offsets 0x28 and
+// 0x100 and up). TRACE_DEPTH > 0 also keeps the last TRACE_DEPTH retired instructions.
 module auriga_tlul_soc #(
     parameter int unsigned NUM_DMA_MASTERS = 1,
     parameter int unsigned NUM_EXTERNAL_MASTERS = 0,
@@ -26,6 +32,8 @@ module auriga_tlul_soc #(
         (NUM_EXTERNAL_MASTERS == 0) ? 1 : NUM_EXTERNAL_MASTERS,
     parameter int unsigned NUM_IRQ_SOURCES = 4,
     parameter bit ENABLE_DCACHE = 1'b0,
+    parameter bit ENABLE_DEBUG_SBA = 1'b1,
+    parameter int unsigned TRACE_DEPTH = 0,
     parameter int unsigned DCACHE_SIZE_BYTES = 256,
     parameter int unsigned DCACHE_LINE_WORDS = 4,
     // Core configuration, see auriga_core_complex and hw/core/doc/riscv_spec.md.
@@ -75,8 +83,10 @@ module auriga_tlul_soc #(
     output tlul_pkg::tl_h2d_t          device_host_o [NUM_DEVICES],
     input  tlul_pkg::tl_d2h_t          device_host_i [NUM_DEVICES]
 );
+    localparam int unsigned NUM_DEBUG_HOSTS = ENABLE_DEBUG_SBA ? 1 : 0;
     localparam int unsigned NUM_HOSTS =
-        NUM_DMA_MASTERS + NUM_EXTERNAL_MASTERS + 2;
+        NUM_DMA_MASTERS + NUM_EXTERNAL_MASTERS + 2 + NUM_DEBUG_HOSTS;
+    localparam int unsigned DEBUG_HOST_INDEX = NUM_HOSTS - 1;
     localparam int unsigned NUM_INTERNAL_DEVICES = 2;
     localparam int unsigned NUM_FABRIC_DEVICES = NUM_DEVICES + NUM_INTERNAL_DEVICES;
     localparam int unsigned FABRIC_SYSCON = 0;
@@ -98,12 +108,23 @@ module auriga_tlul_soc #(
     logic              irq_external;
     logic              irq_software;
     logic              debug_halted;
+    tlul_pkg::tl_h2d_t sba_h2d;
+    tlul_pkg::tl_d2h_t sba_d2h;
+    core_pkg::trace_t  core_trace;
+    logic              debug_reg_we;
+    logic [11:0]       debug_reg_addr;
+    logic [31:0]       debug_reg_wdata;
+    logic [31:0]       debug_reg_rdata;
+    logic              debug_reg_error;
 
     // ------------------------------------------------------------------
     // Hosts
     // ------------------------------------------------------------------
     auriga_core_complex #(
         .ENABLE_DCACHE(ENABLE_DCACHE),
+        .ENABLE_DEBUG_SBA(ENABLE_DEBUG_SBA),
+        .DEBUG_SBA_SOURCE_ID(4'(DEBUG_HOST_INDEX)),
+        .ENABLE_TRACE(TRACE_DEPTH > 0),
         .DCACHE_SIZE_BYTES(DCACHE_SIZE_BYTES),
         .DCACHE_LINE_WORDS(DCACHE_LINE_WORDS),
         .CORE_PROFILE(CORE_PROFILE),
@@ -137,8 +158,19 @@ module auriga_tlul_soc #(
         .inst_tl_o(host_i[0]),
         .inst_tl_i(host_o[0]),
         .data_tl_o(host_i[1]),
-        .data_tl_i(host_o[1])
+        .data_tl_i(host_o[1]),
+        .sba_tl_o(sba_h2d),
+        .sba_tl_i(sba_d2h),
+        .trace_o(core_trace)
     );
+
+    // Debug system bus access host: last on the fabric.
+    if (ENABLE_DEBUG_SBA) begin : gen_debug_host
+        assign host_i[DEBUG_HOST_INDEX] = sba_h2d;
+        assign sba_d2h = host_o[DEBUG_HOST_INDEX];
+    end else begin : gen_no_debug_host
+        assign sba_d2h = '0;
+    end
 
     for (genvar dma = 0; dma < NUM_DMA_MASTERS; dma++) begin : gen_dma_host
         assign host_i[dma + 2] = dma_host_i[dma];
@@ -180,7 +212,33 @@ module auriga_tlul_soc #(
         .core_reset_ni_o(core_reset_ni_o),
         .peripheral_reset_ni_o(peripheral_reset_ni_o),
         .peripheral_clock_enable_o(peripheral_clock_enable_o),
-        .software_irq_o(irq_software)
+        .software_irq_o(irq_software),
+        .debug_reg_addr_o(debug_reg_addr),
+        .debug_reg_we_o(debug_reg_we),
+        .debug_reg_wdata_o(debug_reg_wdata),
+        .debug_reg_rdata_i(debug_reg_rdata),
+        .debug_reg_error_i(debug_reg_error)
+    );
+
+    auriga_debug_monitor #(
+        .NUM_HOSTS(NUM_HOSTS),
+        .NUM_DEVICES(NUM_FABRIC_DEVICES),
+        .TRACE_DEPTH(TRACE_DEPTH)
+    ) u_debug_monitor (
+        .clk_i(clk_i),
+        .arst_ni(system_reset_ni_o),
+        .reg_addr_i(debug_reg_addr),
+        .reg_we_i(debug_reg_we),
+        .reg_wdata_i(debug_reg_wdata),
+        .reg_rdata_o(debug_reg_rdata),
+        .reg_error_o(debug_reg_error),
+        .host_h2d_i(host_i),
+        .host_d2h_i(host_o),
+        .device_h2d_i(fabric_device_host),
+        .device_d2h_i(fabric_device_rsp),
+        .instruction_error_i(instruction_access_error_o),
+        .data_error_i(data_access_error_o),
+        .trace_i(core_trace)
     );
 
     auriga_irq_ctrl #(

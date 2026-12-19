@@ -5,6 +5,8 @@ module core_debug_control (
     input  logic        arst_ni,
     input  logic        halt_req_i,
     input  logic        resume_i,
+    input  logic        step_i,             // Resume for exactly one instruction
+    input  logic        fetch_accept_i,
     input  logic        fetch_busy_i,
     input  logic        instruction_valid_i,
     input  logic        decode_valid_i,
@@ -16,13 +18,16 @@ module core_debug_control (
     output logic        halted_o,
     output logic        fetch_enable_o,
     output logic        fetch_resume_o,
-    output logic        gpr_write_enable_o
+    output logic        gpr_write_enable_o,
+    output logic        stepping_o
 );
 
-    typedef enum logic [1:0] {
+    typedef enum logic [2:0] {
         DEBUG_RUNNING,
         DEBUG_DRAINING,
-        DEBUG_HALTED
+        DEBUG_HALTED,
+        DEBUG_STEPPING,     // Fetching the single instruction of a step
+        DEBUG_STEP_DRAIN    // Letting that instruction complete
     } debug_state_t;
 
     debug_state_t debug_state_q;
@@ -37,7 +42,8 @@ module core_debug_control (
                             !mul_div_busy_i &&
                             !fetch_busy_i;
     assign halted_o = debug_state_q == DEBUG_HALTED;
-    assign fetch_enable_o = debug_state_q == DEBUG_RUNNING;
+    assign fetch_enable_o = debug_state_q == DEBUG_RUNNING || debug_state_q == DEBUG_STEPPING;
+    assign stepping_o = debug_state_q == DEBUG_STEPPING || debug_state_q == DEBUG_STEP_DRAIN;
     assign fetch_resume_o = resume_i && halted_o;
     assign gpr_write_enable_o = halted_o;
 
@@ -58,7 +64,15 @@ module core_debug_control (
                 end
                 DEBUG_HALTED: begin
                     if (resume_i)
-                        debug_state_q <= DEBUG_RUNNING;
+                        debug_state_q <= step_i ? DEBUG_STEPPING : DEBUG_RUNNING;
+                end
+                DEBUG_STEPPING: begin
+                    if (fetch_accept_i)
+                        debug_state_q <= DEBUG_STEP_DRAIN;
+                end
+                DEBUG_STEP_DRAIN: begin
+                    if (pipeline_empty)
+                        debug_state_q <= DEBUG_HALTED;
                 end
                 default: debug_state_q <= DEBUG_RUNNING;
             endcase

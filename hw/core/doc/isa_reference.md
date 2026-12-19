@@ -1024,7 +1024,7 @@ Environment calls, trap return, wait-for-interrupt and the fence instructions. E
 | **Use** | Breakpoint trap for software debuggers. |
 | **Operation** | `trap: mcause = 3; mepc = pc; mtval = 0` |
 | **Cycles** | trap |
-| **Notes** | Does not retire. There is no EBREAK-to-debug mode: it always traps. |
+| **Notes** | Does not retire. It traps unless debug has set `ebreakm` (the `debug_ebreakm_i` port, `dcsr.ebreakm`), in which case the core halts at the `EBREAK` without trapping. |
 
 #### MRET
 

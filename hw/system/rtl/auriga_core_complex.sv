@@ -16,9 +16,16 @@
 //
 // The CORE_* parameters are the core's configuration (see hw/core/doc/riscv_spec.md):
 // CORE_PROFILE picks a preset and every other CORE_* knob overrides it when it is not -1.
-// The retirement trace port is left unconnected.
+//
+// Debug: the JTAG debug module halts, resumes and single-steps the core, reads and
+// writes its registers and CSRs, and (ENABLE_DEBUG_SBA) reaches the whole address map
+// through a third TileLink host, sba_tl_*. ENABLE_TRACE adds the core's retirement
+// trace port, which the debug monitor can keep as a history.
 module auriga_core_complex #(
     parameter bit ENABLE_DCACHE = 1'b0,
+    parameter bit ENABLE_DEBUG_SBA = 1'b1,
+    parameter logic [3:0] DEBUG_SBA_SOURCE_ID = 4'd3,
+    parameter bit ENABLE_TRACE = 1'b0,
     parameter int unsigned DCACHE_SIZE_BYTES = 256,
     parameter int unsigned DCACHE_LINE_WORDS = 4,
     parameter int          CORE_PROFILE        = core_pkg::PROFILE_PERFORMANCE,
@@ -53,7 +60,10 @@ module auriga_core_complex #(
     output tlul_pkg::tl_h2d_t inst_tl_o,
     input  tlul_pkg::tl_d2h_t inst_tl_i,
     output tlul_pkg::tl_h2d_t data_tl_o,
-    input  tlul_pkg::tl_d2h_t data_tl_i
+    input  tlul_pkg::tl_d2h_t data_tl_i,
+    output tlul_pkg::tl_h2d_t sba_tl_o,
+    input  tlul_pkg::tl_d2h_t sba_tl_i,
+    output core_pkg::trace_t  trace_o
 );
     logic        inst_req;
     logic        inst_grant;
@@ -82,6 +92,14 @@ module auriga_core_complex #(
     logic [31:0] debug_gpr_wdata;
     logic [31:0] debug_gpr_rdata;
     logic [31:0] debug_pc;
+    logic        debug_step;
+    logic        debug_ebreakm;
+    logic        debug_csr_req;
+    logic        debug_csr_we;
+    logic [11:0] debug_csr_addr;
+    logic [31:0] debug_csr_wdata;
+    logic [31:0] debug_csr_rdata;
+    logic        debug_csr_exists;
 
     core #(
         .PROFILE(CORE_PROFILE),
@@ -97,13 +115,15 @@ module auriga_core_complex #(
         .TRAP_ADDR(CORE_TRAP_ADDR),
         .BOOT_ADDR(CORE_BOOT_ADDR),
         .HART_ID(CORE_HART_ID),
-        .TRACE_EN(1'b0)
+        .TRACE_EN(ENABLE_TRACE)
     ) u_core (
         .clk_i(clk_i),
         .arst_ni(core_reset_ni_i),
         .debug_halt_req_i(debug_halt_req),
         .debug_resume_i(debug_resume),
         .debug_resume_pc_i(debug_resume_pc),
+        .debug_step_i(debug_step),
+        .debug_ebreakm_i(debug_ebreakm),
         .debug_fetch_busy_i(inst_tl_busy),
         .debug_halted_o(debug_halted_o),
         .debug_pc_o(debug_pc),
@@ -111,6 +131,12 @@ module auriga_core_complex #(
         .debug_gpr_addr_i(debug_gpr_addr),
         .debug_gpr_wdata_i(debug_gpr_wdata),
         .debug_gpr_rdata_o(debug_gpr_rdata),
+        .debug_csr_req_i(debug_csr_req),
+        .debug_csr_we_i(debug_csr_we),
+        .debug_csr_addr_i(debug_csr_addr),
+        .debug_csr_wdata_i(debug_csr_wdata),
+        .debug_csr_rdata_o(debug_csr_rdata),
+        .debug_csr_exists_o(debug_csr_exists),
         .irq_external_i(irq_external_i),
         .irq_timer_i(irq_timer_i),
         .irq_software_i(irq_software_i),
@@ -128,10 +154,13 @@ module auriga_core_complex #(
         .data_mem_valid_o(data_valid),
         .data_mem_ren_o(data_read),
         .data_mem_wen_o(data_write),
-        .trace_o()
+        .trace_o(trace_o)
     );
 
-    auriga_jtag_debug u_jtag_debug (
+    auriga_jtag_debug #(
+        .ENABLE_SBA(ENABLE_DEBUG_SBA),
+        .SBA_SOURCE_ID(DEBUG_SBA_SOURCE_ID)
+    ) u_jtag_debug (
         .clk_i(clk_i),
         .arst_ni(system_reset_ni_i),
         .jtag_tck_i(jtag_tck_i),
@@ -145,10 +174,20 @@ module auriga_core_complex #(
         .hart_halt_req_o(debug_halt_req),
         .hart_resume_o(debug_resume),
         .hart_resume_pc_o(debug_resume_pc),
+        .hart_step_o(debug_step),
+        .hart_ebreakm_o(debug_ebreakm),
         .hart_gpr_we_o(debug_gpr_we),
         .hart_gpr_addr_o(debug_gpr_addr),
         .hart_gpr_wdata_o(debug_gpr_wdata),
-        .hart_gpr_rdata_i(debug_gpr_rdata)
+        .hart_gpr_rdata_i(debug_gpr_rdata),
+        .hart_csr_req_o(debug_csr_req),
+        .hart_csr_we_o(debug_csr_we),
+        .hart_csr_addr_o(debug_csr_addr),
+        .hart_csr_wdata_o(debug_csr_wdata),
+        .hart_csr_rdata_i(debug_csr_rdata),
+        .hart_csr_exists_i(debug_csr_exists),
+        .sba_tl_o(sba_tl_o),
+        .sba_tl_i(sba_tl_i)
     );
 
     // The bridge always carries instruction fetch. Its data port carries the

@@ -33,8 +33,9 @@ performance and full profiles). `mtvec` resets to the `TRAP_ADDR` parameter (def
   is unchanged and `rd` is not written. Such an instruction does not retire.
 * **Reset.** All CSRs reset asynchronously with `arst_ni`; reset values are in the boxes.
 * Not implemented: supervisor and user-mode CSRs, `mstatush`, `medeleg`/`mideleg`,
-  `mcounteren`, PMP, debug CSRs (`dcsr` and `dpc` are reachable only through the JTAG
-  debug module), `time`, and the user `hpmcounter` aliases.
+  `mcounteren`, PMP, debug CSRs (`dcsr` and `dpc` are kept by the JTAG debug module; the
+  other CSRs are readable and writable through it while the core is halted), `time`, and
+  the user `hpmcounter` aliases.
 
 ## 2. CSR address encoding
 
