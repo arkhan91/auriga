@@ -13,7 +13,7 @@ remain under each subsystem's `doc/` directory. Superseded reports belong in
 | --- | --- |
 | `hw/auriga/` | Chip and SoC top, I/O mux, generated address map (technology independent; no pad cells) |
 | `hw/core/` | CPU RTL, focused tests, and core specification |
-| `hw/system/` | Platform top, core complex, system controller, interrupt controller, and system tests |
+| `hw/system/` | Platform top, core complex, system controller, interrupt controller, debug monitor (link monitors, error flags, retirement history), and system tests |
 | `hw/interconnects/tilelink/` | TileLink package, interconnect, protocol profile, and generator |
 | `hw/memory/` | ROM, RAM, TCM, cache, and tests |
 | `hw/peripherals/` | GPIO, timer, UART, and SPI RTL |
@@ -24,6 +24,7 @@ remain under each subsystem's `doc/` directory. Superseded reports belong in
 | `scripts/`, `tools/` | Build and development utilities; `tools/tilelink_soc_generator/` (address map) and `tools/filelist/` |
 | [`auriga-impl`](https://github.com/arkhan91/auriga-impl) (separate repository) | ASIC and FPGA implementation flows; see [IMPLEMENTATION_INTERFACE.md](IMPLEMENTATION_INTERFACE.md) |
 | `doc/archive/` | Historical reports retained only for provenance |
+| `doc/soc_clock_reset_and_power_management_specification copy.md` | Proposed clock/reset/power-management subsystem; not implemented (the SoC has the reset and system controllers only) |
 
 Build outputs and generated implementation results are not documentation
 sources. Refer to the relevant README or guide before relying on a generated
