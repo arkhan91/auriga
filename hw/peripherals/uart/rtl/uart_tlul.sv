@@ -137,8 +137,12 @@ module uart_tlul (
                 if (tx_bit_q < 8) begin
                     TX <= tx_data_q[tx_bit_q[2:0]];
                     tx_bit_q <= tx_bit_q + 1'b1;
-                end else begin
+                end else if (tx_bit_q == 8) begin
+                    // Stop bit: the line stays high for one full bit time before the
+                    // transmitter reports idle, so a back-to-back start bit is not too early.
                     TX <= 1'b1;
+                    tx_bit_q <= tx_bit_q + 1'b1;
+                end else begin
                     tx_busy_q <= 1'b0;
                 end
             end else begin

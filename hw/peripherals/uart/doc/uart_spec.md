@@ -12,3 +12,18 @@ access.
 | `0x10` | BAUD | RW | `0x00000010` | 16-bit baud divider |
 
 Writes to RX/STATUS and accesses outside this register block are denied.
+
+## Frame format
+
+8 data bits, no parity, one stop bit (8N1), least significant bit first. Every bit lasts
+`BAUD + 1` clock cycles, so the bit rate is `clk / (BAUD + 1)`; for example 40 MHz and
+`BAUD = 347` gives 114,943 baud (0.2% below 115,200). `STATUS.busy` stays set until the stop bit
+has lasted one full bit time, so software that refills `TX` as soon as `busy` drops sends frames
+that a standard receiver accepts. The receiver samples each bit in the middle and does not
+synchronize `RX` itself: connect an asynchronous input through a synchronizer.
+
+## Verification
+
+```sh
+make -C hw/peripherals/uart test    # frames, stop bit time, receive
+```
