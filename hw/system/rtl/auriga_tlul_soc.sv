@@ -22,6 +22,8 @@
 // Debug: auriga_debug_monitor watches every host and device port and the core's error
 // flags; its registers appear in the system controller's window (offsets 0x28 and
 // 0x100 and up). TRACE_DEPTH > 0 also keeps the last TRACE_DEPTH retired instructions.
+// ENABLE_DEBUG_MONITOR = 0 leaves the monitor out (about 210 flip-flops per host and per
+// device slot): those offsets are then denied, and TRACE_DEPTH has no effect.
 module auriga_tlul_soc #(
     parameter int unsigned NUM_DMA_MASTERS = 1,
     parameter int unsigned NUM_EXTERNAL_MASTERS = 0,
@@ -33,6 +35,7 @@ module auriga_tlul_soc #(
     parameter int unsigned NUM_IRQ_SOURCES = 4,
     parameter bit ENABLE_DCACHE = 1'b0,
     parameter bit ENABLE_DEBUG_SBA = 1'b1,
+    parameter bit ENABLE_DEBUG_MONITOR = 1'b1,
     parameter int unsigned TRACE_DEPTH = 0,
     parameter int unsigned DCACHE_SIZE_BYTES = 256,
     parameter int unsigned DCACHE_LINE_WORDS = 4,
@@ -124,7 +127,7 @@ module auriga_tlul_soc #(
         .ENABLE_DCACHE(ENABLE_DCACHE),
         .ENABLE_DEBUG_SBA(ENABLE_DEBUG_SBA),
         .DEBUG_SBA_SOURCE_ID(4'(DEBUG_HOST_INDEX)),
-        .ENABLE_TRACE(TRACE_DEPTH > 0),
+        .ENABLE_TRACE(ENABLE_DEBUG_MONITOR && TRACE_DEPTH > 0),
         .DCACHE_SIZE_BYTES(DCACHE_SIZE_BYTES),
         .DCACHE_LINE_WORDS(DCACHE_LINE_WORDS),
         .CORE_PROFILE(CORE_PROFILE),
@@ -220,26 +223,31 @@ module auriga_tlul_soc #(
         .debug_reg_error_i(debug_reg_error)
     );
 
-    auriga_debug_monitor #(
-        .NUM_HOSTS(NUM_HOSTS),
-        .NUM_DEVICES(NUM_FABRIC_DEVICES),
-        .TRACE_DEPTH(TRACE_DEPTH)
-    ) u_debug_monitor (
-        .clk_i(clk_i),
-        .arst_ni(system_reset_ni_o),
-        .reg_addr_i(debug_reg_addr),
-        .reg_we_i(debug_reg_we),
-        .reg_wdata_i(debug_reg_wdata),
-        .reg_rdata_o(debug_reg_rdata),
-        .reg_error_o(debug_reg_error),
-        .host_h2d_i(host_i),
-        .host_d2h_i(host_o),
-        .device_h2d_i(fabric_device_host),
-        .device_d2h_i(fabric_device_rsp),
-        .instruction_error_i(instruction_access_error_o),
-        .data_error_i(data_access_error_o),
-        .trace_i(core_trace)
-    );
+    if (ENABLE_DEBUG_MONITOR) begin : gen_debug_monitor
+        auriga_debug_monitor #(
+            .NUM_HOSTS(NUM_HOSTS),
+            .NUM_DEVICES(NUM_FABRIC_DEVICES),
+            .TRACE_DEPTH(TRACE_DEPTH)
+        ) u_debug_monitor (
+            .clk_i(clk_i),
+            .arst_ni(system_reset_ni_o),
+            .reg_addr_i(debug_reg_addr),
+            .reg_we_i(debug_reg_we),
+            .reg_wdata_i(debug_reg_wdata),
+            .reg_rdata_o(debug_reg_rdata),
+            .reg_error_o(debug_reg_error),
+            .host_h2d_i(host_i),
+            .host_d2h_i(host_o),
+            .device_h2d_i(fabric_device_host),
+            .device_d2h_i(fabric_device_rsp),
+            .instruction_error_i(instruction_access_error_o),
+            .data_error_i(data_access_error_o),
+            .trace_i(core_trace)
+        );
+    end else begin : gen_no_debug_monitor
+        assign debug_reg_rdata = '0;
+        assign debug_reg_error = 1'b1;
+    end
 
     auriga_irq_ctrl #(
         .NUM_SOURCES(NUM_IRQ_SOURCES)

@@ -245,10 +245,13 @@ halts the core with the trap state (`mepc`, `mcause`) untouched.
 | Parameter | Where | Default | Effect |
 | --- | --- | --- | --- |
 | `ENABLE_DEBUG_SBA` | `auriga_soc`, `auriga_tlul_soc`, `auriga_core_complex` | 1 | 0 removes the SBA host: `sbcs` reads 0 and the fabric has one host fewer (`SOC_CONFIG.HOSTS` changes) |
+| `ENABLE_DEBUG_MONITOR` | `auriga_soc`, `auriga_tlul_soc` | 1 | 0 leaves out the debug monitor: its syscon offsets (`0x028`-`0x030`, `0x100` and up) are denied and `TRACE_DEPTH` has no effect |
 | `TRACE_DEPTH` | `auriga_soc`, `auriga_tlul_soc` | 0 | Retirement history depth |
 | `SBA_SOURCE_ID` / `DEBUG_SBA_SOURCE_ID` | debug module, core complex | host index | TileLink source of SBA requests |
 
-The link monitors cost a handful of 32-bit registers per host and device (about 12 words each).
+The link monitors cost about 210 flip-flops per monitored link (one per host and one per fabric device
+slot), counted from the RTL; synthesis results are not claimed. A small FPGA that is short of flip-flops
+can set `ENABLE_DEBUG_MONITOR` to 0 and still keep JTAG halt, step and system bus access.
 Software that uses `SOC_CONFIG` to find the number of hosts sees the SBA host too.
 
 ## Limits

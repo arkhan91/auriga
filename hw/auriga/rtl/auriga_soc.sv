@@ -19,10 +19,11 @@ module auriga_soc #(
     parameter int unsigned TCM_WORDS = 1024,
     parameter string BOOT_ROM_INIT_FILE = "",
     parameter bit ENABLE_DCACHE = 1'b0,
-    // Debug: system bus access through JTAG (one more fabric host), and the number of
-    // retired instructions the debug monitor remembers (0 = none, else a power of two
-    // up to 64). See hw/debug/doc/debug_guide.md.
+    // Debug: system bus access through JTAG (one more fabric host), the debug monitor
+    // (ENABLE_DEBUG_MONITOR), and the number of retired instructions it remembers (0 = none,
+    // else a power of two up to 64). See hw/debug/doc/debug_guide.md.
     parameter bit ENABLE_DEBUG_SBA = 1'b1,
+    parameter bit ENABLE_DEBUG_MONITOR = 1'b1,
     parameter int unsigned TRACE_DEPTH = 0,
     parameter int unsigned NUM_EXTERNAL_MASTERS = 0,
     parameter int unsigned NUM_EXTERNAL_PORTS =
@@ -109,6 +110,7 @@ module auriga_soc #(
         .NUM_IRQ_SOURCES(NUM_IRQ_SOURCES),
         .ENABLE_DCACHE(ENABLE_DCACHE),
         .ENABLE_DEBUG_SBA(ENABLE_DEBUG_SBA),
+        .ENABLE_DEBUG_MONITOR(ENABLE_DEBUG_MONITOR),
         .TRACE_DEPTH(TRACE_DEPTH),
         .CORE_PROFILE(CORE_PROFILE),
         .CORE_RV32E_EN(CORE_RV32E_EN),

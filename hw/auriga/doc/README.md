@@ -12,7 +12,7 @@ repository consumes: [`doc/IMPLEMENTATION_INTERFACE.md`](../../../doc/IMPLEMENTA
 | `auriga_chip` | [`rtl/auriga_chip.sv`](../rtl/auriga_chip.sv) | I/O mux + SoC, presented as `pad_in_i` / `pad_out_o` / `pad_oe_ni_o` vectors |
 | `auriga_io_mux` | [`rtl/auriga_io_mux.sv`](../rtl/auriga_io_mux.sv) | Which function drives each pad |
 | `auriga_chip_pkg` | [`rtl/auriga_chip_pkg.sv`](../rtl/auriga_chip_pkg.sv) | The pad list (indices) |
-| `auriga_soc` | [`rtl/auriga_soc.sv`](../rtl/auriga_soc.sv) | Platform, memory, peripherals and DMA, each in its slot. `CORE_PROFILE` (default `performance`), `CORE_RV32E_EN` and `CORE_TRAP_ADDR` select the core configuration ([`hw/core/doc/configuration.md`](../../core/doc/configuration.md)); `ENABLE_DEBUG_SBA` (default 1) and `TRACE_DEPTH` (default 0) select the debug features ([debug guide](../../debug/doc/debug_guide.md)) |
+| `auriga_soc` | [`rtl/auriga_soc.sv`](../rtl/auriga_soc.sv) | Platform, memory, peripherals and DMA, each in its slot. `CORE_PROFILE` (default `performance`), `CORE_RV32E_EN` and `CORE_TRAP_ADDR` select the core configuration ([`hw/core/doc/configuration.md`](../../core/doc/configuration.md)); `ENABLE_DEBUG_SBA` (default 1), `ENABLE_DEBUG_MONITOR` (default 1) and `TRACE_DEPTH` (default 0) select the debug features ([debug guide](../../debug/doc/debug_guide.md)) |
 | `auriga_soc_map_pkg` | [`rtl/auriga_soc_map_pkg.sv`](../rtl/auriga_soc_map_pkg.sv) | Generated: windows, indices, interrupt numbers |
 
 ## Pads

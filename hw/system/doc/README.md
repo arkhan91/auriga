@@ -21,7 +21,8 @@ Status of everything here is simulation only.
 Each block can be inspected through JTAG without stopping the core (system bus access) and
 the core can be halted, stepped and inspected; how, per block, is in the
 [debug guide](../../debug/doc/debug_guide.md). `auriga_tlul_soc` adds the system bus access
-host as the **last** fabric host (`ENABLE_DEBUG_SBA`, default 1) and `TRACE_DEPTH` (default 0)
+host as the **last** fabric host (`ENABLE_DEBUG_SBA`, default 1), `ENABLE_DEBUG_MONITOR` (default 1)
+can leave the monitor out, and `TRACE_DEPTH` (default 0)
 sizes the retirement history. `SOC_CONFIG.HOSTS` counts the debug host.
 
 ## Core configuration
