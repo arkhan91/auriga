@@ -8,6 +8,42 @@ of individual blocks is specified beside their RTL; this page links to those.
 Status of every claim is simulation only (Verilator) unless stated otherwise. No
 timing, area, power or silicon result is implied.
 
+## Block diagram
+
+The usual view of the SoC: bus masters on top, one TileLink-UL crossbar in the
+middle, every device on a slot below it. The processor (instruction and data
+ports), the debug system bus access and the DMA engine are hosts; memories,
+the system controller, the interrupt controller and the peripherals are
+devices. Pins, interrupts and the debug monitor are sideband and are marked
+separately.
+
+![Auriga SoC block diagram](figures/soc_block_diagram.svg)
+
+| Host (fabric index) | Source |
+| --- | --- |
+| 0 CPU instruction fetch, 1 CPU load/store | `auriga_core_complex` through `tlul_core_bridge` |
+| 2 DMA | `tlul_dma` master port |
+| 3 JTAG debug system bus access | `auriga_core_complex` (last host; external hosts, if any, come after the DMA) |
+
+| Device (slot) | Window | Interrupt |
+| --- | --- | --- |
+| 0 SYSCON, 1 IRQ controller | `0xF000_0000`, `0xF000_1000` | SYSCON `SW_IRQ` drives MSIP; the controller drives MEIP |
+| 2 boot ROM, 3 main RAM, 4 TCM | `0x0000_0000`, `0x0000_1000`, `0x0000_2000` | none |
+| 5 GPIO, 6 timer, 7 UART, 8 SPI, 9 DMA control | `0x4000_0000` to `0x4000_4000`, 4 KiB apart | timer: MTIP directly; UART 1 and 2, SPI 3, DMA 4 |
+
+The addresses and slot numbers come from the generated
+[address map](../hw/auriga/doc/address_map.md); the diagram must be updated by
+hand when `auriga_soc.json` changes. Figure files in [`figures/`](figures):
+
+| File | Use |
+| --- | --- |
+| [`soc_block_diagram.svg`](figures/soc_block_diagram.svg) | Vector figure shown above |
+| [`soc_block_diagram.png`](figures/soc_block_diagram.png) | Raster copy (2x) for slides and documents |
+| [`soc_block_diagram.drawio`](figures/soc_block_diagram.drawio) | Editable source: open it in [diagrams.net](https://app.diagrams.net) or the draw.io desktop app |
+
+The module-level views below (hierarchy, platform, reset, interrupts) are
+Mermaid diagrams and render directly on GitHub.
+
 ## 1. Hierarchy
 
 The design is layered so that each level has one job. Nothing below the ASIC
