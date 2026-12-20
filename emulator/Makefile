@@ -8,10 +8,6 @@ RTLDIR = ../hw
 SRCDIR 	= src
 INCDIR 	= include
 
-RTL_SRCS := $(wildcard $(RTL_DIR)/*.sv)
-TB_SRCS := $(wildcard $(TB_DIR)/*.cpp)
-BUILD_DIR := build
-
 THREADS = 1
 
 # -O3 gives fastest simulator but takes _veeery_ long for compiling
@@ -70,17 +66,8 @@ TOPLEVEL = auriga_harness
 TB_NAME  = auriga
 SIM_ARGS ?=
 
-# Build directories
-OBJ_DIR := $(BUILD_DIR)/obj_dir
-VEXE := $(OBJ_DIR)/V$(TOP_MODULE)
-
-
-# Save file for GTKwave containing wave set for displaying
-WAVESDIR	=	waves
-#~ GTKSAVEFILE = sag_wave.gtkw
-#~ GTKSAVEFILE = loopgen.gtkw
-#~ GTKSAVEFILE = au_test.gtkw
-#~ GTKSAVEFILE = fifos.gtkw
+# Optional GTKWave save file (signal set), e.g. make wave GTKSAVEFILE=my.gtkw
+GTKSAVEFILE ?=
 
 # All C++ source file
 CFILES	=		$(SRCDIR)/$(TB_NAME).cpp
@@ -103,57 +90,55 @@ VFILES	=	$(RTLDIR)/core/rtl/core_pkg.sv \
 			$(RTLDIR)/core/rtl/core.sv \
 			harness.sv
 
+.PHONY: all help compile build run smoke test wave clean
+
 all: build run
 
-# Quick usage
-# 1) from emulator dir:
-#        make clean && make
-# 2) run program: make run
-# 3) full test workflow: make test
-# 4) rebuild only: make compile
-# 5) extra info: make help
+# Quick usage (from the emulator directory)
+#   make                       build and run the default program (hello_world_ld.mem)
+#   make smoke                 build and run core_smoke.mem, check RISCV_SMOKE_PASS
+#   make run SIM_ARGS="+mem=../sw/simple/soc_irq.mem +trace"
+#   make wave                  open the waveform in GTKWave
 
 help:
-	@echo "Usage: make [all|compile|build|run|test|clean]"
-	@echo "  all     - compile + run" 
-	@echo "  compile - compile RTL only" 
-	@echo "  build   - build compiled simulation" 
-	@echo "  run     - execute simulation executable" 
-	@echo "  test    - compile + run (same as all)"
-	@echo "  clean   - remove generated files"
-
-compile_rtl:  $(RTL_SRCS) $(TB_SRCS) $(CFILES)
-	@echo "\nCompiling..."
-	@echo $(CFLAGS)
-	$(VERILATOR) $(VERILATOR_FLAGS) $(OPTASS) $(VOPTS) $(VINCS) -CFLAGS '$(CFLAGS)' -LDFLAGS $(LDFLAGS) $(VDEFS) --top-module $(TOPLEVEL) $(VFILES) --cc --exe $(CFILES) -o V$(TB_NAME)
-
-test: all
-	@echo "\nTest complete."
+	@echo "Usage: make [all|compile|build|run|smoke|test|wave|clean]"
+	@echo "  all     - build + run"
+	@echo "  compile - verilate the RTL into C++ (obj_dir/)"
+	@echo "  build   - compile the C++ model into ./V$(TB_NAME)"
+	@echo "  run     - run ./V$(TB_NAME) with SIM_ARGS (writes $(TRACEFILE))"
+	@echo "  smoke   - build + run the RV32I core smoke test (needs ../sw/simple/core_smoke.mem)"
+	@echo "  test    - same as smoke"
+	@echo "  wave    - open $(TRACEFILE) in GTKWave (optional GTKSAVEFILE=<file>.gtkw)"
+	@echo "  clean   - remove obj_dir, V$(TB_NAME) and the trace files"
+	@echo "Run-time plusargs (SIM_ARGS): +mem=<file> +riscv_smoke +use_default_bench +max_cycles=<n> +trace +monitor"
 
 # compile verilog into C++
-compile: $(RTL_SRCS) $(TB_SRCS) $(CFILES)
+compile: $(CFILES) $(VFILES)
 	@echo "\nCompiling..."
 	@echo $(CFLAGS)
 	$(VERILATOR) $(VERILATOR_FLAGS) $(OPTASS) $(VOPTS) $(VINCS) -CFLAGS '$(CFLAGS)' -LDFLAGS $(LDFLAGS) $(VDEFS) --top-module $(TOPLEVEL) $(VFILES) --cc --exe $(CFILES) -o V$(TB_NAME)
-	
-# compile C++ model into executable
-build: compile | $(OBJ_DIR)
-	@echo "\nBuilding..............."
-	make  --no-print-directory -C obj_dir -f V$(TOPLEVEL).mk
-	mv obj_dir/V$(TB_NAME) .
 
-$(OBJ_DIR):
-	@mkdir -p $(OBJ_DIR)
+# compile C++ model into executable
+build: compile
+	@echo "\nBuilding..............."
+	$(MAKE) --no-print-directory -C obj_dir -f V$(TOPLEVEL).mk
+	mv obj_dir/V$(TB_NAME) .
 
 # execute simulation
 run: V$(TB_NAME)
 	@echo "Executing model.................."
 	./V$(TB_NAME) $(SIM_ARGS)
 	@echo "Done."
-	
+
+smoke: build
+	$(MAKE) --no-print-directory run SIM_ARGS="+riscv_smoke $(SIM_ARGS)"
+
+test: smoke
+	@echo "\nTest complete."
+
 # start gtkwave to show vcd waveform dump
 wave: $(TRACEFILE)
-	$(GTKWAVE) $(TRACEFILE) -a $(WAVESDIR)/$(GTKSAVEFILE) &
+	$(GTKWAVE) $(TRACEFILE) $(if $(GTKSAVEFILE),-a $(GTKSAVEFILE)) &
 
 # cleanup	
 clean:

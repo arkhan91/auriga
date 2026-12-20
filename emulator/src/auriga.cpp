@@ -43,7 +43,7 @@ void tick (uint32_t* T,Vauriga_harness *auriga, TRACETYPE* tfp, int steps) {
 void init_states (uint32_t* T, Vauriga_harness *auriga, TRACETYPE* tfp)
 {
 		auriga->clk_i   = 0;
-    auriga->arst_ni = 1;         // Active low reset (deasserted)
+    auriga->arst_ni = 0;         // Hold reset from the start so nothing runs before gen_reset
     tick (T, auriga, tfp, 10);   // Stabilize signals
 } // init_states()
 
@@ -75,13 +75,15 @@ int main (int argc, char **argv)
   // Initialize states and generate reset
   init_states (&T, auriga, tfp);
   gen_reset (&T, auriga, tfp, 3);
-
-  // Leave enough cycles for firmware startup and the emulator smoke test.
-  tick(&T, auriga, tfp, 120);
-  
   Verilated::assertOn(true);
-  tick(&T,auriga,tfp,10);
 
+  // Run until the harness calls $finish (smoke pass or +max_cycles reached).
+  // The bound only protects against a harness that never finishes.
+  const uint32_t max_ticks = 10000000;
+  while (!Verilated::gotFinish() && T < max_ticks) {
+    tick(&T, auriga, tfp, 1);
+  }
+  tick(&T, auriga, tfp, 2);  // show the final state in the waveform
   // Finish simulation
   tfp->close();
 	delete auriga;

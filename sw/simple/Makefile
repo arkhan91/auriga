@@ -37,7 +37,7 @@ LDFLAGS_LD = -Tlink.ld -nodefaultlibs
 # ============================================
 # Default target
 # ============================================
-.PHONY: all clean run_simple run_ld run_smoke run_soc_smoke run_soc_irq help check_toolchain
+.PHONY: all clean run_simple run_ld run_smoke run_soc_smoke run_soc_irq help check_toolchain bench
 
 all: check_toolchain hello_simple hello_ld
 	@echo "✓ Build complete"
@@ -57,6 +57,7 @@ help:
 	@echo "  make run_soc_irq   - Build and run the SoC interrupt firmware"
 	@echo "  make mem_simple    - Generate .mem file (simple)"
 	@echo "  make mem_ld        - Generate .mem file (linker script)"
+	@echo "  make bench         - Build the core_benchmark, core_perf_params, drystone_nostd and sum_demo .mem files"
 	@echo "  make analyze_simple - Show ELF details (simple)"
 	@echo "  make analyze_ld    - Show ELF details (linker script)"
 	@echo "  make clean         - Remove all generated files"
@@ -87,7 +88,7 @@ hello_world.mem: hello_world.bin $(HEX2MEM)
 	python3 $(HEX2MEM) $< $@
 
 mem_simple: check_toolchain hello_world.mem
-	@echo "✓ Memory file: $<"
+	@echo "✓ Memory file: $(lastword $^)"
 
 analyze_simple: hello_world.elf
 	@echo "[SIMPLE] ELF Analysis:"
@@ -119,7 +120,7 @@ hello_world_ld.mem: hello_world_ld.bin $(HEX2MEM)
 	python3 $(HEX2MEM) $< $@
 
 mem_ld: check_toolchain hello_world_ld.mem
-	@echo "✓ Memory file: $<"
+	@echo "✓ Memory file: $(lastword $^)"
 
 core_smoke.elf: core_smoke.c core_smoke.S link.ld | check_toolchain
 	@echo "[SMOKE] Building RV32I core test..."
@@ -162,6 +163,22 @@ run_soc_irq: check_toolchain soc_irq.mem
 run_smoke: check_toolchain core_smoke.mem
 	$(MAKE) -C ../../emulator clean all SIM_ARGS=+riscv_smoke
 
+# Benchmarks and demos share the startup code (core_smoke.S: sets sp, calls main) and link.ld.
+# Run one with: make -C ../../emulator run SIM_ARGS="+mem=../sw/simple/<name>.mem +max_cycles=5000"
+BENCHMARKS = core_benchmark core_perf_params drystone_nostd sum_demo
+
+$(addsuffix .elf,$(BENCHMARKS)): %.elf: core_smoke.S %.c link.ld | check_toolchain
+	$(CC) $(CFLAGS_LD) -o $@ core_smoke.S $*.c
+
+$(addsuffix .bin,$(BENCHMARKS)): %.bin: %.elf
+	$(OBJCOPY) -O binary $< $@
+
+$(addsuffix .mem,$(BENCHMARKS)): %.mem: %.bin $(HEX2MEM)
+	python3 $(HEX2MEM) $< $@
+
+bench: $(addsuffix .mem,$(BENCHMARKS))
+	@echo "✓ Benchmark memory files: $(addsuffix .mem,$(BENCHMARKS))"
+
 analyze_ld: hello_world_ld.elf
 	@echo "[LINKER] ELF Analysis:"
 	@$(OBJDUMP) -h $< | grep -E "Idx|text|data|rodata|bss"
@@ -193,6 +210,7 @@ clean:
 	rm -f core_smoke.elf core_smoke.bin core_smoke.mem
 	rm -f soc_smoke.elf soc_smoke.bin soc_smoke.mem
 	rm -f soc_irq.elf soc_irq.bin soc_irq.mem
+	rm -f $(foreach b,$(BENCHMARKS),$(b).elf $(b).bin $(b).mem)
 	@echo "✓ Clean complete"
 
 # ============================================

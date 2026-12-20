@@ -12,11 +12,11 @@ volatile char String2[31] = "DHRYSTONE PROGRAM, 2ND STRING";
 int32_t IntGlob;
 int32_t IntGlob2;
 int32_t Arr1Glob[51];
-int32_t Arr2Glob[51][51];
+int32_t Arr2Glob[20][20];
 
 void Proc6(int32_t *IntParOut, int32_t *IntParInOut) { *IntParOut = *IntParInOut + 10; }
 void Proc7(int32_t IntParI1, int32_t IntParI2, int32_t *IntParOut) { int32_t IntLoc = IntParI1 + 2; *IntParOut = IntParI2 + IntLoc; }
-void Proc8(int32_t Arr1Par[51], int32_t Arr2Par[51][51], int32_t IntParI1, int32_t IntParI2) {
+void Proc8(int32_t Arr1Par[51], int32_t Arr2Par[20][20], int32_t IntParI1, int32_t IntParI2) {
     int32_t IntLoc = IntParI1 + 5;
     Arr1Par[IntLoc] = IntParI2;
     Arr1Par[IntLoc+1] = Arr1Par[IntLoc];
@@ -33,13 +33,6 @@ void Proc1(RecordType *PtrParIn) {
         Proc6(&temp, &temp);
         PtrParIn->IntComp = (int16_t)temp;
     }
-}
-
-void _start(void);
-
-void _start(void) {
-    main();
-    while (1) asm volatile("wfi");
 }
 
 int main(void) {

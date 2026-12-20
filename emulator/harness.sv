@@ -27,6 +27,13 @@ module auriga_harness (
 // Instruction and data memory arrays
 logic [31:0] instruction_memory [0:4095]; // 4096 x 32-bit instruction memory
 logic [31:0] data_memory [0:4095];        // 4096 x 32-bit data memory
+integer max_cycles;
+integer cycle;
+
+always @(posedge clk_i) begin
+    if (!arst_ni) cycle <= 0;
+    else          cycle <= cycle + 1;
+end
 
 
     // Mock signals for testing
@@ -50,7 +57,11 @@ logic [31:0] mock_data_mem_rdata;
 
 
     // Instantiate the core module
-core u_core (
+trace_t trace;
+
+core #(
+  .TRACE_EN(1'b1)
+) u_core (
   .clk_i(clk_i),
   .arst_ni(arst_ni),
   .debug_halt_req_i(1'b0),
@@ -89,7 +100,8 @@ core u_core (
   .data_mem_wstrb_o(data_mem_wstrb_o),
   .data_mem_valid_o(data_mem_valid_o),
   .data_mem_ren_o(data_mem_ren_o),
-  .data_mem_wen_o(data_mem_wen_o)
+  .data_mem_wen_o(data_mem_wen_o),
+  .trace_o(trace)
 );
 
     // Task to generate mock instructions
@@ -154,8 +166,12 @@ end
 
     // Task to load instructions into instruction memory
 task load_instructions();
+    string mem_file;
 begin
-    if ($test$plusargs("riscv_smoke")) begin
+    if ($value$plusargs("mem=%s", mem_file)) begin
+        $display("Loading program: %0s", mem_file);
+        $readmemh(mem_file, instruction_memory);
+    end else if ($test$plusargs("riscv_smoke")) begin
         $readmemh("../sw/simple/core_smoke.mem", instruction_memory);
     end else if (!$test$plusargs("use_default_bench")) begin
         // Load the linker-script firmware image.
@@ -187,8 +203,9 @@ load_data();
 // Wait for reset deassertion
 @(posedge arst_ni);
 
-// Simulate for 100 cycles
-repeat (100) @(posedge clk_i);
+// Run for +max_cycles=N clock cycles (default 1000) after reset
+if (!$value$plusargs("max_cycles=%d", max_cycles)) max_cycles = 1000;
+repeat (max_cycles) @(posedge clk_i);
 
 if ($test$plusargs("riscv_smoke")) begin
     $fatal(1, "RISCV_SMOKE_FAIL: timed out waiting for the result store");
@@ -199,13 +216,33 @@ $display("Simulation complete.");
 $finish;
 end
 
+// +monitor: raw bus activity on every signal change
 initial begin
-    $display("Time\tClock\tReset\tPC\tInst\tALU Result");
-    $monitor("%0t\t%b\t%b\t%h\t%h\t%h\t%b\t%b\t%h\t%h\t%b",
-        $time, clk_i, arst_ni, inst_addr_o, mock_inst_data, data_mem_wdata_o,
-        data_mem_req_o, data_mem_wen_o, data_mem_addr_o, data_mem_wdata_o,
-        data_mem_wstrb_o);
+    if ($test$plusargs("monitor")) begin
+        $display("Time\tClock\tReset\tPC\tInst\tALU Result");
+        $monitor("%0t\t%b\t%b\t%h\t%h\t%h\t%b\t%b\t%h\t%h\t%b",
+            $time, clk_i, arst_ni, inst_addr_o, mock_inst_data, data_mem_wdata_o,
+            data_mem_req_o, data_mem_wen_o, data_mem_addr_o, data_mem_wdata_o,
+            data_mem_wstrb_o);
+    end
+end
 
+// +trace: one line per retired instruction, from the core's retirement trace port
+always @(posedge clk_i) begin
+    if ($test$plusargs("trace") && arst_ni && trace.valid) begin
+        $write("[cycle %0d] pc=%08h insn=%08h", cycle, trace.pc, trace.insn);
+        if (trace.trap)
+            $write(" TRAP cause=%0d", trace.cause);
+        else if (trace.intr)
+            $write(" IRQ cause=%0d", trace.cause);
+        else if (trace.rd_addr != 5'd0)
+            $write(" x%0d<=%08h", trace.rd_addr, trace.rd_wdata);
+        if (|trace.mem_rmask)
+            $write(" load [%08h]=%08h", trace.mem_addr, trace.mem_rdata);
+        if (|trace.mem_wmask)
+            $write(" store [%08h]<=%08h mask=%b", trace.mem_addr, trace.mem_wdata, trace.mem_wmask);
+        $write("\n");
+    end
 end
 
 endmodule : auriga_harness

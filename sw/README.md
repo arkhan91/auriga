@@ -1,255 +1,91 @@
-# Software - Auriga RV32IM
+# Software for the Auriga core
 
-This directory contains C programs, benchmarks, and tests for the Auriga core.
-
-## Organization
+Bare-metal C programs for the Auriga RV32IM core and SoC. Everything is built from
+[simple/](simple) with its `Makefile`.
 
 ```
 sw/
-├── common/              # Shared utilities
-│   ├── link.ld         # Linker script for proper memory layout
-│   └── crt0.s          # C runtime startup (if needed)
-│
-├── include/            # Generated headers
-│   └── auriga_soc_regs.h  # Device base addresses, register offsets and interrupt
-│                          # numbers, generated from hw/auriga/data/auriga_soc.json
-│
-├── simple/             # Hello World examples and SoC firmware tests
-│   ├── hello_world.c   # Simple approach (no linker script)
-│   ├── hello_world_ld.c# Professional approach (with linker.ld)
-│   ├── auriga_soc_smoke.c  # One operation on every device (make soc_smoke.mem)
-│   ├── auriga_soc_irq.c    # Interrupt handlers and the interrupt controller (make soc_irq.mem)
-│   └── Makefile
-│
-├── benchmarks/         # Performance benchmarks
-│   ├── core_benchmark.c       # Basic operations (1K iterations)
-│   ├── core_perf_params.c     # Extended perf test (200K)
-│   ├── drystone_nostd.c       # Dhrystone benchmark
-│   └── README.md
-│
-├── tests/              # Functional tests
-│   ├── test_*.c
-│   └── README.md
-│
-└── build/              # Build artifacts (generated)
-    └── *.mem files
+|-- include/
+|   `-- auriga_soc_regs.h   Device base addresses, register offsets and interrupt numbers,
+|                           generated from hw/auriga/data/auriga_soc.json
+`-- simple/
+    |-- link.ld             Linker script: code at 0x0000 (4 KB), data and stack at 0x1000 (4 KB)
+    |-- core_smoke.S        Startup shared by most programs: sets sp, calls main()
+    |-- core_smoke.c        RV32I smoke test: stores 0x5A to 0x1000
+    |-- hello_world_ld.c    Own startup (copies .data, clears .bss), the default emulator program
+    |-- hello_world.c       Minimal example without a linker script (not loadable by the emulator)
+    |-- sum_demo.c          Worked example used by emulator/README.md
+    |-- core_benchmark.c, core_perf_params.c, drystone_nostd.c   Timing loops
+    |-- auriga_soc_smoke.c  One operation on every SoC device
+    |-- auriga_soc_irq.c    Interrupt handlers and the interrupt controller
+    `-- Makefile
 ```
 
-## Quick Build
+## Build
 
-```bash
-# Build all C programs
-cd sw/
-make all
+Needs `riscv64-unknown-elf-gcc`, `objcopy`, `objdump` and Python 3 (WSL or Linux):
 
-# Build specific program
-cd sw/simple/
-make hello_ld
-
-# Generate memory files for emulator
-make mem_ld
-```
-
-## Available Targets
-
-### From `sw/` directory
-```bash
-make all              # Build all software
-make software         # Same as above
-make clean            # Clean build artifacts
-```
-
-### From `sw/simple/` directory
-```bash
-make all              # Build hello_world variants
-make hello_simple     # Simple version (no linker script)
-make hello_ld         # Linker script version (RECOMMENDED)
-make mem_simple       # Generate .mem (simple)
-make mem_ld           # Generate .mem (linker script)
-make analyze_ld       # Show ELF structure
-make compare          # Compare approaches
-make clean            # Clean artifacts
-```
-
-## Programs
-
-### Hello World (`sw/simple/`)
-Two implementations showing software development approaches:
-
-| File | Approach | Status |
-|------|----------|--------|
-| `hello_world.c` | Simple (minimal) | ⚠️ Limited |
-| `hello_world_ld.c` | Professional (linker script) | ✅ Recommended |
-
-**See:** [sw/simple/LINKER_SCRIPT_GUIDE.md](simple/LINKER_SCRIPT_GUIDE.md)
-
-### Benchmarks (`sw/benchmarks/`)
-Performance testing programs:
-
-| Program | Purpose | Size | Notes |
-|---------|---------|------|-------|
-| `core_benchmark.c` | Basic ops | 1K iters | Quick test |
-| `core_perf_params.c` | Extended test | 200K iters | More thorough |
-| `drystone_nostd.c` | Industry standard | 500K loops | Heavy load |
-
-### Tests (`sw/tests/`)
-Functional verification programs (under development):
-- Instruction coverage
-- Corner cases
-- Data hazards
-- Branch prediction
-- M-extension operations
-
-## Compilation Pipeline
-
-```
-C Source → Compiler → ELF → Binary → .mem
-  ↓          ↓         ↓       ↓       ↓
-hello.c   gcc        .elf   .bin   .mem (for emulator)
-```
-
-### Commands
-
-```bash
-# Step 1: Compile to ELF
-riscv64-unknown-elf-gcc -march=rv32im_zicsr -mabi=ilp32 \
-    -ffreestanding -nostdlib -Tlink.ld \
-    -o hello_world_ld.elf hello_world_ld.c
-
-# Step 2: Convert to binary
-riscv64-unknown-elf-objcopy -O binary \
-    hello_world_ld.elf hello_world_ld.bin
-
-# Step 3: Convert to .mem (hex, little-endian)
-python3 ../../scripts/hex_to_mem.py hello_world_ld.bin hello_world_ld.mem
-
-# Step 4: Update emulator harness and run
-# Edit: emulator/harness.sv
-# Change: $readmemh("../sw/simple/hello_world_ld.mem", ...)
-make emulator-run
-```
-
-## Compilation Flags
-
-### Default Flags
-```bash
--march=rv32im_zicsr  # RV32I + Multiply/Divide + CSR instructions (no compressed)
--mabi=ilp32          # 32-bit ABI
--O2                  # Optimization level
--ffreestanding       # Standalone (no OS headers)
--nostdlib            # No C standard library
-```
-
-### Optional Flags for Debugging
-```bash
--g                   # Debug symbols
--S                   # Assembly output
--E                   # Preprocessor output only
---verbose            # Verbose compilation
-```
-
-## Memory Layout
-
-Configured by `sw/common/link.ld`:
-
-```
-IMEM (4 KB at 0x00000000):    DMEM (4 KB at 0x00001000):
-  .text                         .data
-  .rodata                       .bss
-  (code & constants)            (initialized & zero data)
-  ← CPU starts here! →          Stack ↓
-```
-
-## Using with Emulator
-
-### 1. Build program
 ```bash
 cd sw/simple
-make hello_ld
-make mem_ld
+make core_smoke.mem hello_world_ld.mem   # RV32I smoke test, default emulator program
+make bench                               # core_benchmark, core_perf_params, drystone_nostd, sum_demo
+make soc_smoke.mem soc_irq.mem           # SoC firmware
+make help                                # all targets
 ```
 
-### 2. Update emulator
+`*.mem` files are git-ignored; build them before running. The pipeline is
+
+```
+C -> gcc -> .elf -> objcopy -O binary -> .bin -> scripts/hex_to_mem.py -> .mem
+```
+
+with `-march` chosen by `CORE_PROFILE` (default `performance`, `rv32im_zicsr`; the core has no
+compressed instructions). `make CORE_PROFILE=small ...` builds for the profiles listed in
+`scripts/core_profiles.py`; programs that need CSRs do not build for `smallest`.
+
+By hand:
+
 ```bash
-# Edit emulator/harness.sv:
-$readmemh("../sw/simple/hello_world_ld.mem", instruction_memory);
+riscv64-unknown-elf-gcc -march=rv32im_zicsr -mabi=ilp32 -O2 -ffreestanding -nostdlib \
+    -Wall -Wextra -Tlink.ld -o my_prog.elf core_smoke.S my_prog.c
+riscv64-unknown-elf-objcopy -O binary my_prog.elf my_prog.bin
+python3 ../../scripts/hex_to_mem.py my_prog.bin my_prog.mem
 ```
 
-### 3. Rebuild and run
-```bash
-cd ../emulator
-make clean && make all
-make run
-```
+Programs that bring their own `_start` (`hello_world_ld.c`) are compiled without `core_smoke.S`.
 
-## Testing & Debugging
+## Memory layout (`link.ld`)
 
-### Analyze ELF structure
-```bash
-make analyze_ld
+| Region | Address | Content |
+|--------|---------|---------|
+| IMEM | `0x0000_0000`, 4 KB | `.text`, `.rodata`; the reset vector is `0x0` |
+| DMEM | `0x0000_1000`, 4 KB | `.data`, `.bss`, stack (grows down from `0x2000`) |
 
-# Output shows memory layout:
-# Idx Name    Size   VMA        LMA
-#  0 .text    0x96   0x00000000 0x00000000  ← Code at reset vector
-#  1 .rodata  0xd    0x00000098 0x00000098
-#  2 .sbss    0x1    0x00001000 0x000000a5
-```
+`.data` has its load address in IMEM; the startup must copy it. `core_smoke.S` does not, so keep
+globals zero-initialised there, or start from `hello_world_ld.c`.
 
-### View disassembly
-```bash
-riscv64-unknown-elf-objdump -d hello_world_ld.elf | head -50
-```
+## Run
 
-### Check section sizes
-```bash
-riscv64-unknown-elf-objdump -d hello_world_ld.elf
-```
+| What | Command |
+|------|---------|
+| Core only (emulator) | `make -C emulator smoke` or `make -C emulator run SIM_ARGS="+mem=../sw/simple/<name>.mem +trace"` |
+| Whole SoC | `make -C sw/simple run_soc_smoke` and `run_soc_irq` (use the SoC testbench) |
+| Debug over JTAG | [hw/debug/doc/debug_guide.md](../hw/debug/doc/debug_guide.md) |
 
-## Tools Required
+The emulator guide, including how the harness works and how to analyse waveforms, is in
+[emulator/README.md](../emulator/README.md).
 
-- **RISC-V GCC Toolchain** - `riscv64-unknown-elf-gcc`
-- **Python 3** - For `hex_to_mem.py` conversion
-- **Binutils** - For `objcopy`, `objdump`
+## Common errors
 
-## Extending Software
+| Error | Cause and fix |
+|-------|---------------|
+| `Missing riscv64-unknown-elf-gcc` | Install `gcc-riscv64-unknown-elf` and `binutils-riscv64-unknown-elf` |
+| `$readmem file not found` | The `.mem` file was not built (`make <name>.mem`) |
+| `undefined reference to main` | The program has no `main`, or `core_smoke.S` was not linked |
+| Image truncated to 4 KB | The program is larger than IMEM; reduce it |
+| Illegal instruction in the trace | Wrong `-march` (compressed or unsupported extension for the profile) |
 
-### Add a new program
+## See also
 
-1. Create source file: `sw/programs/my_test.c`
-2. Create Makefile in same directory
-3. Reference `sw/simple/Makefile` as template
-4. Build: `make my_test`
-5. Generate .mem: `make my_test.mem`
-6. Update emulator harness to load new .mem
-7. Test: `make emulator-run`
-
-### Add a benchmark
-
-1. Create `sw/benchmarks/benchmark_name.c`
-2. Ensure it uses only `-ffreestanding -nostdlib` features
-3. Add to `sw/benchmarks/Makefile`
-4. Build and test
-
-## Performance Tips
-
-- Use `-O2` for best performance
-- Use `-O3` for maximum optimization
-- Avoid `-g` when optimizing
-- Use `inline` for small functions
-- Avoid dynamic allocation (no malloc)
-- Use local variables instead of globals
-
-## Common Errors & Solutions
-
-| Error | Cause | Solution |
-|-------|-------|----------|
-| `riscv64-unknown-elf-gcc: not found` | Toolchain not installed | Install RISC-V GCC |
-| `undefined reference to 'main'` | main() not defined | Add main() to source |
-| `.mem` file not generated | Conversion failed | Check Python script |
-| `Program doesn't run` | Wrong .mem loaded | Verify harness.sv path |
-
-## See Also
-- [README.md](../README.md) - Main project README
-- [doc/BUILD.md](../doc/BUILD.md) - Build documentation
-- [simple/LINKER_SCRIPT_GUIDE.md](simple/LINKER_SCRIPT_GUIDE.md) - Linker script explanation
-- [../doc/BUILD.md](../doc/BUILD.md) - Repository build guide
+- [simple/LINKER_SCRIPT_GUIDE.md](simple/LINKER_SCRIPT_GUIDE.md) and [simple/QUICK_REFERENCE.md](simple/QUICK_REFERENCE.md)
+- [../doc/BUILD.md](../doc/BUILD.md)
