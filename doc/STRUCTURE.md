@@ -15,7 +15,7 @@ remain under each subsystem's `doc/` directory. Superseded reports belong in
 | `hw/core/` | CPU RTL, focused tests, and core specification |
 | `hw/system/` | Platform top, core complex, system controller, interrupt controller, debug monitor (link monitors, error flags, retirement history), and system tests |
 | `hw/interconnects/tilelink/` | TileLink package, interconnect, protocol profile, and generator |
-| `hw/memory/` | ROM, RAM, TCM, cache, and tests |
+| `hw/memory/` | ROM, RAM, scratch RAM, core-local TCM, cache, and tests |
 | `hw/peripherals/` | GPIO, timer, UART, and SPI RTL |
 | `hw/dma/` | TileLink DMA RTL, tests, and programming specification |
 | `hw/debug/` | JTAG transport, RISC-V debug module (halt, step, registers, system bus access) and the [debug guide](../hw/debug/doc/debug_guide.md) |

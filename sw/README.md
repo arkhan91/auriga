@@ -20,6 +20,9 @@ sw/
     |-- core_benchmark.c, core_perf_params.c, drystone_nostd.c   Timing loops
     |-- auriga_soc_smoke.c  One operation on every SoC device
     |-- auriga_soc_irq.c    Interrupt handlers and the interrupt controller
+    |-- auriga_soc_tcm.c    Core-local ITCM/DTCM: code copied to and run from the ITCM, stack in the DTCM
+    |-- link_tcm.ld         Linker script for it (ROM, main RAM, ITCM at 0x10000000, DTCM at 0x10010000)
+    |-- auriga_soc_tcm_prog.c  Program the debugger loads into the ITCM (tcm_prog.mem)
     `-- Makefile
 ```
 
@@ -32,6 +35,7 @@ cd sw/simple
 make core_smoke.mem hello_world_ld.mem   # RV32I smoke test, default emulator program
 make bench                               # core_benchmark, core_perf_params, drystone_nostd, sum_demo
 make soc_smoke.mem soc_irq.mem           # SoC firmware
+make soc_tcm.mem tcm_prog.mem            # core-local TCM firmware and the debugger-loaded ITCM program
 make help                                # all targets
 ```
 
@@ -71,12 +75,25 @@ globals zero-initialised there, or start from `hello_world_ld.c`.
 | What | Command |
 |------|---------|
 | Core only (emulator) | `make -C emulator smoke` or `make -C emulator run SIM_ARGS="+mem=../sw/simple/<name>.mem +trace"` |
-| Whole SoC | `make -C sw/simple run_soc_smoke` and `run_soc_irq` (use the SoC testbench) |
+| Whole SoC | `make -C sw/simple run_soc_smoke`, `run_soc_irq` and `run_soc_tcm` (use the SoC testbench) |
 | Debug over JTAG | [hw/debug/doc/debug_guide.md](../hw/debug/doc/debug_guide.md) |
 
 The emulator guide, including how the harness works and how to analyse waveforms, is in
 [emulator/README.md](../emulator/README.md).
 
+## Using the core-local TCMs
+
+The SoC can fit an instruction TCM at `0x1000_0000` and a data TCM at `0x1001_0000`
+(`CORE_ITCM_WORDS`, `CORE_DTCM_WORDS`; both are 0 by default, so firmware must not assume
+them). Code linked into section `.itcm` runs from the ITCM, data in `.dtcm` and the stack live
+in the DTCM. The addresses are `AURIGA_ITCM_BASE_ADDR`, `AURIGA_DTCM_BASE_ADDR` in
+`sw/include/auriga_soc_regs.h`. The reset vector is the boot ROM, so the ROM image must carry the
+ITCM code and copy it with ordinary stores before calling it: `link_tcm.ld` places the load
+image (`AT(...)` in the ROM) and `auriga_soc_tcm.c` shows the copy loop, the timing with
+`mcycle`, a function patched in the ITCM and run again (no `fence.i` needed), and byte/halfword
+accesses in the DTCM. DMA cannot fill a TCM; a JTAG debugger can (system bus access). Run it
+with `make -C hw/system/verilator_tb soc-tcm`; details and timing are in
+[hw/memory/doc/README.md](../hw/memory/doc/README.md).
 ## Common errors
 
 | Error | Cause and fix |

@@ -7,4 +7,5 @@ ram/rtl/auriga_rom_array.sv
 ram/rtl/tlul_ram.sv
 ram/rtl/tlul_rom.sv
 tcm/rtl/tlul_tcm.sv
+tcm/rtl/auriga_core_tcm.sv
 subsystem/rtl/auriga_memory_subsystem.sv

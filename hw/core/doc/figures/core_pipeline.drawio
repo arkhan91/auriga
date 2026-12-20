@@ -89,8 +89,8 @@
         <mxCell id="b28" value="&lt;span style='font-size:11px;color:#222222;'&gt;&lt;b&gt;pc + 4&lt;/b&gt;&lt;/span&gt;" style="rounded=1;arcSize=17;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1e88e5;strokeWidth=1.5;verticalAlign=middle;align=center;spacingLeft=8;spacingRight=8;spacingTop=2;spacingBottom=2;" vertex="1" parent="1">
           <mxGeometry x="180" y="274" width="80" height="34" as="geometry"/>
         </mxCell>
-        <mxCell id="b29" value="&lt;span style='font-size:11px;color:#222222;'&gt;&lt;b&gt;Instruction port&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#333333;font-family:Courier New;'&gt;inst_req_o   inst_addr_o&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#333333;font-family:Courier New;'&gt;inst_grnt_i inst_data_i inst_valid_i&lt;/span&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1e88e5;strokeWidth=1.5;verticalAlign=middle;align=center;spacingLeft=8;spacingRight=8;spacingTop=2;spacingBottom=2;" vertex="1" parent="1">
-          <mxGeometry x="52" y="398" width="236" height="58" as="geometry"/>
+        <mxCell id="b29" value="&lt;span style='font-size:11px;color:#222222;'&gt;&lt;b&gt;Instruction port&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#333333;font-family:Courier New;'&gt;inst_req_o   inst_addr_o&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#333333;font-family:Courier New;'&gt;inst_grnt_i inst_data_i inst_valid_i&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#444444;'&gt;answered by the ITCM or the bridge&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#444444;'&gt;(in auriga_core_complex)&lt;/span&gt;" style="rounded=1;arcSize=7;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1e88e5;strokeWidth=1.5;verticalAlign=middle;align=center;spacingLeft=8;spacingRight=8;spacingTop=2;spacingBottom=2;" vertex="1" parent="1">
+          <mxGeometry x="52" y="386" width="236" height="78" as="geometry"/>
         </mxCell>
         <mxCell id="t30" value="&lt;span style='font-size:9px;color:#444444;'&gt;fetch_accept = grant &amp;amp; valid&lt;/span&gt;" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;spacing=0;whiteSpace=nowrap;" vertex="1" parent="1">
           <mxGeometry x="120" y="324" width="164" height="17" as="geometry"/>
@@ -114,13 +114,13 @@
           <mxGeometry x="226" y="256" width="41" height="17" as="geometry"/>
         </mxCell>
         <mxCell id="e37" style="edgeStyle=none;html=1;rounded=0;strokeColor=#333333;strokeWidth=1.5;endArrow=block;endFill=1;endSize=4;startArrow=none;startFill=1;startSize=4;" edge="1" parent="1">
-          <mxGeometry relative="1" as="geometry"><mxPoint x="106" y="320" as="sourcePoint"/><mxPoint x="106" y="398" as="targetPoint"/></mxGeometry>
+          <mxGeometry relative="1" as="geometry"><mxPoint x="106" y="320" as="sourcePoint"/><mxPoint x="106" y="386" as="targetPoint"/></mxGeometry>
         </mxCell>
         <mxCell id="t38" value="&lt;span style='font-size:9px;color:#444444;'&gt;inst_addr_o&lt;/span&gt;" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;spacing=0;whiteSpace=nowrap;" vertex="1" parent="1">
-          <mxGeometry x="112" y="382" width="69" height="17" as="geometry"/>
+          <mxGeometry x="112" y="362" width="69" height="17" as="geometry"/>
         </mxCell>
         <mxCell id="e39" style="edgeStyle=none;html=1;rounded=0;strokeColor=#333333;strokeWidth=1.5;endArrow=block;endFill=1;endSize=4;startArrow=none;startFill=1;startSize=4;" edge="1" parent="1">
-          <mxGeometry relative="1" as="geometry"><mxPoint x="288" y="427" as="sourcePoint"/><mxPoint x="310" y="427" as="targetPoint"/></mxGeometry>
+          <mxGeometry relative="1" as="geometry"><mxPoint x="288" y="425" as="sourcePoint"/><mxPoint x="310" y="425" as="targetPoint"/></mxGeometry>
         </mxCell>
         <mxCell id="b40" value="&lt;span style='font-size:11px;color:#222222;'&gt;&lt;b&gt;core_regfile&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#444444;'&gt;x0..x31 (RV32E: x0..x15), x0 reads 0&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#444444;'&gt;2 read ports, 1 write port&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#444444;'&gt;debug GPR read / write port&lt;/span&gt;" style="rounded=1;arcSize=7;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#43a047;strokeWidth=1.5;verticalAlign=middle;align=center;spacingLeft=8;spacingRight=8;spacingTop=2;spacingBottom=2;" vertex="1" parent="1">
           <mxGeometry x="360" y="212" width="270" height="78" as="geometry"/>
@@ -209,8 +209,8 @@
         <mxCell id="b68" value="&lt;span style='font-size:11px;color:#222222;'&gt;&lt;b&gt;data request&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#333333;font-family:Courier New;'&gt;req addr wdata wstrb ren wen&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#444444;'&gt;issued for mem_sel in R2&lt;/span&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#8e24aa;strokeWidth=1.5;verticalAlign=middle;align=center;spacingLeft=8;spacingRight=8;spacingTop=2;spacingBottom=2;" vertex="1" parent="1">
           <mxGeometry x="1150" y="282" width="180" height="58" as="geometry"/>
         </mxCell>
-        <mxCell id="b69" value="&lt;span style='font-size:11px;color:#222222;'&gt;&lt;b&gt;Data port&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#333333;font-family:Courier New;'&gt;data_mem_*  req grnt rdata&lt;/span&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#8e24aa;strokeWidth=1.5;verticalAlign=middle;align=center;spacingLeft=8;spacingRight=8;spacingTop=2;spacingBottom=2;" vertex="1" parent="1">
-          <mxGeometry x="1150" y="356" width="180" height="50" as="geometry"/>
+        <mxCell id="b69" value="&lt;span style='font-size:11px;color:#222222;'&gt;&lt;b&gt;Data port&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#333333;font-family:Courier New;'&gt;data_mem_*  req grnt rdata&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#444444;'&gt;to the DTCM, ITCM, cache or bridge&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#444444;'&gt;(in auriga_core_complex)&lt;/span&gt;" style="rounded=1;arcSize=9;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#8e24aa;strokeWidth=1.5;verticalAlign=middle;align=center;spacingLeft=8;spacingRight=8;spacingTop=2;spacingBottom=2;" vertex="1" parent="1">
+          <mxGeometry x="1150" y="352" width="180" height="62" as="geometry"/>
         </mxCell>
         <mxCell id="b70" value="&lt;span style='font-size:11px;color:#222222;'&gt;&lt;b&gt;load align / extend&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style='font-size:9px;color:#444444;'&gt;LB LBU LH LHU LW&lt;/span&gt;" style="rounded=1;arcSize=11;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#8e24aa;strokeWidth=1.5;verticalAlign=middle;align=center;spacingLeft=8;spacingRight=8;spacingTop=2;spacingBottom=2;" vertex="1" parent="1">
           <mxGeometry x="1150" y="424" width="180" height="52" as="geometry"/>
@@ -225,10 +225,10 @@
           <mxGeometry relative="1" as="geometry"><mxPoint x="1240" y="264" as="sourcePoint"/><mxPoint x="1240" y="282" as="targetPoint"/></mxGeometry>
         </mxCell>
         <mxCell id="e74" style="edgeStyle=none;html=1;rounded=0;strokeColor=#333333;strokeWidth=1.5;endArrow=block;endFill=1;endSize=4;startArrow=none;startFill=1;startSize=4;" edge="1" parent="1">
-          <mxGeometry relative="1" as="geometry"><mxPoint x="1215" y="340" as="sourcePoint"/><mxPoint x="1215" y="356" as="targetPoint"/></mxGeometry>
+          <mxGeometry relative="1" as="geometry"><mxPoint x="1215" y="340" as="sourcePoint"/><mxPoint x="1215" y="352" as="targetPoint"/></mxGeometry>
         </mxCell>
         <mxCell id="e75" style="edgeStyle=none;html=1;rounded=0;strokeColor=#333333;strokeWidth=1.5;endArrow=block;endFill=1;endSize=4;startArrow=none;startFill=1;startSize=4;" edge="1" parent="1">
-          <mxGeometry relative="1" as="geometry"><mxPoint x="1265" y="406" as="sourcePoint"/><mxPoint x="1265" y="424" as="targetPoint"/></mxGeometry>
+          <mxGeometry relative="1" as="geometry"><mxPoint x="1265" y="414" as="sourcePoint"/><mxPoint x="1265" y="424" as="targetPoint"/></mxGeometry>
         </mxCell>
         <mxCell id="e76" style="edgeStyle=none;html=1;rounded=0;strokeColor=#333333;strokeWidth=1.5;endArrow=block;endFill=1;endSize=4;startArrow=none;startFill=1;startSize=4;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry"><mxPoint x="1330" y="450" as="sourcePoint"/><mxPoint x="1350" y="450" as="targetPoint"/></mxGeometry>

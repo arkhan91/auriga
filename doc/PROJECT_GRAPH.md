@@ -86,7 +86,7 @@ flowchart LR
     PLAT_TB --> PLAT["auriga_tlul_soc"]
     IMAGE --> SOC_TB["tb_auriga_soc<br/>+test=smoke / +test=irq"]
     SOC_TB --> SOC["auriga_soc"]
-    SOC --> ONCHIP["ROM / RAM / TCM, peripherals,<br/>DMA, interrupt controller"]
+    SOC --> ONCHIP["ROM / RAM / scratch RAM, peripherals,<br/>DMA, interrupt controller<br/>(core-local ITCM/DTCM inside the core complex)"]
     IMAGE --> CHIP_TB["tb_auriga_chip"]
     CHIP_TB --> CHIP["auriga_chip<br/>(pad vectors)"]
     CORE_TB["core testbenches and ISA tests"] --> CORE["core with testbench memories"]

@@ -55,6 +55,14 @@ package auriga_soc_map_pkg;
     localparam logic [31:0] DMA_CTRL_SIZE = 32'h00001000;
     localparam logic [31:0] DMA_CTRL_MASK = 32'hFFFFF000;
 
+    // Core-local memories: inside the core complex, not on the fabric (maximum window)
+    localparam logic [31:0] ITCM_BASE = 32'h10000000;
+    localparam logic [31:0] ITCM_SIZE = 32'h00010000;
+    localparam logic [31:0] ITCM_MASK = 32'hFFFF0000;
+    localparam logic [31:0] DTCM_BASE = 32'h10010000;
+    localparam logic [31:0] DTCM_SIZE = 32'h00010000;
+    localparam logic [31:0] DTCM_MASK = 32'hFFFF0000;
+
     // Window of external device `index`
     function automatic logic [31:0] device_base(input int unsigned index);
         case (index)

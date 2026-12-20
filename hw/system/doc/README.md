@@ -8,7 +8,7 @@ Status of everything here is simulation only.
 | Module | File | Role |
 | --- | --- | --- |
 | `auriga_tlul_soc` | [`rtl/auriga_tlul_soc.sv`](../rtl/auriga_tlul_soc.sv) | Platform: hosts, internal devices, crossbar; external device windows are inputs |
-| `auriga_core_complex` | [`rtl/auriga_core_complex.sv`](../rtl/auriga_core_complex.sv) | Core, TileLink bridge, optional data cache, JTAG debug (halt, step, registers, CSRs, system bus access host) |
+| `auriga_core_complex` | [`rtl/auriga_core_complex.sv`](../rtl/auriga_core_complex.sv) | Core, TileLink bridge, optional core-local ITCM/DTCM and data cache, JTAG debug (halt, step, registers, CSRs, system bus access host) |
 | `auriga_syscon` | [`rtl/auriga_syscon.sv`](../rtl/auriga_syscon.sv) | TileLink registers: reset, clock enable, cause, ID, scratch, software interrupt; forwards the debug monitor window |
 | `auriga_reset_ctrl` | [`rtl/auriga_reset_ctrl.sv`](../rtl/auriga_reset_ctrl.sv) | Reset synchronizer and software reset domains |
 | `auriga_irq_ctrl` | [`rtl/auriga_irq_ctrl.sv`](../rtl/auriga_irq_ctrl.sv) | PLIC-style interrupt controller |
@@ -24,6 +24,19 @@ the core can be halted, stepped and inspected; how, per block, is in the
 host as the **last** fabric host (`ENABLE_DEBUG_SBA`, default 1), `ENABLE_DEBUG_MONITOR` (default 1)
 can leave the monitor out, and `TRACE_DEPTH` (default 0)
 sizes the retirement history. `SOC_CONFIG.HOSTS` counts the debug host.
+
+## Core-local memories
+
+The memories that belong to the core are configured in `auriga_core_complex`, not in the
+memory subsystem: an instruction TCM (`ITCM_WORDS`, `ITCM_BASE`, `ITCM_INIT_FILE`), a data TCM
+(`DTCM_*`) and the data cache (`ENABLE_DCACHE`). Each port is routed by address: a TCM hit is
+answered inside the core complex (`auriga_core_tcm`) and never reaches the bridge or the
+crossbar; every other access takes the bridge, or the data cache on the data side. The
+platform and the SoC pass the sizes through as `CORE_ITCM_WORDS`, `CORE_DTCM_WORDS` (0 = not
+fitted, the default) and the init files; the windows come from the `core_local_memories`
+section of `auriga_soc.json`. The TCMs are not on the fabric: DMA cannot reach them, the
+JTAG system bus access can (through a debug port on each TCM), and the debug monitor does not see
+their accesses. Behaviour, timing, limits and tests are in [`hw/memory/doc/README.md`](../../memory/doc/README.md).
 
 ## Core configuration
 
@@ -63,7 +76,7 @@ running and stable before reset is released.
 | peripheral (`peripheral_reset_ni_o`) | with system | system reset, or `RESET_CTRL.PERIPHERAL_RESET_HOLD` |
 
 The system reset covers the interconnect, memories, DMA, the interrupt controller
-and the JTAG debug logic; the core reset covers the core and the data cache; the
+and the JTAG debug logic; the core reset covers the core, the core-local TCM control state (their contents are kept) and the data cache; the
 peripheral reset covers GPIO, timer, UART and SPI. The core's TileLink bridge follows the
 system reset and is only *flushed* by the core reset: a request already in the fabric is
 completed and its response is taken and dropped, because the interconnect and devices keep

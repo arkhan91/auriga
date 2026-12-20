@@ -220,6 +220,8 @@ def build_model(work: Path, args) -> Path:
     if args.trace:
         cmd.append("--trace")
     cmd += cmd_params
+    if args.dut == "soc-tcm":
+        cmd.append("-GUSE_TCM=1")
     if args.dut == "core":
         for name, value in args.overrides.items():
             cmd.append("-G%s=%d" % (name, value))
@@ -284,9 +286,11 @@ def main() -> int:
     parser.add_argument("--work-dir", type=Path, default=HERE / "work")
     parser.add_argument("--rtl-dir", type=Path, default=CORE / "rtl",
                         help="directory holding the core RTL (default: hw/core/rtl)")
-    parser.add_argument("--dut", choices=("core", "soc"), default="core",
+    parser.add_argument("--dut", choices=("core", "soc", "soc-tcm"), default="core",
                         help="core: core with an idealised memory model; "
-                             "soc: core inside auriga_tlul_soc with tlul_ram over TileLink")
+                             "soc: core inside auriga_tlul_soc with tlul_ram over TileLink; "
+                             "soc-tcm: the same SoC with the test running from the core-local "
+                             "ITCM (no bus access)")
     parser.add_argument("--suites", default="ui,um,au",
                         help="comma-separated: ui, um (riscv-tests) and au (Auriga directed tests)")
     parser.add_argument("--only", default="", help="comma-separated test names to run")
@@ -324,7 +328,7 @@ def main() -> int:
         args.cfg = profiles.resolve(args.profile, args.overrides, args.rv32e)
     except (ValueError, IndexError) as error:
         parser.error(str(error))
-    if args.dut == "soc" and args.overrides:
+    if args.dut != "core" and args.overrides:
         parser.error("--core-param applies to the core DUT only; the SoC takes --profile and --rv32e")
     if args.cfg["RV32E_EN"] != int(args.rv32e) and "RV32E_EN" not in args.overrides:
         parser.error("inconsistent RV32E selection")
@@ -341,7 +345,7 @@ def main() -> int:
 
     only = {n for n in args.only.split(",") if n}
     excluded = dict(EXCLUDED)
-    if args.dut == "soc":
+    if args.dut != "core":
         excluded.update(CORE_ONLY)
     entries = [e for e in discover(tests_dir, args.suites.split(","), only, args.cfg) if e[1] not in excluded]
     skipped = sorted(excluded) if not only else []
@@ -359,7 +363,7 @@ def main() -> int:
         return 0
     model = build_model(work, args)
     # The SoC memory has its own fixed bus latency; per-port wait states do not apply.
-    waits = [(0, 0)] if args.dut == "soc" else parse_waits(args.waits)
+    waits = [(0, 0)] if args.dut != "core" else parse_waits(args.waits)
 
     jobs = [(t, w) for w in waits for t in tests]
     results = []
@@ -381,7 +385,7 @@ def main() -> int:
     for wait in waits:
         subset = [r for r in results if (r["iwait"], r["dwait"]) == wait]
         passed = [r for r in subset if r["status"] == "PASS"]
-        label = "SoC bus" if args.dut == "soc" else "memory wait states iwait<=%d dwait<=%d" % wait
+        label = {"soc": "SoC bus", "soc-tcm": "SoC core-local ITCM"}.get(args.dut) or "memory wait states iwait<=%d dwait<=%d" % wait
         print("\n%s: %d/%d passed" % (label, len(passed), len(subset)))
         for r in subset:
             if r["status"] != "PASS":

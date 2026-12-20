@@ -65,10 +65,12 @@
   <text x="105.0" y="307.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">program counter</text>
   <rect x="180" y="274" width="80" height="34" rx="6" fill="#ffffff" stroke="#1e88e5" stroke-width="1.5"/>
   <text x="220.0" y="294.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">pc + 4</text>
-  <rect x="52" y="398" width="236" height="58" rx="6" fill="#ffffff" stroke="#1e88e5" stroke-width="1.5"/>
-  <text x="170.0" y="417.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Instruction port</text>
-  <text x="170.0" y="430.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">inst_req_o   inst_addr_o</text>
-  <text x="170.0" y="443.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">inst_grnt_i inst_data_i inst_valid_i</text>
+  <rect x="52" y="386" width="236" height="78" rx="6" fill="#ffffff" stroke="#1e88e5" stroke-width="1.5"/>
+  <text x="170.0" y="402.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Instruction port</text>
+  <text x="170.0" y="415.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">inst_req_o   inst_addr_o</text>
+  <text x="170.0" y="428.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">inst_grnt_i inst_data_i inst_valid_i</text>
+  <text x="170.0" y="441.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">answered by the ITCM or the bridge</text>
+  <text x="170.0" y="454.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">(in auriga_core_complex)</text>
   <text x="120" y="334" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">fetch_accept = grant &amp; valid</text>
   <text x="120" y="347" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">&amp; !stall &amp; !flush; a stall holds</text>
   <text x="120" y="360" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">pc_q and the fetch register</text>
@@ -76,9 +78,9 @@
   <polyline points="150,297 180,297" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="220,274 220,256" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <text x="226" y="266" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">pc + 4</text>
-  <polyline points="106,320 106,398" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <text x="112" y="392" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">inst_addr_o</text>
-  <polyline points="288,427 310,427" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
+  <polyline points="106,320 106,386" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
+  <text x="112" y="372" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">inst_addr_o</text>
+  <polyline points="288,425 310,425" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <rect x="360" y="212" width="270" height="78" rx="6" fill="#ffffff" stroke="#43a047" stroke-width="1.5"/>
   <text x="495.0" y="235.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">core_regfile</text>
   <text x="495.0" y="248.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">x0..x31 (RV32E: x0..x15), x0 reads 0</text>
@@ -138,17 +140,19 @@
   <text x="1240.0" y="301.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">data request</text>
   <text x="1240.0" y="314.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">req addr wdata wstrb ren wen</text>
   <text x="1240.0" y="327.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">issued for mem_sel in R2</text>
-  <rect x="1150" y="356" width="180" height="50" rx="6" fill="#ffffff" stroke="#8e24aa" stroke-width="1.5"/>
-  <text x="1240.0" y="378.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Data port</text>
-  <text x="1240.0" y="391.0" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">data_mem_*  req grnt rdata</text>
+  <rect x="1150" y="352" width="180" height="62" rx="6" fill="#ffffff" stroke="#8e24aa" stroke-width="1.5"/>
+  <text x="1240.0" y="367.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Data port</text>
+  <text x="1240.0" y="380.0" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">data_mem_*  req grnt rdata</text>
+  <text x="1240.0" y="393.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">to the DTCM, ITCM, cache or bridge</text>
+  <text x="1240.0" y="406.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">(in auriga_core_complex)</text>
   <rect x="1150" y="424" width="180" height="52" rx="6" fill="#ffffff" stroke="#8e24aa" stroke-width="1.5"/>
   <text x="1240.0" y="447.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">load align / extend</text>
   <text x="1240.0" y="460.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">LB LBU LH LHU LW</text>
   <polyline points="1130,238 1150,238" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1130,311 1150,311" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1240,264 1240,282" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <polyline points="1215,340 1215,356" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <polyline points="1265,406 1265,424" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
+  <polyline points="1215,340 1215,352" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
+  <polyline points="1265,414 1265,424" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1330,450 1350,450" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <rect x="1397" y="212" width="96" height="82" rx="6" fill="#ffffff" stroke="#d81b60" stroke-width="1.5"/>
   <text x="1445.0" y="237.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">capture</text>

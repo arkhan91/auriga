@@ -2,7 +2,7 @@
   "schema_version": 2,
   "soc": {
     "name": "auriga",
-    "description": "Auriga RV32IM SoC: CPU, DMA, boot ROM, RAM, TCM, GPIO, timer, UART and SPI on a TileLink-UL crossbar.",
+    "description": "Auriga RV32IM SoC: CPU with optional core-local ITCM and DTCM, DMA, boot ROM, RAM, scratch TCM, GPIO, timer, UART and SPI on a TileLink-UL crossbar.",
     "version": "1.0.0",
     "clock": {
       "port": "clk_i",
@@ -95,7 +95,7 @@
       "module": "tlul_tcm",
       "instance": "u_tcm",
       "tilelink": {"request_port": "host_i", "response_port": "device_o"},
-      "description": "Tightly coupled memory",
+      "description": "Scratch RAM on the bus (called TCM for historical reasons; reached through the crossbar like any device. The core-local TCMs are itcm and dtcm below)",
       "base": "0x00002000",
       "size": "0x1000"
     },
@@ -148,6 +148,22 @@
       "base": "0x40004000",
       "size": "0x1000",
       "register_map": "../../dma/data/dma_regs.json"
+    }
+  ],
+  "core_local_memories": [
+    {
+      "name": "itcm",
+      "description": "Instruction tightly coupled memory (core and JTAG access only; not on the fabric)",
+      "base": "0x10000000",
+      "size": "0x10000",
+      "instruction_fetch": true
+    },
+    {
+      "name": "dtcm",
+      "description": "Data tightly coupled memory (core and JTAG access only; not on the fabric)",
+      "base": "0x10010000",
+      "size": "0x10000",
+      "instruction_fetch": false
     }
   ],
   "irqs": [

@@ -30,11 +30,11 @@ auriga_asic_wrapper      auriga-impl asic/rtl     pad cells, supply pads only (s
     |-- auriga_io_mux                             which function drives each pad
     `-- auriga_soc                                slots and interrupt numbers
         |-- auriga_tlul_soc  (hw/system)          platform: policy and composition
-        |   |-- auriga_core_complex               core, bridge, dcache, JTAG
+        |   |-- auriga_core_complex               core, bridge, ITCM/DTCM (optional), dcache, JTAG
         |   |-- auriga_syscon + auriga_reset_ctrl slot 0
         |   |-- auriga_irq_ctrl                   slot 1
         |   `-- tlul_interconnect                 crossbar
-        |-- auriga_memory_subsystem               boot ROM, main RAM, TCM
+        |-- auriga_memory_subsystem               boot ROM, main RAM, scratch RAM ("TCM")
         |-- auriga_peripheral_subsystem           GPIO, timer, UART, SPI
         `-- tlul_dma
 ```
@@ -143,7 +143,7 @@ Exact repository targets:
 make -C hw/memory/verilator_tb test      # fabric, memories, adapter, generator
 make -C hw/dma/verilator_tb test
 make -C hw/system/verilator_tb test      # syscon, irq ctrl, platform, soc-smoke, soc-irq, chip pad vectors, JTAG, generated files
-make -C hw/core/verify isa isa-soc       # when the core or bridge changed
+make -C hw/core/verify isa isa-soc isa-tcm   # when the core, bridge or core-local TCM changed
 ```
 
 Firmware images come from `sw/simple` (`soc_smoke.mem`, `soc_irq.mem`) and need

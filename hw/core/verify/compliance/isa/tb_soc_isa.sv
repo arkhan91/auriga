@@ -10,9 +10,15 @@
 //
 // Plusargs: +firmware=<file> +tohost=<hex> [+maxcyc=<n>]
 // Completion protocol: a store to `tohost` of 1 passes; (n << 1) | 1 fails case n.
+//
+// USE_TCM = 1 moves the program: the 64 KiB memory becomes the core-local ITCM at address 0
+// (inside the core complex), so instruction fetches and every load and store of the test
+// are served by auriga_core_tcm and never reach the bus. The completion store is then
+// watched on the core's data port instead of on the bus.
 module tb_soc_isa #(
     parameter int PROFILE  = core_pkg::PROFILE_PERFORMANCE,
-    parameter int RV32E_EN = 0
+    parameter int RV32E_EN = 0,
+    parameter bit USE_TCM  = 1'b0
 );
     import tlul_pkg::*;
 
@@ -42,7 +48,9 @@ module tb_soc_isa #(
         .NUM_DEVICES(1),
         .NUM_IRQ_SOURCES(1),
         .CORE_PROFILE(PROFILE),
-        .CORE_RV32E_EN(RV32E_EN)
+        .CORE_RV32E_EN(RV32E_EN),
+        .CORE_ITCM_WORDS(USE_TCM ? RAM_WORDS : 0),
+        .CORE_ITCM_BASE(32'h0000_0000)
     ) u_soc (
         .clk_i(clk),
         .arst_ni(arst_n),
@@ -92,16 +100,45 @@ module tb_soc_isa #(
             $fatal(1, "ISA_ERROR +tohost=<hex address> is required");
         if (!$value$plusargs("maxcyc=%d", max_cycles))
             max_cycles = 400000;
-        $readmemh(firmware, u_ram.gen_ram.u_array.mem);
+        if (!USE_TCM) $readmemh(firmware, u_ram.gen_ram.u_array.mem);
 
         repeat (5) @(posedge clk);
         @(negedge clk);
         arst_n = 1'b1;
     end
 
+    // The test image goes into the ITCM when it is the program memory
+    if (USE_TCM) begin : gen_tcm_image
+        initial begin
+            #1;
+            $readmemh(firmware, u_soc.u_core_complex.gen_itcm.u_itcm.u_array.mem);
+        end
+    end
+
+    // Completion store: seen on the bus, or on the core's data port when the ITCM holds the test
+    logic        done_store;
+    logic [31:0] done_address;
+    logic [31:0] done_data;
+    always_comb begin
+        if (USE_TCM) begin
+            done_store = u_soc.u_core_complex.data_req && u_soc.u_core_complex.data_write &&
+                         u_soc.u_core_complex.data_grant;
+            done_address = u_soc.u_core_complex.data_addr;
+            done_data = u_soc.u_core_complex.data_wdata;
+        end else begin
+            done_store = device_host_o[0].a_valid && device_host_i[0].a_ready &&
+                         device_host_o[0].a.opcode != TL_A_GET;
+            done_address = device_host_o[0].a.address;
+            done_data = device_host_o[0].a.data;
+        end
+    end
+
     always @(posedge clk) begin
         if (arst_n) begin
             cycle_q <= cycle_q + 1;
+            if (USE_TCM && device_host_o[0].a_valid)
+                $fatal(1, "ISA_ERROR bus access to %08x while the test runs from the ITCM",
+                       device_host_o[0].a.address);
             if (instruction_access_error)
                 $fatal(1, "ISA_ERROR instruction access denied at pc %08x",
                        u_soc.u_core_complex.u_core.inst_addr_o);
@@ -109,16 +146,14 @@ module tb_soc_isa #(
                 $fatal(1, "ISA_ERROR data access denied at %08x",
                        u_soc.u_core_complex.u_core.data_mem_addr_o);
 
-            if (device_host_o[0].a_valid && device_host_i[0].a_ready &&
-                device_host_o[0].a.opcode != TL_A_GET &&
-                {device_host_o[0].a.address[31:2], 2'b00} == tohost_addr) begin
-                if (device_host_o[0].a.data == 32'd1) begin
+            if (done_store && {done_address[31:2], 2'b00} == tohost_addr) begin
+                if (done_data == 32'd1) begin
                     $display("ISA_PASS cycles=%0d", cycle_q);
                     $finish;
                 end else begin
                     $display("ISA_FAIL testnum=%0d tohost=%08x cycles=%0d",
-                             device_host_o[0].a.data >> 1, device_host_o[0].a.data, cycle_q);
-                    $fatal(1, "ISA test case %0d failed", device_host_o[0].a.data >> 1);
+                             done_data >> 1, done_data, cycle_q);
+                    $fatal(1, "ISA test case %0d failed", done_data >> 1);
                 end
             end
             if (cycle_q >= max_cycles) begin

@@ -12,7 +12,7 @@ One JTAG port reaches the whole SoC. Three mechanisms cooperate:
 | Mechanism | Reaches | Needs the core halted? |
 | --- | --- | --- |
 | **Hart control** (abstract commands) | Core: halt, resume, single-step, `x0`-`x31`, CSRs, `dpc`, `dcsr`, EBREAK-to-debug | Register access: yes |
-| **System bus access** (SBA) | Every address of the SoC: boot ROM, RAM, TCM, GPIO, timer, UART, SPI, DMA, interrupt controller, system controller | No |
+| **System bus access** (SBA) | Every address of the SoC: boot ROM, RAM, scratch TCM, the core-local ITCM and DTCM (when fitted), GPIO, timer, UART, SPI, DMA, interrupt controller, system controller | No |
 | **Debug monitor** (read through SBA) | Per-host and per-device traffic counters, last/first-denied access, hung-request detection, core error flags, history of the last retired instructions | No |
 
 ```mermaid
@@ -20,10 +20,13 @@ flowchart LR
     JTAG["JTAG pins"] --> TAP["riscv_debug_tap<br/>TAP + DTM"]
     TAP -- "DMI" --> DM["riscv_debug_module"]
     DM -- "halt, resume, step,<br/>GPR, CSR, ebreakm" --> CORE["core"]
-    DM -- "TileLink host 3" --> XBAR["tlul_interconnect"]
+    DM -- "TileLink host 3" --> ROUTE{{"address in a<br/>core-local TCM?"}}
+    ROUTE -- "no" --> XBAR["tlul_interconnect"]
+    ROUTE -- "yes" --> TCM["ITCM / DTCM<br/>(debug port)"]
     CORE -- "hosts 0, 1" --> XBAR
+    CORE <--> TCM
     DMA["tlul_dma"] -- "host 2" --> XBAR
-    XBAR --> DEV["ROM, RAM, TCM, GPIO, timer,<br/>UART, SPI, DMA regs,<br/>syscon, irq_ctrl"]
+    XBAR --> DEV["ROM, RAM, scratch TCM, GPIO, timer,<br/>UART, SPI, DMA regs,<br/>syscon, irq_ctrl"]
     XBAR -. "observed" .-> MON["auriga_debug_monitor"]
     CORE -. "trace port" .-> MON
     MON -- "registers in the<br/>syscon window" --> DEV
@@ -43,7 +46,8 @@ handshake). Debug access is unauthenticated.
 | System controller | Read `STATUS` (reset state, debug halt, software interrupt), `RESET_CAUSE`, `SOC_CONFIG`; write `SW_IRQ`, `SCRATCH*`, `RESET_CTRL` to force a reset or a software interrupt | SBA at `0xF000_0000` |
 | Reset controller | Read the three reset states in syscon `STATUS`; hold the peripherals in reset with `RESET_CTRL.PERIPHERAL_RESET_HOLD` | SBA |
 | Interrupt controller | Read `PENDING`, `ENABLE`, `ACTIVE`, `THRESHOLD`, priorities; pend a source with `PENDING_SET`. **Reading `CLAIM` claims a source: avoid it unless you mean to** | SBA at `0xF000_1000` |
-| Boot ROM, RAM, TCM | Read and write memory without halting the core (ROM is read-only) | SBA at `0x0000_0000`, `0x0000_1000`, `0x0000_2000`; the data cache is not coherent with SBA |
+| Boot ROM, RAM, scratch TCM | Read and write memory without halting the core (ROM is read-only) | SBA at `0x0000_0000`, `0x0000_1000`, `0x0000_2000`; the data cache is not coherent with SBA |
+| Core-local ITCM, DTCM (when fitted) | Load code into the ITCM, read and write the DTCM, without halting the core; halt, set `dpc` into the ITCM and single-step there | SBA at `0x1000_0000` (ITCM) and `0x1001_0000` (DTCM), fitted size only (anything above is unmapped and denied). These accesses stay inside the core complex, so the **debug monitor does not count them** (they are not on the fabric). Example: [`hw/auriga/tb/tb_auriga_soc_tcm_debug.sv`](../../auriga/tb/tb_auriga_soc_tcm_debug.sv) |
 | GPIO, timer, UART, SPI | Read every register, drive GPIO outputs, start a UART/SPI transfer | SBA at `0x4000_0000`...`0x4000_3000`; register maps in each block's spec |
 | DMA | Read/write `SRC`, `DST`, `LENGTH`, `CTRL`, `STATUS`; watch its host port in the host monitor | SBA at `0x4000_4000`; host 2 monitor |
 | Interconnect | Per-host and per-device counters, last request, first denied request, outstanding-request age, longest latency | [Debug monitor](#debug-monitor) |

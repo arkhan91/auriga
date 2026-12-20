@@ -32,7 +32,9 @@ their own repository, not here.
   belong to the implementation.
 - Optionally its own **`auriga_ram_array`** with the same module name, parameters
   and ports as the behavioral one, listed instead of `memory_sim.f`. Macro
-  contents cannot be preloaded.
+  contents cannot be preloaded. The core-local TCMs (`auriga_core_tcm`, off by default) use
+  the same primitive, once per fitted TCM with `DEPTH` = the TCM word count, so the Sky130
+  array (1024 words, no init file) limits a TCM there to 1024 words.
 - Constraints, floorplan, tool configuration and run outputs.
 
 An implementation filelist therefore lists the design lists (the ones

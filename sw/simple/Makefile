@@ -37,7 +37,7 @@ LDFLAGS_LD = -Tlink.ld -nodefaultlibs
 # ============================================
 # Default target
 # ============================================
-.PHONY: all clean run_simple run_ld run_smoke run_soc_smoke run_soc_irq help check_toolchain bench
+.PHONY: all clean run_simple run_ld run_smoke run_soc_smoke run_soc_irq run_soc_tcm help check_toolchain bench
 
 all: check_toolchain hello_simple hello_ld
 	@echo "✓ Build complete"
@@ -55,6 +55,7 @@ help:
 	@echo "  make run_smoke     - Check an RV32I C program in the emulator"
 	@echo "  make run_soc_smoke - Build and run the integrated SoC peripheral/DMA firmware"
 	@echo "  make run_soc_irq   - Build and run the SoC interrupt firmware"
+	@echo "  make run_soc_tcm   - Build and run the core-local ITCM/DTCM firmware"
 	@echo "  make mem_simple    - Generate .mem file (simple)"
 	@echo "  make mem_ld        - Generate .mem file (linker script)"
 	@echo "  make bench         - Build the core_benchmark, core_perf_params, drystone_nostd and sum_demo .mem files"
@@ -154,11 +155,36 @@ soc_irq.bin: soc_irq.elf
 soc_irq.mem: soc_irq.bin $(HEX2MEM)
 	python3 $(HEX2MEM) $< $@
 
+# Core-local TCM firmware: code linked for the ITCM is stored in the ROM image and copied
+# at start-up (link_tcm.ld). Needs Zicsr for the cycle counter.
+soc_tcm.elf: core_smoke.S auriga_soc_tcm.c link_tcm.ld ../include/auriga_soc_regs.h | check_toolchain
+	@echo "[TCM] Building core-local TCM firmware..."
+	$(CC) $(CFLAGS) -mno-relax -Tlink_tcm.ld -I../include -o $@ core_smoke.S auriga_soc_tcm.c
+
+soc_tcm.bin: soc_tcm.elf
+	$(OBJCOPY) -O binary $< $@
+
+soc_tcm.mem: soc_tcm.bin $(HEX2MEM)
+	python3 $(HEX2MEM) $< $@
+
+# Program the debugger loads into the ITCM (tb_auriga_soc_tcm_debug.sv); linked at the ITCM base.
+tcm_prog.elf: auriga_soc_tcm_prog.c ../include/auriga_soc_regs.h | check_toolchain
+	$(CC) $(CFLAGS) -mno-relax -nostartfiles -Wl,-Ttext=0x10000000 -I../include -o $@ $<
+
+tcm_prog.bin: tcm_prog.elf
+	$(OBJCOPY) -O binary $< $@
+
+tcm_prog.mem: tcm_prog.bin $(HEX2MEM)
+	python3 $(HEX2MEM) $< $@
+
 run_soc_smoke: check_toolchain soc_smoke.mem
 	$(MAKE) -C ../../hw/system/verilator_tb soc-smoke
 
 run_soc_irq: check_toolchain soc_irq.mem
 	$(MAKE) -C ../../hw/system/verilator_tb soc-irq
+
+run_soc_tcm: check_toolchain soc_tcm.mem
+	$(MAKE) -C ../../hw/system/verilator_tb soc-tcm
 
 run_smoke: check_toolchain core_smoke.mem
 	$(MAKE) -C ../../emulator clean all SIM_ARGS=+riscv_smoke
@@ -210,6 +236,8 @@ clean:
 	rm -f core_smoke.elf core_smoke.bin core_smoke.mem
 	rm -f soc_smoke.elf soc_smoke.bin soc_smoke.mem
 	rm -f soc_irq.elf soc_irq.bin soc_irq.mem
+	rm -f soc_tcm.elf soc_tcm.bin soc_tcm.mem
+	rm -f tcm_prog.elf tcm_prog.bin tcm_prog.mem
 	rm -f $(foreach b,$(BENCHMARKS),$(b).elf $(b).bin $(b).mem)
 	@echo "✓ Clean complete"
 

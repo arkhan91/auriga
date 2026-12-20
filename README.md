@@ -162,7 +162,7 @@ auriga/
 │   ├── debug/jtag/        # JTAG transport and RISC-V debug module
 │   ├── dma/              # TileLink DMA
 │   ├── interconnects/tilelink/ # TileLink-UL package, crossbar, register adapter, core bridge
-│   ├── memory/           # TileLink RAM, ROM, TCM, cache, memory subsystem
+│   ├── memory/           # TileLink RAM, ROM, core-local TCM, cache, memory subsystem
 │   ├── peripherals/      # GPIO, timer, UART, SPI master, peripheral subsystem
 │   └── system/           # Platform top, core complex, system controller, interrupt controller
 ├── (implementation)       # ASIC/FPGA flows live in the separate auriga-impl repository,

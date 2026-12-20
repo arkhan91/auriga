@@ -7,7 +7,7 @@ interrupts) this tool can produce:
   * a TileLink-UL crossbar wrapper with named master/device ports,
   * a SystemVerilog address-map package (device windows and indices, interrupt
     numbers) that RTL imports instead of hard-coding addresses,
-  * a C header with device base addresses, register offsets and interrupt numbers,
+  * a C header with device base addresses, register offsets and interrupt numbers\n    (and the windows of core-local memories, which are not on the fabric),
   * a Markdown address-map document.
 
 All outputs are deterministic. `--check` compares them with the files on disk so
@@ -230,6 +230,40 @@ def validate_configuration(config: Any) -> None:
             if not isinstance(register.get("access"), str) or not register["access"]:
                 raise ConfigurationError(f"{register_prefix}.access must be a non-empty string")
 
+    if "core_local_memories" in config:
+        if schema == 1:
+            raise ConfigurationError("core_local_memories requires schema_version 2")
+        local = config["core_local_memories"]
+        if not isinstance(local, list):
+            raise ConfigurationError("core_local_memories must be an array")
+        local_names: set[str] = set()
+        for index, memory in enumerate(local):
+            prefix = f"core_local_memories[{index}]"
+            if not isinstance(memory, dict):
+                raise ConfigurationError(f"{prefix} must be a JSON object")
+            name = _identifier(memory.get("name"), f"{prefix}.name")
+            if name in local_names or name in {slave["name"] for slave in config["slaves"]}:
+                raise ConfigurationError(f"{prefix}.name {name!r} is already used by a device")
+            local_names.add(name)
+            if not isinstance(memory.get("description", ""), str):
+                raise ConfigurationError(f"{prefix}.description must be a string")
+            base = _address(memory.get("base"), f"{prefix}.base")
+            size = _address(memory.get("size"), f"{prefix}.size")
+            if size < 8 or size & (size - 1):
+                raise ConfigurationError(f"{prefix}.size must be a power of two of at least 8 bytes")
+            if base % size:
+                raise ConfigurationError(f"{prefix}.base must be aligned to its size")
+            if base + size > MAX_ADDRESS:
+                raise ConfigurationError(f"{prefix} address range extends beyond 0xffffffff")
+            if not isinstance(memory.get("instruction_fetch", False), bool):
+                raise ConfigurationError(f"{prefix}.instruction_fetch must be true or false")
+            for other_base, other_end, other_name in regions:
+                if base < other_end and other_base < base + size:
+                    raise ConfigurationError(
+                        f"core-local memory {name!r} overlaps address range for {other_name!r}"
+                    )
+            regions.append((base, base + size, name))
+
     if "irqs" in config:
         irqs = config["irqs"]
         if not isinstance(irqs, list):
@@ -271,6 +305,9 @@ def external_slaves(config: dict[str, Any]) -> list[dict[str, Any]]:
 
 def internal_slaves(config: dict[str, Any]) -> list[dict[str, Any]]:
     return [slave for slave in config["slaves"] if slave.get("internal")]
+
+def core_local_memories(config: dict[str, Any]) -> list[dict[str, Any]]:
+    return list(config.get("core_local_memories", []))
 
 
 def render_fabric(config: dict[str, Any]) -> str:
@@ -428,6 +465,20 @@ def render_package(config: dict[str, Any]) -> str:
             )
         )
 
+    local = core_local_memories(config)
+    if local:
+        lines.extend(("", "    // Core-local memories: inside the core complex, not on the fabric (maximum window)"))
+        for memory in local:
+            base, size, mask = window(memory)
+            prefix = _c_identifier(memory["name"])
+            lines.extend(
+                (
+                    f"    localparam logic [31:0] {claim(prefix + '_BASE')} = {_hex(base)};",
+                    f"    localparam logic [31:0] {claim(prefix + '_SIZE')} = {_hex(size)};",
+                    f"    localparam logic [31:0] {claim(prefix + '_MASK')} = {_hex(mask)};",
+                )
+            )
+
     lines.extend(
         (
             "",
@@ -519,6 +570,17 @@ def render_driver_header(config: dict[str, Any]) -> str:
         definitions.extend(_register_macros(slave, prefix, index))
         emit(definitions)
 
+    for index, memory in enumerate(core_local_memories(config)):
+        prefix = f"{soc_prefix}_{_c_identifier(memory['name'])}"
+        base = _address(memory["base"], f"core_local_memories[{index}].base")
+        size = _address(memory["size"], f"core_local_memories[{index}].size")
+        emit(
+            [
+                (f"{prefix}_BASE_ADDR", f"UINT32_C(0x{base:08X})"),
+                (f"{prefix}_SIZE", f"UINT32_C(0x{size:08X})"),
+            ]
+        )
+
     irqs = config.get("irqs", [])
     if irqs:
         sourced = [irq for irq in irqs if "id" in irq]
@@ -584,6 +646,32 @@ def render_markdown(config: dict[str, Any]) -> str:
             f"| {index} | `{slave['name']}` | `0x{base:08X}` | `0x{base + size - 1:08X}` | "
             f"{size_text} | `0x{MAX_ADDRESS - size:08X}` | `{slave['module']}` | {kind} |"
         )
+
+    local = core_local_memories(config)
+    if local:
+        lines.extend(
+            (
+                "",
+                "## Core-local memories",
+                "",
+                "Tightly coupled memories inside the core complex. They are not on the fabric: "
+                "the core reaches them, and so does the JTAG system bus access (DMA does not). "
+                "The window is the largest size the address map reserves; the memory fitted "
+                "is set by the `CORE_*TCM_WORDS` parameters of `auriga_soc` (0 = not present).",
+                "",
+                "| Memory | Base | Last byte | Window | Core access | Description |",
+                "| --- | --- | --- | --- | --- | --- |",
+            )
+        )
+        for memory in local:
+            base = _address(memory["base"], f"{memory['name']}.base")
+            size = _address(memory["size"], f"{memory['name']}.size")
+            size_text = f"{size // 1024} KiB" if size >= 1024 else f"{size} B"
+            access = "instruction fetch, load, store" if memory.get("instruction_fetch") else "load, store"
+            lines.append(
+                f"| `{memory['name']}` | `0x{base:08X}` | `0x{base + size - 1:08X}` | {size_text} | "
+                f"{access} | {memory.get('description', '')} |"
+            )
 
     irqs = config.get("irqs", [])
     if irqs:

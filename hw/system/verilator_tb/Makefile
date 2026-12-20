@@ -10,7 +10,10 @@
 #   soc-smoke           full SoC: one operation on every device
 #   soc-irq             full SoC: DMA, timer and software interrupts through the
 #                       interrupt controller and the core's trap logic
-#   chip-smoke          the chip on its pad vectors (pin-function mux, no pad cells)
+#   soc-tcm             full SoC with the core-local ITCM and DTCM fitted: code copied to and run
+#                       from the ITCM, data and stack in the DTCM, timed against the bus
+#   soc-tcm-debug       the TCMs debugged over JTAG: the debugger loads and reads them through
+#                       system bus access, single-steps in the ITCM and runs a program from it\n#   chip-smoke          the chip on its pad vectors (pin-function mux, no pad cells)
 #   jtag-debug-test     JTAG debug module on the core: halt, resume, single-step, ebreak,
 #                       register/CSR access and system bus access (standard DMI addresses)
 #   soc-debug-test      full SoC debugged over JTAG: system bus access to peripherals,
@@ -34,6 +37,8 @@ SW := ../../../sw/simple
 CORE_SMOKE_MEM := $(SW)/core_smoke.mem
 SOC_SMOKE_MEM := $(SW)/soc_smoke.mem
 SOC_IRQ_MEM := $(SW)/soc_irq.mem
+SOC_TCM_MEM := $(SW)/soc_tcm.mem
+TCM_PROG_MEM := $(SW)/tcm_prog.mem
 GENERATOR := ../../../tools/tilelink_soc_generator/generate_tilelink_soc.py
 SOC_JSON := $(HW)/auriga/data/auriga_soc.json
 GEN_ARGS := --package $(HW)/auriga/rtl/auriga_soc_map_pkg.sv \
@@ -41,11 +46,11 @@ GEN_ARGS := --package $(HW)/auriga/rtl/auriga_soc_map_pkg.sv \
 	--doc $(HW)/auriga/doc/address_map.md
 
 .PHONY: all test clean generate check-generated syscon-test irq-ctrl-test \
-	platform-smoke soc-smoke soc-irq chip-smoke jtag-debug-test soc-debug-test
+	platform-smoke soc-smoke soc-irq soc-tcm soc-tcm-debug chip-smoke jtag-debug-test soc-debug-test
 
 all: test
 
-test: syscon-test irq-ctrl-test platform-smoke soc-smoke soc-irq \
+test: syscon-test irq-ctrl-test platform-smoke soc-smoke soc-irq soc-tcm soc-tcm-debug \
 	chip-smoke jtag-debug-test soc-debug-test check-generated
 
 generate:
@@ -84,6 +89,19 @@ soc-irq: $(SOC_IRQ_MEM) $(BUILD_DIR)/soc/Vtb_auriga_soc
 $(BUILD_DIR)/soc/Vtb_auriga_soc:
 	$(call build_tb,soc,tb_auriga_soc,$(AURIGA_FILES) $(HW)/auriga/tb/tb_auriga_soc.sv)
 
+soc-tcm: $(SOC_TCM_MEM)
+	$(call build_tb,soc_tcm,tb_auriga_soc_tcm,$(AURIGA_FILES) $(HW)/auriga/tb/tb_auriga_soc_tcm.sv)
+	cd $(BUILD_DIR)/soc_tcm && ./Vtb_auriga_soc_tcm +firmware=$(abspath $(SOC_TCM_MEM))
+	$(call build_tb,soc_tcm_dcache,tb_auriga_soc_tcm,-GUSE_DCACHE=1 $(AURIGA_FILES) \
+		$(HW)/auriga/tb/tb_auriga_soc_tcm.sv)
+	cd $(BUILD_DIR)/soc_tcm_dcache && ./Vtb_auriga_soc_tcm +firmware=$(abspath $(SOC_TCM_MEM))
+
+soc-tcm-debug: $(CORE_SMOKE_MEM) $(TCM_PROG_MEM)
+	$(call build_tb,soc_tcm_debug,tb_auriga_soc_tcm_debug,+incdir+$(HW)/debug/jtag/tb $(AURIGA_FILES) \
+		$(HW)/auriga/tb/tb_auriga_soc_tcm_debug.sv)
+	cd $(BUILD_DIR)/soc_tcm_debug && ./Vtb_auriga_soc_tcm_debug +firmware=$(abspath $(CORE_SMOKE_MEM)) \
+		+itcm_image=$(abspath $(TCM_PROG_MEM))
+
 chip-smoke: $(SOC_SMOKE_MEM)
 	$(call build_tb,chip,tb_auriga_chip,$(AURIGA_FILES) $(HW)/auriga/tb/tb_auriga_chip.sv)
 	cd $(BUILD_DIR)/chip && ./Vtb_auriga_chip +firmware=$(abspath $(SOC_SMOKE_MEM))
@@ -108,6 +126,12 @@ $(SOC_SMOKE_MEM):
 
 $(SOC_IRQ_MEM):
 	$(MAKE) -C $(SW) soc_irq.mem
+
+$(SOC_TCM_MEM):
+	$(MAKE) -C $(SW) soc_tcm.mem
+
+$(TCM_PROG_MEM):
+	$(MAKE) -C $(SW) tcm_prog.mem
 
 clean:
 	rm -rf $(BUILD_DIR)

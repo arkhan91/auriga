@@ -18,6 +18,7 @@ Run everything from this directory, inside Linux/WSL with Verilator 5 and a
 make unit                      # standalone testbenches
 make isa                       # ISA tests on the core, 3 wait-state profiles
 make isa-soc                   # ISA tests through tlul_core_bridge
+make isa-tcm                   # the same tests running from the core-local ITCM (no bus access)
 make uvm UVM_HOME=/path/to/uvm
 make regress UVM_HOME=/path/to/uvm
 make clean

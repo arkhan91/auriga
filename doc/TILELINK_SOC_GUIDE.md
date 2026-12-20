@@ -16,7 +16,7 @@ Status here is simulation only.
 | Core bridge | [`tlul_core_bridge.sv`](../hw/interconnects/tilelink/rtl/tlul_core_bridge.sv) | Core instruction and data ports to two TileLink hosts |
 | Platform | [`auriga_tlul_soc.sv`](../hw/system/rtl/auriga_tlul_soc.sv) | Core complex, system controller, interrupt controller, crossbar, device and DMA ports |
 | DMA | [`tlul_dma.sv`](../hw/dma/rtl/tlul_dma.sv) | Memory-to-memory copy engine (host and device) |
-| Memories | [`hw/memory/`](../hw/memory/doc/README.md) | RAM, ROM, TCM, cache, memory subsystem |
+| Memories | [`hw/memory/`](../hw/memory/doc/README.md) | RAM, ROM, core-local TCM, cache, memory subsystem |
 | Peripherals | `hw/peripherals/*/rtl/` | GPIO, timer, UART, SPI master with TileLink register interfaces |
 | JTAG debug | [`hw/debug/jtag/`](../hw/debug/jtag/README.md) | Single-hart debug transport: halt, resume, single-step, register/CSR access and system bus access ([debug guide](../hw/debug/doc/debug_guide.md)) |
 
@@ -109,6 +109,6 @@ make -C hw/system/verilator_tb test      # system controller, interrupt controll
 
 They cover routing and source preservation, denied responses, parallel transfers
 and response isolation, round-robin fairness, the register adapter's protocol
-checks and side-effect gating, RAM/ROM/TCM/cache behavior, the generated fabric,
+checks and side-effect gating, RAM/ROM/scratch TCM/cache behavior, the generated fabric,
 and the full SoC booting C firmware that exercises every device and the interrupt
 path.

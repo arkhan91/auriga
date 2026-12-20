@@ -5,6 +5,7 @@
   <title>Auriga SoC block diagram</title>
   <desc>Bus masters, the TileLink-UL crossbar, device slots, interrupts and pins of the Auriga SoC</desc>
   <defs>
+    <marker id="ah1b7f9c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b7f9c"/></marker>
     <marker id="ah2a62a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2a62a8"/></marker>
     <marker id="ah555555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555555"/></marker>
     <marker id="ah777777" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#777777"/></marker>
@@ -14,10 +15,10 @@
   <rect width="1400" height="925" fill="#ffffff"/>
   <text x="700" y="34" text-anchor="middle" font-size="22" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Auriga SoC architecture</text>
   <text x="700" y="56" text-anchor="middle" font-size="13" fill="#555555" font-family="Arial, Helvetica, sans-serif">RV32IM core, DMA and debug as bus masters; memories, system blocks and peripherals as slaves on one TileLink-UL crossbar</text>
-  <rect x="160" y="70" width="1220" height="645" rx="10" fill="#fafafa" stroke="#777777" stroke-width="2" stroke-dasharray="8,5"/>
+  <rect x="160" y="70" width="1220" height="660" rx="10" fill="#fafafa" stroke="#777777" stroke-width="2" stroke-dasharray="8,5"/>
   <text x="172" y="88" text-anchor="start" font-size="12" font-weight="bold" fill="#555555" font-family="Arial, Helvetica, sans-serif">auriga_soc  (inside auriga_chip; pads and I/O mux are outside this boundary)</text>
   <text x="1372" y="88" text-anchor="end" font-size="12" font-weight="bold" fill="#3c8a3a" font-family="Arial, Helvetica, sans-serif">BUS MASTERS (hosts)</text>
-  <rect x="180" y="95" width="580" height="140" rx="8" fill="#eaf5e9" stroke="#3c8a3a" stroke-width="2"/>
+  <rect x="180" y="95" width="580" height="165" rx="8" fill="#eaf5e9" stroke="#3c8a3a" stroke-width="2"/>
   <text x="188.0" y="115.0" text-anchor="start" font-size="12" font-weight="bold" fill="#2d6a2b" font-family="Arial, Helvetica, sans-serif">auriga_core_complex</text>
   <rect x="195" y="125" width="200" height="70" rx="6" fill="#d5ecd4" stroke="#3c8a3a" stroke-width="1.5"/>
   <text x="295.0" y="149.5" text-anchor="middle" font-size="13" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">JTAG debug</text>
@@ -30,7 +31,19 @@
   <rect x="590" y="125" width="155" height="70" rx="6" fill="#d5ecd4" stroke="#3c8a3a" stroke-width="1.5"/>
   <text x="667.5" y="149.5" text-anchor="middle" font-size="13" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">tlul_core_bridge</text>
   <text x="667.5" y="164.5" text-anchor="middle" font-size="11" fill="#222222" font-family="Arial, Helvetica, sans-serif">core bus to TileLink-UL</text>
-  <text x="667.5" y="179.5" text-anchor="middle" font-size="11" fill="#222222" font-family="Arial, Helvetica, sans-serif">optional D-cache (off)</text>
+  <text x="667.5" y="179.5" text-anchor="middle" font-size="11" fill="#222222" font-family="Arial, Helvetica, sans-serif">(+ optional D-cache)</text>
+  <rect x="415" y="207" width="72" height="34" rx="6" fill="#c9e8f2" stroke="#1b7f9c" stroke-width="1.5"/>
+  <text x="451.0" y="221.5" text-anchor="middle" font-size="12" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">ITCM</text>
+  <text x="451.0" y="234.5" text-anchor="middle" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">optional</text>
+  <rect x="503" y="207" width="72" height="34" rx="6" fill="#c9e8f2" stroke="#1b7f9c" stroke-width="1.5"/>
+  <text x="539.0" y="221.5" text-anchor="middle" font-size="12" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">DTCM</text>
+  <text x="539.0" y="234.5" text-anchor="middle" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">optional</text>
+  <polyline points="451,195 451,207" fill="none" stroke="#1b7f9c" stroke-width="2.2" marker-start="url(#ah1b7f9c)" marker-end="url(#ah1b7f9c)"/>
+  <polyline points="539,195 539,207" fill="none" stroke="#1b7f9c" stroke-width="2.2" marker-start="url(#ah1b7f9c)" marker-end="url(#ah1b7f9c)"/>
+  <text x="340" y="112" text-anchor="start" font-size="10" font-weight="bold" fill="#1b7f9c" font-family="Arial, Helvetica, sans-serif">ITCM / DTCM: on the core ports, not on the bus</text>
+  <polyline points="330,195 330,252 451,252 451,241" fill="none" stroke="#555555" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#ah555555)"/>
+  <polyline points="451,252 539,252 539,241" fill="none" stroke="#555555" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#ah555555)"/>
+  <text x="336" y="248" text-anchor="start" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">SBA to the TCMs</text>
   <polyline points="395,160 415,160" fill="none" stroke="#555555" stroke-width="1.5" marker-start="url(#ah555555)" marker-end="url(#ah555555)"/>
   <polyline points="570,160 590,160" fill="none" stroke="#555555" stroke-width="1.5" marker-start="url(#ah555555)" marker-end="url(#ah555555)"/>
   <rect x="800" y="105" width="200" height="100" rx="8" fill="#d5ecd4" stroke="#3c8a3a" stroke-width="2"/>
@@ -58,11 +71,11 @@
   <polyline points="1285,300 1285,205" fill="none" stroke="#777777" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#ah777777)"/>
   <polyline points="760,100 1285,100 1285,105" fill="none" stroke="#777777" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#ah777777)"/>
   <text x="1000" y="95" text-anchor="middle" font-size="10" fill="#777777" font-family="Arial, Helvetica, sans-serif">access-error flags and retirement trace</text>
-  <text x="301" y="262" text-anchor="start" font-size="11" font-weight="bold" fill="#2a62a8" font-family="Arial, Helvetica, sans-serif">host 3: debug SBA (last host)</text>
-  <text x="631" y="262" text-anchor="end" font-size="11" font-weight="bold" fill="#2a62a8" font-family="Arial, Helvetica, sans-serif">host 0: instruction fetch</text>
-  <text x="704" y="262" text-anchor="start" font-size="11" font-weight="bold" fill="#2a62a8" font-family="Arial, Helvetica, sans-serif">host 1: load / store</text>
-  <text x="906" y="262" text-anchor="start" font-size="11" font-weight="bold" fill="#2a62a8" font-family="Arial, Helvetica, sans-serif">host 2: DMA</text>
-  <text x="1116" y="262" text-anchor="start" font-size="11" font-weight="bold" fill="#2a62a8" font-family="Arial, Helvetica, sans-serif">more hosts</text>
+  <text x="301" y="282" text-anchor="start" font-size="11" font-weight="bold" fill="#2a62a8" font-family="Arial, Helvetica, sans-serif">host 3: debug SBA (last host)</text>
+  <text x="631" y="282" text-anchor="end" font-size="11" font-weight="bold" fill="#2a62a8" font-family="Arial, Helvetica, sans-serif">host 0: instruction fetch</text>
+  <text x="704" y="282" text-anchor="start" font-size="11" font-weight="bold" fill="#2a62a8" font-family="Arial, Helvetica, sans-serif">host 1: load / store</text>
+  <text x="906" y="282" text-anchor="start" font-size="11" font-weight="bold" fill="#2a62a8" font-family="Arial, Helvetica, sans-serif">host 2: DMA</text>
+  <text x="1116" y="282" text-anchor="start" font-size="11" font-weight="bold" fill="#2a62a8" font-family="Arial, Helvetica, sans-serif">more hosts</text>
   <text x="573" y="418" text-anchor="middle" font-size="12" font-weight="bold" fill="#8a5a00" font-family="Arial, Helvetica, sans-serif">BUS SLAVES (devices)</text>
   <rect x="180" y="480" width="380" height="160" rx="8" fill="#fffbe8" stroke="#b8920a" stroke-width="2"/>
   <rect x="590" y="480" width="240" height="160" rx="8" fill="#f6f0fc" stroke="#7a4fb0" stroke-width="2"/>
@@ -81,10 +94,10 @@
   <text x="370.0" y="575.0" text-anchor="middle" font-size="11" fill="#333333" font-family="Courier New, monospace">0x0000_1000</text>
   <text x="370.0" y="589.0" text-anchor="middle" font-size="10" fill="#555555" font-family="Arial, Helvetica, sans-serif">4 KiB</text>
   <rect x="440" y="515" width="110" height="95" rx="6" fill="#fff2c4" stroke="#b8920a" stroke-width="1.5"/>
-  <text x="495.0" y="545.0" text-anchor="middle" font-size="13" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">TCM</text>
+  <text x="495.0" y="545.0" text-anchor="middle" font-size="13" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Scratch RAM</text>
   <text x="495.0" y="560.0" text-anchor="middle" font-size="11" fill="#222222" font-family="Arial, Helvetica, sans-serif">slot 4</text>
   <text x="495.0" y="575.0" text-anchor="middle" font-size="11" fill="#333333" font-family="Courier New, monospace">0x0000_2000</text>
-  <text x="495.0" y="589.0" text-anchor="middle" font-size="10" fill="#555555" font-family="Arial, Helvetica, sans-serif">4 KiB</text>
+  <text x="495.0" y="589.0" text-anchor="middle" font-size="10" fill="#555555" font-family="Arial, Helvetica, sans-serif">4 KiB (named TCM)</text>
   <rect x="600" y="515" width="105" height="95" rx="6" fill="#e6dcf5" stroke="#7a4fb0" stroke-width="1.5"/>
   <text x="652.5" y="545.0" text-anchor="middle" font-size="13" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">SYSCON</text>
   <text x="652.5" y="560.0" text-anchor="middle" font-size="11" fill="#222222" font-family="Arial, Helvetica, sans-serif">slot 0</text>
@@ -157,7 +170,7 @@
   <polyline points="1085,610 1085,650" fill="none" stroke="#d9730d" stroke-width="1.8"/>
   <polyline points="1185,610 1185,650" fill="none" stroke="#d9730d" stroke-width="1.8"/>
   <polyline points="1285,610 1285,650 745,650 745,612" fill="none" stroke="#d9730d" stroke-width="1.8" marker-end="url(#ahd9730d)"/>
-  <text x="900" y="646" text-anchor="middle" font-size="10" font-weight="bold" fill="#d9730d" font-family="Arial, Helvetica, sans-serif">interrupt sources 1 to 4</text>
+  <text x="762" y="646" text-anchor="start" font-size="10" font-weight="bold" fill="#d9730d" font-family="Arial, Helvetica, sans-serif">interrupt sources 1 to 4</text>
   <polyline points="1360,155 1372,155 1372,666 680,666 680,612" fill="none" stroke="#777777" stroke-width="1.5" stroke-dasharray="4,4" marker-start="url(#ah777777)" marker-end="url(#ah777777)"/>
   <text x="1366" y="679" text-anchor="end" font-size="10" fill="#777777" font-family="Arial, Helvetica, sans-serif">monitor regs via SYSCON</text>
   <polyline points="990,610 990,684 168,684 168,225 180,225" fill="none" stroke="#9b2c8f" stroke-width="1.8" marker-end="url(#ah9b2c8f)"/>
@@ -175,6 +188,8 @@
   <text x="235" y="879" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">Pins and inputs (not on the bus)</text>
   <polyline points="180,895 225,895" fill="none" stroke="#2a62a8" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#ah2a62a8)"/>
   <text x="235" y="899" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">Optional host; the debug monitor only observes</text>
+  <polyline points="590,895 635,895" fill="none" stroke="#1b7f9c" stroke-width="2.2" marker-start="url(#ah1b7f9c)" marker-end="url(#ah1b7f9c)"/>
+  <text x="645" y="899" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">Core-local TCM path (no bus)</text>
   <polyline points="590,855 635,855" fill="none" stroke="#d9730d" stroke-width="1.8" marker-end="url(#ahd9730d)"/>
   <text x="645" y="859" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">Interrupt sources into the IRQ controller</text>
   <polyline points="590,875 635,875" fill="none" stroke="#9b2c8f" stroke-width="1.8" marker-end="url(#ah9b2c8f)"/>

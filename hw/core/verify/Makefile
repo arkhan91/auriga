@@ -7,6 +7,7 @@
 #   make isa         riscv-tests rv32ui/rv32um + directed tests on the bare core (full profile)
 #   make profiles    the ISA flow on every profile, with RV32I and RV32E, plus knob overrides
 #   make isa-soc     the same tests through the TileLink bridge in auriga_tlul_soc
+#   make isa-tcm     the same tests running from the core-local ITCM (no bus access at all)
 #   make uvm         UVM directed suite (needs UVM_HOME)
 #   make compliance  ACT4 flow (needs ACT_REPO, see compliance/README.md)
 
@@ -20,11 +21,11 @@ ISA_ARGS  ?=
 RUNNER    := $(PYTHON) $(REPO)/scripts/run_core_isa_tests.py $(ISA_ARGS)
 PROFILES  := smallest small medium performance full
 
-.PHONY: all regress unit isa profiles isa-soc uvm compliance clean
+.PHONY: all regress unit isa profiles isa-soc isa-tcm uvm compliance clean
 
 all: regress
 
-regress: unit isa profiles isa-soc uvm
+regress: unit isa profiles isa-soc isa-tcm uvm
 
 unit:
 	@mkdir -p $(BUILD)
@@ -62,6 +63,10 @@ isa-soc:
 	$(RUNNER) --dut soc --profile small
 	$(RUNNER) --dut soc --profile medium
 	$(RUNNER) --dut soc --profile full
+
+isa-tcm:
+	$(RUNNER) --dut soc-tcm
+	$(RUNNER) --dut soc-tcm --profile small
 
 uvm:
 	$(MAKE) -C uvm test

@@ -87,6 +87,7 @@ make -C hw/core/verify unit            # core_tb, core_perf_tb, core_debug_tb, m
 make -C hw/core/verify isa             # bare core, full profile, waits 0:0, 3:3, 7:5
 make -C hw/core/verify profiles        # every profile with RV32I and RV32E, plus knob overrides
 make -C hw/core/verify isa-soc         # through the TileLink bridge
+make -C hw/core/verify isa-tcm         # running from the core-local ITCM (55 / 55, 43 / 43 on small)
 make -C hw/core/verify uvm UVM_HOME=/path/to/uvm
 make -C hw/core/verify regress UVM_HOME=/path/to/uvm   # all of the above
 make -C hw/system/verilator_tb jtag-debug-test soc-debug-test soc-smoke soc-irq

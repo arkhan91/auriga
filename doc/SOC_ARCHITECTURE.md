@@ -14,8 +14,9 @@ The usual view of the SoC: bus masters on top, one TileLink-UL crossbar in the
 middle, every device on a slot below it. The processor (instruction and data
 ports), the debug system bus access and the DMA engine are hosts; memories,
 the system controller, the interrupt controller and the peripherals are
-devices. Pins are grey, interrupt sources orange and the machine interrupts
-into the core magenta; the debug monitor only observes.
+devices. The core's own memories (optional ITCM and DTCM, teal) sit inside the core complex on
+the core ports, not on the bus. Pins are grey, interrupt sources orange and the machine
+interrupts into the core magenta; the debug monitor only observes.
 
 ![Auriga SoC block diagram](figures/soc_block_diagram.svg)
 
@@ -28,6 +29,7 @@ The figure follows the RTL, not the other way round. Where each connection comes
 | DMA is both host 2 and slot 9 (one module, `u_dma`) | `dma_host_o` and `control_host_i` of `tlul_dma` |
 | Interrupt sources 1 to 4 (UART tx/rx, SPI, DMA) and four external pins into the IRQ controller | `irq_source` in `auriga_soc.sv` |
 | MEIP from the IRQ controller, MTIP from the timer (not through the controller), MSIP from SYSCON `SW_IRQ` | `irq_external`, `irq_timer_i`, `irq_software` into `auriga_core_complex` |
+| ITCM and DTCM inside the core complex; the JTAG access reaches them through their debug ports | `gen_itcm`, `gen_dtcm`, `itcm_dbg_*`, `dtcm_dbg_*` and the `sba_req`/`sba_rsp` router in [`auriga_core_complex.sv`](../hw/system/rtl/auriga_core_complex.sv) |
 | Debug monitor: watches all host and device links, the two access-error flags and the optional retirement trace; its registers are read through the SYSCON window | `u_debug_monitor` ports in `auriga_tlul_soc.sv`; `debug_reg_*` of `auriga_syscon` |
 | Resets from SYSCON: core complex (core and system), memories, DMA, IRQ controller, crossbar and monitor (system), GPIO/timer/UART/SPI (peripheral) | `arst_ni` connections of every instance |
 
@@ -40,7 +42,7 @@ The figure follows the RTL, not the other way round. Where each connection comes
 | Device (slot) | Window | Interrupt |
 | --- | --- | --- |
 | 0 SYSCON, 1 IRQ controller | `0xF000_0000`, `0xF000_1000` | SYSCON `SW_IRQ` drives MSIP; the controller drives MEIP |
-| 2 boot ROM, 3 main RAM, 4 TCM | `0x0000_0000`, `0x0000_1000`, `0x0000_2000` | none |
+| 2 boot ROM, 3 main RAM, 4 scratch RAM ("TCM") | `0x0000_0000`, `0x0000_1000`, `0x0000_2000` | none |
 | 5 GPIO, 6 timer, 7 UART, 8 SPI, 9 DMA control | `0x4000_0000` to `0x4000_4000`, 4 KiB apart | timer: MTIP directly; UART 1 and 2, SPI 3, DMA 4 |
 
 The addresses and slot numbers come from the generated
@@ -72,7 +74,7 @@ flowchart TB
         IO["auriga_io_mux<br/>JTAG, UART and GPIO share pads 0..6"]
         SOC["auriga_soc<br/>address map and interrupt numbers from auriga_soc_map_pkg"]
         PLAT["auriga_tlul_soc  (platform)"]
-        MEM["auriga_memory_subsystem<br/>boot ROM, main RAM, TCM"]
+        MEM["auriga_memory_subsystem<br/>boot ROM, main RAM,<br/>scratch RAM (bus devices)"]
         PER["auriga_peripheral_subsystem<br/>GPIO, timer, UART, SPI master"]
         DMA["tlul_dma"]
     end
@@ -91,7 +93,7 @@ The platform is where the system policy lives:
 ```mermaid
 flowchart LR
     subgraph PLAT["auriga_tlul_soc"]
-        CC["auriga_core_complex<br/>core, tlul_core_bridge,<br/>optional dcache, JTAG debug"]
+        CC["auriga_core_complex<br/>core, tlul_core_bridge,<br/>optional ITCM, DTCM, dcache,<br/>JTAG debug"]
         XB["tlul_interconnect<br/>crossbar"]
         SC["auriga_syscon<br/>+ auriga_reset_ctrl"]
         IC["auriga_irq_ctrl"]
@@ -104,7 +106,7 @@ flowchart LR
     MON -- "registers in<br/>syscon window" --> SC
     XB -- "slot 0" --> SC
     XB -- "slot 1" --> IC
-    XB -- "slots 2.. external devices" --> DEV["ROM, RAM, TCM, GPIO,<br/>timer, UART, SPI, DMA control"]
+    XB -- "slots 2.. external devices" --> DEV["ROM, RAM, scratch RAM, GPIO,<br/>timer, UART, SPI, DMA control"]
     SC -- "core / system / peripheral reset" --> CC
     SC -- "software interrupt (MSIP)" --> CC
     IC -- "machine external (MEIP)" --> CC
@@ -119,7 +121,7 @@ flowchart LR
 | I/O mux | `auriga_io_mux` | Which function drives each pad (JTAG/UART/GPIO), pad polarity | [`auriga_io_mux.sv`](../hw/auriga/rtl/auriga_io_mux.sv) |
 | SoC | `auriga_soc` | Connecting every block to its slot and interrupt number; no addresses of its own | [`auriga_soc.sv`](../hw/auriga/rtl/auriga_soc.sv) |
 | Platform | `auriga_tlul_soc` | Hosts, internal devices, fabric; takes the external device windows as arrays | [`hw/system/rtl/auriga_tlul_soc.sv`](../hw/system/rtl/auriga_tlul_soc.sv) |
-| Core complex | `auriga_core_complex` | Core, TileLink bridge, optional data cache, JTAG debug (halt/step, registers, CSRs, system bus access host) | [`auriga_core_complex.sv`](../hw/system/rtl/auriga_core_complex.sv) |
+| Core complex | `auriga_core_complex` | Core, TileLink bridge, optional core-local ITCM/DTCM and data cache, JTAG debug (halt/step, registers, CSRs, system bus access host) | [`auriga_core_complex.sv`](../hw/system/rtl/auriga_core_complex.sv) |
 | Debug monitor | `auriga_debug_monitor` | Per-host/device link monitors, sticky error flags, retirement history; see the [debug guide](../hw/debug/doc/debug_guide.md) | [`auriga_debug_monitor.sv`](../hw/system/rtl/auriga_debug_monitor.sv) |
 | Memory | `auriga_memory_subsystem` | Memory sizes and window checks | [`hw/memory/subsystem/`](../hw/memory/subsystem/rtl/auriga_memory_subsystem.sv) |
 | Peripherals | `auriga_peripheral_subsystem` | The four peripherals and their pins/interrupts | [`hw/peripherals/subsystem/`](../hw/peripherals/subsystem/rtl/auriga_peripheral_subsystem.sv) |
@@ -187,7 +189,7 @@ flowchart LR
     SYNC --> SYSR["system reset<br/>fabric, memories, DMA,<br/>IRQ controller, JTAG logic"]
     SYSR --> COREA{{"AND"}}
     SOFT["soft core reset<br/>(RESET_CTRL.CORE_RESET,<br/>2 cycles, after the write response)"] --> COREA
-    COREA --> CORER["core reset<br/>core, data cache<br/>(bridge: flushed)"]
+    COREA --> CORER["core reset<br/>core, ITCM/DTCM control, data cache<br/>(bridge: flushed)"]
     SYSR --> PERA{{"AND"}}
     HOLD["RESET_CTRL.PERIPHERAL_RESET_HOLD"] --> PERA
     PERA --> PERR["peripheral reset<br/>GPIO, timer, UART, SPI"]
@@ -257,7 +259,7 @@ coherent with DMA; it is disabled in this SoC.
 ## 6. Memory
 
 [`auriga_memory_subsystem`](../hw/memory/subsystem/rtl/auriga_memory_subsystem.sv)
-holds the boot ROM, main RAM and TCM. It checks at elaboration that every memory
+holds the boot ROM, main RAM and the scratch "TCM". It checks at elaboration that every memory
 fits a naturally aligned power-of-two window and that windows do not overlap;
 requests inside a window but beyond the memory are denied, never wrapped.
 
@@ -267,12 +269,32 @@ is replaceable without touching the design:
 | Primitive | Used by | Simulation / FPGA | ASIC |
 | --- | --- | --- | --- |
 | `auriga_rom_array` | boot ROM | behavioral, preloaded from `BOOT_ROM_INIT_FILE` (synthesized as logic) | same |
-| `auriga_ram_array` | main RAM, TCM | [behavioral](../hw/memory/ram/rtl/auriga_ram_array.sv) (inferred block RAM) | four Sky130 SRAM macros in `auriga-impl` (`asic/rtl/auriga_ram_array_sky130.sv`), same module name and ports |
+| `auriga_ram_array` | main RAM, scratch "TCM", core-local ITCM/DTCM | [behavioral](../hw/memory/ram/rtl/auriga_ram_array.sv) (inferred block RAM) | four Sky130 SRAM macros in `auriga-impl` (`asic/rtl/auriga_ram_array_sky130.sv`), same module name and ports |
 
 The ASIC filelist (in `auriga-impl`) lists the Sky130 file and leaves out the behavioral one; no
 `ifdef` and no macro name appears in the design. Macro contents are undefined
 after power-up and cannot be preloaded. Details:
 [`hw/memory/doc/README.md`](../hw/memory/doc/README.md).
+
+### Core-local memories
+
+The core's own memories sit in `auriga_core_complex`, not in this subsystem: an optional
+instruction TCM and data TCM ([`auriga_core_tcm`](../hw/memory/tcm/rtl/auriga_core_tcm.sv)) and
+the optional data cache. Each core port is routed by address, so a TCM hit is answered inside
+the core complex with fixed latency (fetch one word per cycle after one wait cycle, load one
+wait cycle, store none) and never touches the bridge or the crossbar, while everything else
+takes the bus path. The memory subsystem keeps the system memories; its third RAM at
+`0x0000_2000` is still called "TCM" but is a second scratch RAM on the bus (bus latency).
+
+Why this placement: a memory that exists to be close to the pipeline belongs to the core
+subsystem, as in cores that configure their instruction and data TCMs, base addresses and sizes
+inside the core (the E203 core's `E203_CFG_HAS_ITCM`/`DTCM` and `*_ADDR_BASE` settings) or put
+the instruction cache between the bus and the fetch stage (Ibex's optional I-cache). Here it
+also keeps the fabric independent of core options, and the sizes are parameters of the core
+complex (`CORE_ITCM_WORDS`, `CORE_DTCM_WORDS`, default 0) with windows in the address map
+(`core_local_memories` in `auriga_soc.json`: ITCM `0x1000_0000`, DTCM `0x1001_0000`). The
+JTAG system bus access reaches the TCMs through a debug port, DMA does not. Details, timing,
+measurements and tests: [`hw/memory/doc/README.md`](../hw/memory/doc/README.md).
 
 ## 7. Generated files and file lists
 
@@ -318,6 +340,7 @@ rejects missing, duplicated and looping entries.
 | Core ISA compliance (riscv-tests rv32ui/rv32um + 12 directed incl. traps, interrupts, illegal instructions, CSRs, counters, timing, custom instructions), 3 wait-state profiles | `make -C hw/core/verify isa` | 183 / 183 |
 | Same tests through the bridge and fabric (tests that need the core testbench excluded) | `make -C hw/core/verify isa-soc` | 57 / 57 |
 | Core unit, debug and UVM | `make -C hw/core/verify unit`, `… uvm UVM_HOME=…` | pass, 6 / 6 |
+| Core-local TCM: unit test with reference memory; firmware on the SoC (with and without the data cache); the TCMs debugged over JTAG; the ISA suite running from the ITCM | `make -C hw/memory/verilator_tb tb_auriga_core_tcm`, `make -C hw/system/verilator_tb soc-tcm soc-tcm-debug`, `make -C hw/core/verify isa-tcm` | pass, ISA 55 / 55 and 43 / 43 |
 | Fabric, memory, subsystem, register adapter, generated fabric, generator | `make -C hw/memory/verilator_tb test` | pass, 30 generator tests |
 | DMA | `make -C hw/dma/verilator_tb test` | pass |
 | System controller, interrupt controller, platform, SoC, SoC interrupts, chip pad vectors, JTAG, SoC debug | `make -C hw/system/verilator_tb test` | pass |
@@ -343,3 +366,5 @@ register and the DMA interrupt output each make it fail.
   access-fault exceptions; the interrupt controller has no per-hart contexts.
 - The timer interrupt is wired directly to the core, not through the controller.
 - The data cache is not coherent with DMA and is disabled.
+- The core-local TCMs are off by default, are not reachable by DMA (the JTAG system bus access
+  can reach them), do not appear in the debug monitor, and there is no instruction cache.

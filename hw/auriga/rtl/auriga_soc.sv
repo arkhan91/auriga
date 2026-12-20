@@ -4,9 +4,11 @@
 // Auriga SoC: the concrete system, independent of any pad ring or technology.
 //
 //   auriga_soc
-//   |-- auriga_tlul_soc                 platform: core complex, system controller,
-//   |                                   interrupt controller, TileLink crossbar
-//   |-- auriga_memory_subsystem         boot ROM, main RAM, TCM
+//   |-- auriga_tlul_soc                 platform: core complex (core, bridge, optional
+//   |                                   core-local ITCM/DTCM and data cache, JTAG debug),
+//   |                                   system controller, interrupt controller, TileLink
+//   |                                   crossbar
+//   |-- auriga_memory_subsystem         boot ROM, main RAM, scratch TCM (bus devices)
 //   |-- auriga_peripheral_subsystem     GPIO, timer, UART, SPI master
 //   `-- tlul_dma                        memory-to-memory DMA (host and device)
 //
@@ -19,6 +21,13 @@ module auriga_soc #(
     parameter int unsigned TCM_WORDS = 1024,
     parameter string BOOT_ROM_INIT_FILE = "",
     parameter bit ENABLE_DCACHE = 1'b0,
+    // Core-local instruction and data TCMs (0 words = not present; otherwise a power of two).
+    // They sit inside the core complex, not on the fabric; their windows come from the
+    // address map. The init files preload them in simulation and FPGA flows.
+    parameter int unsigned CORE_ITCM_WORDS = 0,
+    parameter string       CORE_ITCM_INIT_FILE = "",
+    parameter int unsigned CORE_DTCM_WORDS = 0,
+    parameter string       CORE_DTCM_INIT_FILE = "",
     // Debug: system bus access through JTAG (one more fabric host), the debug monitor
     // (ENABLE_DEBUG_MONITOR), and the number of retired instructions it remembers (0 = none,
     // else a power of two up to 64). See hw/debug/doc/debug_guide.md.
@@ -109,6 +118,12 @@ module auriga_soc #(
         .NUM_DEVICES(NUM_DEVICES),
         .NUM_IRQ_SOURCES(NUM_IRQ_SOURCES),
         .ENABLE_DCACHE(ENABLE_DCACHE),
+        .CORE_ITCM_WORDS(CORE_ITCM_WORDS),
+        .CORE_ITCM_BASE(ITCM_BASE),
+        .CORE_ITCM_INIT_FILE(CORE_ITCM_INIT_FILE),
+        .CORE_DTCM_WORDS(CORE_DTCM_WORDS),
+        .CORE_DTCM_BASE(DTCM_BASE),
+        .CORE_DTCM_INIT_FILE(CORE_DTCM_INIT_FILE),
         .ENABLE_DEBUG_SBA(ENABLE_DEBUG_SBA),
         .ENABLE_DEBUG_MONITOR(ENABLE_DEBUG_MONITOR),
         .TRACE_DEPTH(TRACE_DEPTH),

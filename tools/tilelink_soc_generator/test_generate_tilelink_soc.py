@@ -189,6 +189,43 @@ class AurigaSocMapTests(unittest.TestCase):
         with self.assertRaisesRegex(ConfigurationError, "soc.version"):
             validate_configuration(broken)
 
+    def test_core_local_memories_are_in_package_header_and_document(self):
+        self.assertIn("localparam logic [31:0] ITCM_BASE = 32'h10000000;", render_package(self.config))
+        self.assertIn("localparam logic [31:0] DTCM_MASK = 32'hFFFF0000;", render_package(self.config))
+        header = render_driver_header(self.config)
+        self.assertIn("#define AURIGA_ITCM_BASE_ADDR UINT32_C(0x10000000)", header)
+        self.assertIn("#define AURIGA_DTCM_SIZE UINT32_C(0x00010000)", header)
+        document = render_markdown(self.config)
+        self.assertIn("## Core-local memories", document)
+        self.assertIn("| `itcm` | `0x10000000` |", document)
+        # They are not on the fabric: no device index, and the device count is unchanged
+        self.assertNotIn("ITCM_INDEX", render_package(self.config))
+        self.assertIn("NUM_DEVICES = 8;", render_package(self.config))
+
+    def test_rejects_core_local_memory_overlapping_a_device(self):
+        broken = copy.deepcopy(self.config)
+        broken["core_local_memories"][0]["base"] = "0x40000000"
+        with self.assertRaisesRegex(ConfigurationError, "overlaps"):
+            validate_configuration(broken)
+
+    def test_rejects_overlapping_core_local_memories(self):
+        broken = copy.deepcopy(self.config)
+        broken["core_local_memories"][1]["base"] = broken["core_local_memories"][0]["base"]
+        with self.assertRaisesRegex(ConfigurationError, "overlaps"):
+            validate_configuration(broken)
+
+    def test_rejects_unaligned_core_local_memory(self):
+        broken = copy.deepcopy(self.config)
+        broken["core_local_memories"][0]["base"] = "0x10001000"
+        with self.assertRaisesRegex(ConfigurationError, "aligned"):
+            validate_configuration(broken)
+
+    def test_rejects_core_local_memory_named_like_a_device(self):
+        broken = copy.deepcopy(self.config)
+        broken["core_local_memories"][0]["name"] = "gpio"
+        with self.assertRaisesRegex(ConfigurationError, "already used"):
+            validate_configuration(broken)
+
     def test_missing_register_map_is_reported(self):
         with tempfile.TemporaryDirectory() as directory:
             broken = copy.deepcopy(json.loads(AURIGA.read_text(encoding="utf-8")))

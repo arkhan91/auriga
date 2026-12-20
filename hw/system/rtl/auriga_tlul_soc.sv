@@ -4,7 +4,7 @@
 // Auriga SoC platform: the technology-independent, configurable core of the SoC.
 //
 //   auriga_tlul_soc
-//   |-- auriga_core_complex   core, bridge, optional data cache, JTAG debug
+//   |-- auriga_core_complex   core, bridge, optional ITCM/DTCM and data cache, JTAG debug
 //   |-- auriga_syscon         reset/clock control, ID, scratch, software interrupt
 //   |-- auriga_irq_ctrl       platform interrupt controller -> core external interrupt
 //   |-- auriga_debug_monitor  link monitors, error flags, retirement history
@@ -39,6 +39,13 @@ module auriga_tlul_soc #(
     parameter int unsigned TRACE_DEPTH = 0,
     parameter int unsigned DCACHE_SIZE_BYTES = 256,
     parameter int unsigned DCACHE_LINE_WORDS = 4,
+    // Core-local TCMs inside the core complex (0 words = not present), see auriga_core_tcm.
+    parameter int unsigned CORE_ITCM_WORDS = 0,
+    parameter logic [31:0] CORE_ITCM_BASE = 32'h1000_0000,
+    parameter string       CORE_ITCM_INIT_FILE = "",
+    parameter int unsigned CORE_DTCM_WORDS = 0,
+    parameter logic [31:0] CORE_DTCM_BASE = 32'h1001_0000,
+    parameter string       CORE_DTCM_INIT_FILE = "",
     // Core configuration, see auriga_core_complex and hw/core/doc/riscv_spec.md.
     parameter int          CORE_PROFILE = core_pkg::PROFILE_PERFORMANCE,
     parameter int          CORE_RV32E_EN = 0,
@@ -130,6 +137,12 @@ module auriga_tlul_soc #(
         .ENABLE_TRACE(ENABLE_DEBUG_MONITOR && TRACE_DEPTH > 0),
         .DCACHE_SIZE_BYTES(DCACHE_SIZE_BYTES),
         .DCACHE_LINE_WORDS(DCACHE_LINE_WORDS),
+        .ITCM_WORDS(CORE_ITCM_WORDS),
+        .ITCM_BASE(CORE_ITCM_BASE),
+        .ITCM_INIT_FILE(CORE_ITCM_INIT_FILE),
+        .DTCM_WORDS(CORE_DTCM_WORDS),
+        .DTCM_BASE(CORE_DTCM_BASE),
+        .DTCM_INIT_FILE(CORE_DTCM_INIT_FILE),
         .CORE_PROFILE(CORE_PROFILE),
         .CORE_RV32E_EN(CORE_RV32E_EN),
         .CORE_ZICSR_EN(CORE_ZICSR_EN),

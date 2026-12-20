@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 arkhan91
 //
-// Memory subsystem: boot ROM, main RAM and tightly coupled memory (TCM), each a
-// TileLink-UL device. The subsystem owns the memory sizes; the SoC owns where
-// they sit. Base addresses and decode windows come from the SoC address map
+// Memory subsystem: boot ROM, main RAM and a scratch RAM called "TCM", each a TileLink-UL
+// device on the fabric. The "TCM" is tightly coupled in name only: it is reached through
+// the bridge and the crossbar like any other device, with bus latency. The core's real
+// tightly coupled memories (ITCM, DTCM) are private to the core and live in
+// auriga_core_complex (see auriga_core_tcm). The subsystem owns the memory sizes; the SoC
+// owns where they sit. Base addresses and decode windows come from the SoC address map
 // (hw/auriga/data/auriga_soc.json -> auriga_soc_map_pkg), and this module checks
 // at elaboration that every memory fits its window and that the windows are
 // naturally aligned and do not overlap.
 //
 //   boot ROM  READ_ONLY, initialized from BOOT_ROM_INIT_FILE, always behavioral
 //   main RAM  writable, technology-replaceable array (SRAM macros in an ASIC)
-//   TCM       writable, same array as the main RAM
+//   TCM       writable, same array as the main RAM (a second, independent RAM)
 module auriga_memory_subsystem #(
     parameter int unsigned ROM_WORDS = 1024,
     parameter int unsigned RAM_WORDS = 1024,

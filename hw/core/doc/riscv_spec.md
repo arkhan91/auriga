@@ -912,11 +912,18 @@ loads, source 1) or `PutFullData`/`PutPartialData` (stores, mask = `wstrb`), kee
 grant low until the response arrives, and returns data in the grant cycle. Details
 and the address map are in [`doc/SOC_ARCHITECTURE.md`](../../../doc/SOC_ARCHITECTURE.md).
 
+The ports do not have to go to the bridge. In `auriga_core_complex` an instruction or data
+address that falls in the core-local ITCM or DTCM window is answered there instead
+([`auriga_core_tcm`](../../memory/tcm/rtl/auriga_core_tcm.sv)), using the same
+request/grant protocol: the instruction port gets one word per cycle in straight-line code and
+one wait cycle after a jump, a load gets one wait cycle, a store none. The core is unaware of
+the difference; see [`hw/memory/doc/README.md`](../../memory/doc/README.md).
+
 ## 5. Memory accesses
 
 The memory model is a flat 32-bit byte-addressed space, little-endian, accessed
 through the two ports. The core has no MMU, PMP, cache or write buffer; the optional
-data cache in the SoC sits behind the data port.
+data cache and the core-local TCMs of the SoC sit behind the ports, in the core complex.
 
 ### 5.1 Byte lanes
 
@@ -1254,7 +1261,7 @@ not decode compressed instructions and executes them as illegal instructions.
 * The reset PC is `0x00000000`, the base of the boot ROM
   ([`doc/SOC_ARCHITECTURE.md`](../../../doc/SOC_ARCHITECTURE.md)). The ROM is
   initialized from `BOOT_ROM_INIT_FILE`; simulation testbenches load a firmware
-  image with `+firmware=`. RAM follows at `0x00001000` and TCM at `0x00002000`.
+  image with `+firmware=`. RAM follows at `0x00001000` and the bus scratch "TCM" at `0x00002000` (the core-local ITCM and DTCM, when fitted, are at `0x10000000` and `0x10010000`).
 * `BOOT_ADDR` lets a different SoC start in another region, for example RAM.
   Linking a program at `BOOT_ADDR` and running it is checked by the `config.S`
   test with `--boot-addr 0x2000`.

@@ -16,7 +16,7 @@ TL_TOOL_DIR := $(HW)/../tools/tilelink_soc_generator
 TL_EXAMPLE_DIR := $(HW)/interconnects/tilelink/examples
 VFLAGS := --binary --timing --trace --timescale 1ns/1ps -Wno-fatal
 
-TESTS := tb_tlul_memory tb_auriga_memory_subsystem tb_tlul_interconnect \
+TESTS := tb_tlul_memory tb_auriga_memory_subsystem tb_auriga_core_tcm tb_tlul_interconnect \
 	tb_tlul_core_bridge tb_tlul_reg_adapter tb_tlul_generated_fabric
 
 .PHONY: all test clean $(TESTS) test_tlul_generator
@@ -41,6 +41,9 @@ tb_tlul_memory:
 tb_auriga_memory_subsystem:
 	$(call build,tb_auriga_memory_subsystem,$(TL_FILES) $(MEM_FILES) \
 		$(HW)/memory/tb/tb_auriga_memory_subsystem.sv)
+
+tb_auriga_core_tcm:
+	$(call build,tb_auriga_core_tcm,$(TL_FILES) $(MEM_FILES) $(HW)/memory/tb/tb_auriga_core_tcm.sv)
 
 tb_tlul_interconnect:
 	$(call build,tb_tlul_interconnect,$(TL_FILES) $(MEM_FILES) $(TL_TB)/tb_tlul_interconnect.sv)

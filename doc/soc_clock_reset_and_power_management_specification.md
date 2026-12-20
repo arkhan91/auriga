@@ -115,7 +115,8 @@ transfer cut off mid-flight hangs the fabric: the crossbar has one request in fl
 | --- | --- | --- | --- |
 | Reset and system controllers, wake-up logic | Always on | Free-running low-frequency clock | Power-on reset only; keeps reset cause across sleep |
 | Core complex (`core`, bridge, JTAG debug) | Switchable; clock-gated on `WFI`, power-gated in deep sleep | Main clock, gated on quiescence | Core reset (today `core_reset_ni_o`) |
-| Interconnect, boot ROM, RAM, TCM | Switchable; retained RAM only if the memory macro supports it | Main clock | System reset (today `system_reset_ni_o`) |
+| Interconnect, boot ROM, RAM, scratch RAM ("TCM") | Switchable; retained RAM only if the memory macro supports it | Main clock | System reset (today `system_reset_ni_o`) |
+| Core-local ITCM/DTCM (inside the core complex, optional) | With the core (their contents must survive a core reset, so a gate must keep the arrays powered); retained RAM only if the memory macro supports it | Main clock | Core reset resets their control state only; the array contents are not reset |
 | DMA | Switchable | Main clock | System reset |
 | GPIO, timer, UART, SPI | Switchable; wake detection stays always on | Main clock with software enable (today `peripheral_clock_enable_o`) | Peripheral reset (today `peripheral_reset_ni_o`) |
 
