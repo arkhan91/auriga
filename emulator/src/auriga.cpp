@@ -64,13 +64,14 @@ int main (int argc, char **argv)
 
   Verilated::assertOn(false);
 	
-  // Instantiate DUT and trace object
+  // Instantiate DUT and trace object. +notrace skips the waveform (much faster for long runs).
 	Vauriga_harness *auriga = new Vauriga_harness();
-	TRACETYPE *tfp = new TRACETYPE();
-	
-  // Enable tracing
-	auriga->trace(tfp,99); // Trace up to 99 levels
-	tfp->open(TRACEFILE); // tracefile
+	TRACETYPE *tfp = nullptr;
+	if (*Verilated::threadContextp()->commandArgsPlusMatch("notrace") == '\0') {
+		tfp = new TRACETYPE();
+		auriga->trace(tfp,99); // Trace up to 99 levels
+		tfp->open(TRACEFILE); // tracefile
+	}
 	
   // Initialize states and generate reset
   init_states (&T, auriga, tfp);
@@ -78,14 +79,14 @@ int main (int argc, char **argv)
   Verilated::assertOn(true);
 
   // Run until the harness calls $finish (smoke pass or +max_cycles reached).
-  // The bound only protects against a harness that never finishes.
-  const uint32_t max_ticks = 10000000;
+  // The bound only protects against a harness that never finishes (T * 10 must fit 32 bits).
+  const uint32_t max_ticks = 400000000u;
   while (!Verilated::gotFinish() && T < max_ticks) {
     tick(&T, auriga, tfp, 1);
   }
   tick(&T, auriga, tfp, 2);  // show the final state in the waveform
   // Finish simulation
-  tfp->close();
+  if (tfp) tfp->close();
 	delete auriga;
   delete tfp;
   

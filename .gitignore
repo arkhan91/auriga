@@ -10,6 +10,8 @@ emulator/V*
 emulator/*.fst
 emulator/*.vcd
 emulator/Vauriga
+emulator/.mem_kb
+sw/benchmarks/external/
 emulator/build/
 
 # ModelSim/Questa
@@ -242,3 +244,7 @@ hw/common/tb/modelsim_build/
 **/build/
 **/run/ 
 **/temp/
+
+# Third-party benchmarks fetched on demand (not redistributed; see sw/benchmarks/README.md).
+# Placed last so it wins over the broad "!**/" and "!*.md" re-includes above.
+sw/benchmarks/external/**

@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 arkhan91
+/* Linker script template for the benchmarks. The Makefile runs it through the C
+ * preprocessor with:
+ *   IMEM_SIZE  size of the program memory in bytes (code, .rodata and the .data image)
+ *   DMEM_BASE  start of data memory (equals IMEM_SIZE in the emulator)
+ *   DMEM_SIZE  size of data memory in bytes
+ * The first 16 bytes of data memory are the result block written by bench.h.
+ */
+OUTPUT_ARCH(riscv)
+ENTRY(_start)
+
+MEMORY
+{
+    IMEM (rx)  : ORIGIN = 0,         LENGTH = IMEM_SIZE
+    DMEM (rwx) : ORIGIN = DMEM_BASE + 16, LENGTH = DMEM_SIZE - 16
+}
+
+SECTIONS
+{
+    .text 0 :
+    {
+        KEEP(*(.text.startup))
+        *(.text .text.*)
+    } > IMEM
+
+    .rodata :
+    {
+        *(.rodata .rodata.* .srodata .srodata.*)
+        . = ALIGN(4);
+    } > IMEM
+
+    _etext = .;
+
+    .data : AT(_etext)
+    {
+        . = ALIGN(4);
+        _sdata = .;
+        *(.data .data.* .sdata .sdata.*)
+        . = ALIGN(4);
+        _edata = .;
+    } > DMEM
+
+    _data_lma = LOADADDR(.data);
+
+    .bss (NOLOAD) :
+    {
+        . = ALIGN(4);
+        _sbss = .;
+        *(.bss .bss.* .sbss .sbss.* COMMON)
+        . = ALIGN(4);
+        _ebss = .;
+    } > DMEM
+
+    _stack_top = DMEM_BASE + DMEM_SIZE;
+
+    /DISCARD/ : { *(.comment) *(.gnu*) *(.note*) *(.eh_frame*) }
+}

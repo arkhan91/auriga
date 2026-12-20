@@ -2,7 +2,9 @@
 // Copyright (c) 2026 arkhan91
 import core_pkg::*;
 
-module auriga_harness (
+module auriga_harness #(
+    parameter int MEM_KB = 4   // Size of each memory in KiB; the data memory starts at MEM_KB * 1024
+) (
     input logic clk_i,         // Clock input, controlled by the C++ file
     input logic arst_ni,       // Asynchronous reset (active low), controlled by the C++ file
 
@@ -25,8 +27,13 @@ module auriga_harness (
 );
 
 // Instruction and data memory arrays
-logic [31:0] instruction_memory [0:4095]; // 4096 x 32-bit instruction memory
-logic [31:0] data_memory [0:4095];        // 4096 x 32-bit data memory
+localparam int MEM_WORDS = MEM_KB * 256;
+localparam int IDX_W = $clog2(MEM_WORDS);
+localparam logic [31:0] DMEM_BASE = 32'(MEM_KB * 1024);
+localparam logic [31:0] CONSOLE_ADDR = 32'hF000_0000; // byte store = print a character
+
+logic [31:0] instruction_memory [0:MEM_WORDS-1]; // program image at 0
+logic [31:0] data_memory [0:MEM_WORDS-1];        // RAM at DMEM_BASE
 integer max_cycles;
 integer cycle;
 
@@ -130,14 +137,14 @@ endtask
 always_comb begin
     mock_inst_grnt = 1'b1;
     mock_inst_valid = inst_req_o;
-    mock_inst_data = instruction_memory[inst_addr_o[11:2]];
+    mock_inst_data = instruction_memory[inst_addr_o[IDX_W+1:2]];
 
     mock_data_mem_grnt = 1'b1;
     if (data_mem_req_o && data_mem_ren_o) begin
-        if (data_mem_addr_o < 32'h00001000)
-            mock_data_mem_rdata = instruction_memory[data_mem_addr_o[11:2]];
+        if (data_mem_addr_o < DMEM_BASE)
+            mock_data_mem_rdata = instruction_memory[data_mem_addr_o[IDX_W+1:2]];
         else
-            mock_data_mem_rdata = data_memory[data_mem_addr_o[11:2]];
+            mock_data_mem_rdata = data_memory[data_mem_addr_o[IDX_W+1:2]];
     end else begin
         mock_data_mem_rdata = 32'h00000000;
     end
@@ -146,19 +153,35 @@ end
 always_ff @(posedge clk_i) begin
     if (arst_ni && data_mem_req_o && data_mem_wen_o) begin
         for (int lane = 0; lane < 4; lane++) begin
-            if (data_mem_wstrb_o[lane]) begin
-                data_memory[data_mem_addr_o[11:2]][lane * 8 +: 8]
+            if (data_mem_wstrb_o[lane] && data_mem_addr_o != CONSOLE_ADDR) begin
+                data_memory[data_mem_addr_o[IDX_W+1:2]][lane * 8 +: 8]
                     <= data_mem_wdata_o[lane * 8 +: 8];
             end
         end
         if ($test$plusargs("riscv_smoke") &&
-            data_mem_addr_o == 32'h00001000 &&
+            data_mem_addr_o == DMEM_BASE &&
             data_mem_wstrb_o == 4'b1111) begin
             if (data_mem_wdata_o == 32'h0000005a) begin
                 $display("RISCV_SMOKE_PASS");
                 $finish;
             end else begin
                 $fatal(1, "RISCV_SMOKE_FAIL: unexpected result=%08h", data_mem_wdata_o);
+            end
+        end
+        // Console: a byte store to CONSOLE_ADDR prints the character (puts/printf for programs)
+        if (data_mem_addr_o == CONSOLE_ADDR && data_mem_wstrb_o[0])
+            $write("%c", data_mem_wdata_o[7:0]);
+        // +bench: the program fills a result block at DMEM_BASE (cycles, instret, value) and
+        // then stores the status word 0x5A (pass) or another code (fail) to DMEM_BASE.
+        if ($test$plusargs("bench") &&
+            data_mem_addr_o == DMEM_BASE &&
+            data_mem_wstrb_o == 4'b1111) begin
+            if (data_mem_wdata_o == 32'h0000005a) begin
+                $display("BENCH_PASS cycles=%0d instret=%0d value=%08h",
+                         data_memory[1], data_memory[2], data_memory[3]);
+                $finish;
+            end else begin
+                $fatal(1, "BENCH_FAIL: status=%08h value=%08h", data_mem_wdata_o, data_memory[3]);
             end
         end
     end

@@ -8,6 +8,8 @@ sw/
 |-- include/
 |   `-- auriga_soc_regs.h   Device base addresses, register offsets and interrupt numbers,
 |                           generated from hw/auriga/data/auriga_soc.json
+|-- benchmarks/             Self-checking kernels, CoreMark port and benchmark guidelines
+|                           (see benchmarks/README.md; third-party benchmarks are fetched, not stored)
 `-- simple/
     |-- link.ld             Linker script: code at 0x0000 (4 KB), data and stack at 0x1000 (4 KB)
     |-- core_smoke.S        Startup shared by most programs: sets sp, calls main()

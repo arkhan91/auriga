@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 arkhan91
 /* Worked example for emulator/README.md: add 1..10 and publish the result.
  * The loop keeps the running sum in memory (volatile), so every iteration shows
  * up as a load and a store in the retirement trace and in the waveform.

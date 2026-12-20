@@ -73,12 +73,13 @@ edge at `10*n+5`). It dumps every signal at each edge into `trace.vcd` (or `trac
 
 | Model | Behaviour |
 |-------|-----------|
-| Instruction memory | 1024 words used (4 KB at `0x0000`), loaded with `$readmemh` from a `.mem` file. Read combinationally; the grant is always high, so every fetch completes in the cycle it is requested. |
-| Data memory | 4 KB used (`0x1000..0x1FFF` for programs built with `sw/simple/link.ld`). Read combinationally, written on the rising clock edge with byte strobes. Always granted. |
-| Reads below `0x1000` | Served from the instruction memory, so `.rodata` (strings, constants) is readable. Stores always go to the data memory. |
+| Instruction memory | `MEM_KB` KiB at `0x0000` (default 4 KB = 1024 words), loaded with `$readmemh` from a `.mem` file. Read combinationally; the grant is always high, so every fetch completes in the cycle it is requested. |
+| Data memory | `MEM_KB` KiB starting at `MEM_KB*1024` (`0x1000..0x1FFF` by default, matching `sw/simple/link.ld`). Read combinationally, written on the rising clock edge with byte strobes. Always granted. |
+| Reads below the data base | Served from the instruction memory, so `.rodata` (strings, constants) is readable. Stores always go to the data memory. |
+| Console | A byte store to `0xF0000000` prints that character (a `putchar` for programs; used by the CoreMark port). It does not touch RAM. |
 | Pre-loaded data | `data_memory[1..4]` start as `DEADBEEF`, `CAFEBABE`, `12345678`, `FEDCBA98` (addresses `0x1004..0x1010`); everything else starts at 0. |
 
-Addresses use bits `[11:2]` only, so each memory wraps every 4 KB. There is no bus error, no wait
+Addresses index the memories with the low bits only, so each memory wraps at `MEM_KB` KiB. There is no bus error, no wait
 state and no peripheral: a program that touches UART or timer registers just reads or writes RAM.
 
 Things the harness deliberately does not do:
@@ -211,6 +212,10 @@ Other programs that work the same way: `core_benchmark`, `core_perf_params`, `dr
 (`make -C sw/simple bench`). They are timing loops and never finish by themselves; run them for a
 fixed number of cycles with `+max_cycles`.
 
+For performance work use the self-checking kernels and the CoreMark port in
+[sw/benchmarks](../sw/benchmarks/README.md): `make -C sw/benchmarks report` runs a dozen kernels
+and prints cycles, retired instructions and CPI.
+
 ## 4. Run-time options
 
 Pass them with `SIM_ARGS` (or directly: `./emulator/Vauriga +trace +max_cycles=500` from `emulator/`).
@@ -221,6 +226,8 @@ Pass them with `SIM_ARGS` (or directly: `./emulator/Vauriga +trace +max_cycles=5
 | `+riscv_smoke` | Load `core_smoke.mem` and require a store of `0x5A` to `0x1000` |
 | `+use_default_bench` | Load `drystone_nostd.mem` |
 | `+max_cycles=<n>` | Stop after `n` cycles past reset (default 1000) |
+| `+bench` | Benchmark mode: when the program stores the status word `0x5A` to the start of data memory, print `BENCH_PASS cycles=.. instret=.. value=..` and stop (any other status is `BENCH_FAIL`). See [sw/benchmarks](../sw/benchmarks/README.md). |
+| `+notrace` | Do not write a waveform (much faster for long runs) |
 | `+trace` | Print one line per retired instruction |
 | `+monitor` | Print the raw bus signals on every change (very verbose) |
 
@@ -230,6 +237,7 @@ Build-time options for `make`:
 |----------|---------|
 | `TRACE_TYPE=VCD` / `FST` | Waveform format. FST is smaller and faster in GTKWave but needs `liblz4-dev`; without it the default falls back to VCD. |
 | `SIM_ARGS="..."` | Run-time options above |
+| `MEM_KB=<n>` | Size of each memory in KiB (default 4). Rebuild after changing it and build programs for the same size (`sw/benchmarks` does this); `emulator/.mem_kb` records the last build. |
 | `GTKSAVEFILE=my.gtkw` | Signal layout for `make wave` |
 
 The core in the harness uses its default parameters (`PROFILE_FULL`: RV32IM, Zicsr, counters, interrupts
@@ -389,7 +397,7 @@ Software side (`make -C sw/simple <target>`): `all`, `mem_ld`, `core_smoke.mem`,
 | `riscv64-unknown-elf-gcc: not found` | Install `gcc-riscv64-unknown-elf` and `binutils-riscv64-unknown-elf` |
 | Illegal instruction on a `c.` opcode or `csr` in the trace | Built with the wrong `-march`. The core has no compressed instructions; use `rv32im_zicsr` or the Makefile |
 | Garbage in uninitialised globals | `.bss` is not cleared by the shared startup and `0x1004..0x1010` are pre-loaded; initialise variables explicitly |
-| Program larger than 4 KB | The harness memory is 4 KB; shrink the program or raise the array size and the index bits in `harness.sv` |
+| Program larger than the memory | The default is 4 KB per memory; build the emulator and program with `MEM_KB=<n>` (see `sw/benchmarks`) |
 | Changed RTL or harness but nothing changed | Run `make -C emulator build`; `make run` alone does not rebuild |
 
 ## Files

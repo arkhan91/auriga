@@ -66,6 +66,9 @@ TOPLEVEL = auriga_harness
 TB_NAME  = auriga
 SIM_ARGS ?=
 
+# Size in KiB of the program memory (at 0) and of the data memory (starting at MEM_KB*1024).
+# Rebuild after changing it, and build programs for the same size (see sw/benchmarks).
+MEM_KB ?= 4
 # Optional GTKWave save file (signal set), e.g. make wave GTKSAVEFILE=my.gtkw
 GTKSAVEFILE ?=
 
@@ -110,19 +113,21 @@ help:
 	@echo "  test    - same as smoke"
 	@echo "  wave    - open $(TRACEFILE) in GTKWave (optional GTKSAVEFILE=<file>.gtkw)"
 	@echo "  clean   - remove obj_dir, V$(TB_NAME) and the trace files"
-	@echo "Run-time plusargs (SIM_ARGS): +mem=<file> +riscv_smoke +use_default_bench +max_cycles=<n> +trace +monitor"
+	@echo "Run-time plusargs (SIM_ARGS): +mem=<file> +riscv_smoke +bench +use_default_bench +max_cycles=<n> +trace +monitor"
+	@echo "Build option: MEM_KB=<n> sets the program and data memory size (default 4)"
 
 # compile verilog into C++
 compile: $(CFILES) $(VFILES)
 	@echo "\nCompiling..."
 	@echo $(CFLAGS)
-	$(VERILATOR) $(VERILATOR_FLAGS) $(OPTASS) $(VOPTS) $(VINCS) -CFLAGS '$(CFLAGS)' -LDFLAGS $(LDFLAGS) $(VDEFS) --top-module $(TOPLEVEL) $(VFILES) --cc --exe $(CFILES) -o V$(TB_NAME)
+	$(VERILATOR) $(VERILATOR_FLAGS) $(OPTASS) $(VOPTS) $(VINCS) -GMEM_KB=$(MEM_KB) -CFLAGS '$(CFLAGS)' -LDFLAGS $(LDFLAGS) $(VDEFS) --top-module $(TOPLEVEL) $(VFILES) --cc --exe $(CFILES) -o V$(TB_NAME)
 
 # compile C++ model into executable
 build: compile
 	@echo "\nBuilding..............."
 	$(MAKE) --no-print-directory -C obj_dir -f V$(TOPLEVEL).mk
-	mv obj_dir/V$(TB_NAME) .
+	if [ -f obj_dir/V$(TB_NAME) ]; then mv obj_dir/V$(TB_NAME) .; fi
+	echo $(MEM_KB) > .mem_kb
 
 # execute simulation
 run: V$(TB_NAME)
@@ -143,5 +148,5 @@ wave: $(TRACEFILE)
 # cleanup	
 clean:
 	rm -rf obj_dir
-	rm -f V$(TB_NAME)
+	rm -f V$(TB_NAME) .mem_kb
 	rm -f trace.vcd trace.fst
