@@ -47,6 +47,31 @@ supervisor and user modes, PMP and the debug-mode CSRs are not implemented
 
 ### 1.1 Block diagram
 
+The pipeline as it is implemented: the five stages, the fetch register and the
+pipeline registers `R1` to `R4`, the forwarding, hazard, CSR, debug and trace
+blocks, and the redirect, forwarding and write-back paths. Each block carries the
+RTL module and signal names from [`hw/core/rtl`](../rtl); a stage works on the
+register in front of it (Section 2.1).
+
+![Auriga core pipeline](figures/core_pipeline.svg)
+
+| File | Use |
+|---|---|
+| [`core_pipeline.svg`](figures/core_pipeline.svg) | Vector figure shown above |
+| [`core_pipeline.png`](figures/core_pipeline.png) | Raster copy (2x) for slides and documents |
+| [`core_pipeline.drawio`](figures/core_pipeline.drawio) | Editable source for [diagrams.net](https://app.diagrams.net) or the draw.io desktop app (arrows are free-standing lines: move them with their boxes) |
+
+How the figure maps to the RTL: IF is `core_fetch` (`pc_q`, the fetch register);
+ID is `core_decoder_rv32m` with `core_regfile` (output register R1); EX is
+`core_execution` with `alu`, `mul_div_unit`, `forwarding_unit` and the CSR
+interface of `csr_unit` (R2); MEM is `core_mem` (R3); WB is `core_writeback`
+(R4) and the register-file write. `hazard_detection_unit`, `core_debug_control`
+and `core_trace` are the blocks below the pipeline; the red, green and blue paths
+are `branch_redirect` / `trap_target`, the three forwarding sources and
+`wb_result` in `core.sv`.
+
+The same structure as a Mermaid graph (renders on GitHub):
+
 ```mermaid
 flowchart LR
     IMEM[(Instruction<br/>port)] --> F["Fetch<br/>core_fetch"]

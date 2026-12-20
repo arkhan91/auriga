@@ -14,16 +14,28 @@ The usual view of the SoC: bus masters on top, one TileLink-UL crossbar in the
 middle, every device on a slot below it. The processor (instruction and data
 ports), the debug system bus access and the DMA engine are hosts; memories,
 the system controller, the interrupt controller and the peripherals are
-devices. Pins, interrupts and the debug monitor are sideband and are marked
-separately.
+devices. Pins are grey, interrupt sources orange and the machine interrupts
+into the core magenta; the debug monitor only observes.
 
 ![Auriga SoC block diagram](figures/soc_block_diagram.svg)
+
+The figure follows the RTL, not the other way round. Where each connection comes from:
+
+| Connection in the figure | RTL |
+| --- | --- |
+| Host 0, 1 (core fetch and data), host 2 (DMA), JTAG access host last | `host_i[0..]` in [`auriga_tlul_soc.sv`](../hw/system/rtl/auriga_tlul_soc.sv); `auriga_core_complex` outputs `inst_tl_o`, `data_tl_o`, `sba_tl_o` |
+| Slots 0 and 1 are SYSCON and the IRQ controller (inside the platform); slots 2 to 9 are the memories, GPIO, timer, UART, SPI and the DMA control port | `fabric_device_*` in `auriga_tlul_soc.sv`; `dev_host[..]` in [`auriga_soc.sv`](../hw/auriga/rtl/auriga_soc.sv) |
+| DMA is both host 2 and slot 9 (one module, `u_dma`) | `dma_host_o` and `control_host_i` of `tlul_dma` |
+| Interrupt sources 1 to 4 (UART tx/rx, SPI, DMA) and four external pins into the IRQ controller | `irq_source` in `auriga_soc.sv` |
+| MEIP from the IRQ controller, MTIP from the timer (not through the controller), MSIP from SYSCON `SW_IRQ` | `irq_external`, `irq_timer_i`, `irq_software` into `auriga_core_complex` |
+| Debug monitor: watches all host and device links, the two access-error flags and the optional retirement trace; its registers are read through the SYSCON window | `u_debug_monitor` ports in `auriga_tlul_soc.sv`; `debug_reg_*` of `auriga_syscon` |
+| Resets from SYSCON: core complex (core and system), memories, DMA, IRQ controller, crossbar and monitor (system), GPIO/timer/UART/SPI (peripheral) | `arst_ni` connections of every instance |
 
 | Host (fabric index) | Source |
 | --- | --- |
 | 0 CPU instruction fetch, 1 CPU load/store | `auriga_core_complex` through `tlul_core_bridge` |
 | 2 DMA | `tlul_dma` master port |
-| 3 JTAG debug system bus access | `auriga_core_complex` (last host; external hosts, if any, come after the DMA) |
+| 3 JTAG debug system bus access | `auriga_core_complex` (always the last host; external hosts, if any, sit between the DMA and it) |
 
 | Device (slot) | Window | Interrupt |
 | --- | --- | --- |
@@ -39,7 +51,7 @@ hand when `auriga_soc.json` changes. Figure files in [`figures/`](figures):
 | --- | --- |
 | [`soc_block_diagram.svg`](figures/soc_block_diagram.svg) | Vector figure shown above |
 | [`soc_block_diagram.png`](figures/soc_block_diagram.png) | Raster copy (2x) for slides and documents |
-| [`soc_block_diagram.drawio`](figures/soc_block_diagram.drawio) | Editable source: open it in [diagrams.net](https://app.diagrams.net) or the draw.io desktop app |
+| [`soc_block_diagram.drawio`](figures/soc_block_diagram.drawio) | Editable source: open it in [diagrams.net](https://app.diagrams.net) or the draw.io desktop app. Arrows are free-standing lines: move them with their boxes. |
 
 The module-level views below (hierarchy, platform, reset, interrupts) are
 Mermaid diagrams and render directly on GitHub.
