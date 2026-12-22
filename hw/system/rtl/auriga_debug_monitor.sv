@@ -169,14 +169,15 @@ module auriga_debug_monitor #(
     logic        mapped;
     logic        read_only;
     logic [11:0] link_offset;
-    logic [11:0] entry_offset;
+    logic [7:0]  entry_offset;
     int unsigned link_index;
     int unsigned entry_index;
 
     assign link_offset = reg_addr_i - ((reg_addr_i < OFF_DEVICE_LAST_ADDR) ? OFF_HOST_LAST_ADDR : OFF_DEVICE_LAST_ADDR);
-    assign entry_offset = reg_addr_i - OFF_TRACE_PC;
+    // Entries are 16 bytes and the first is 16-byte aligned.
+    assign entry_offset = reg_addr_i[11:4] - OFF_TRACE_PC[11:4];
     assign link_index = int'(link_offset[8:5]);
-    assign entry_index = int'(entry_offset[11:4]);
+    assign entry_index = int'(entry_offset);
 
     always_comb begin
         reg_rdata_o = '0;

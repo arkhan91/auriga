@@ -41,6 +41,7 @@ module auriga_trace_buffer #(
     logic [31:0] info_q [DEPTH];
     logic [31:0] data_q [DEPTH];
     logic [INDEX_WIDTH-1:0] head_q;                 // next entry to write
+    logic [DEPTH-1:0] written_q;                    // slots recorded since the last clear
     logic [6:0]  count_q;
     logic [31:0] total_q;
 
@@ -63,13 +64,16 @@ module auriga_trace_buffer #(
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni) begin
             head_q <= '0;
+            written_q <= '0;
             count_q <= '0;
             total_q <= '0;
         end else if (clear_i) begin
             head_q <= '0;
+            written_q <= '0;
             count_q <= '0;
             total_q <= '0;
         end else if (enable_i && trace_i.valid) begin
+            written_q[head_q] <= 1'b1;
             pc_q[head_q] <= trace_i.pc;
             insn_q[head_q] <= trace_i.insn;
             info_q[head_q] <= record_info;
@@ -90,7 +94,9 @@ module auriga_trace_buffer #(
         entry_insn_o = '0;
         entry_info_o = '0;
         entry_data_o = '0;
-        if ({1'b0, read_index_i} < 7'(DEPTH) && {1'b0, read_index_i} < count_q) begin
+        // A valid bit per slot rather than `read_index_i < count_q`: the comparison would
+        // add a carry chain to the register read path, which is long on FPGAs.
+        if ((7'(read_index_i) >> INDEX_WIDTH) == '0 && written_q[read_slot]) begin
             entry_pc_o = pc_q[read_slot];
             entry_insn_o = insn_q[read_slot];
             entry_info_o = info_q[read_slot];
