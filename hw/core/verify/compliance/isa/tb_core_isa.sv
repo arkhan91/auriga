@@ -58,7 +58,8 @@ module tb_core_isa #(
     localparam int unsigned NUM_REGS_TB = HAS_RV32E ? 16 : 32;
     localparam logic [31:0] CFG_PACKED  = 32'(HAS_RV32E) | 32'(HAS_ZICSR) << 1 | 32'(HAS_ZICNTR) << 2 |
                                           32'(HAS_IRQ) << 3 | 32'(HAS_M_LEVEL) << 4 | 32'(HAS_XAUR) << 6 |
-                                          32'(HAS_STYLE) << 7 | 32'(HAS_HPM) << 8 | 32'(HAS_REGRST) << 16;
+                                          32'(HAS_STYLE & 1) << 7 | 32'(HAS_HPM) << 8 |
+                                          32'(HAS_REGRST) << 16 | 32'(HAS_STYLE >> 1) << 24;
     localparam int unsigned MEM_WORDS = 65536;
 
     // Configuration words for the program, written to memory before reset ends:

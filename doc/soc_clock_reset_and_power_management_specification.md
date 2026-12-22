@@ -49,6 +49,8 @@ physical power-domain implementation. Proposed items are design intent and have 
 Rules:
 
 * Assertion is asynchronous from `arst_ni`; release is synchronous to `clk_i`.
+* All three reset outputs are driven by flip-flops (no logic in front of asynchronous reset pins); a peripheral
+  reset hold therefore takes effect one cycle after the register changes.
 * A software core reset (`RESET_CTRL.CORE_RESET`) starts only after the write's TileLink response has been accepted
   and sets `RESET_CAUSE.SOFTWARE`; a power-on or external reset sets `RESET_CAUSE.EXTERNAL`. Both bits are write-1-to-clear
   and survive a core reset.

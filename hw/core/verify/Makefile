@@ -3,7 +3,7 @@
 #
 #   make regress     everything below except the ACT4 flow
 #   make unit        standalone core testbenches (core_tb, core_perf_tb, core_debug_tb,
-#                    mul_div_tb for both multiply/divide implementations)
+#                    mul_div_tb for the three multiply/divide implementations)
 #   make isa         riscv-tests rv32ui/rv32um + directed tests on the bare core (full profile)
 #   make profiles    the ISA flow on every profile, with RV32I and RV32E, plus knob overrides
 #   make isa-soc     the same tests through the TileLink bridge in auriga_tlul_soc
@@ -56,6 +56,7 @@ profiles:
 	$(RUNNER) --profile small --rv32e --core-param TRAP_ADDR=0x100 --only trap_addr
 	$(RUNNER) --profile medium --core-param M_LEVEL=1 --only zmmul --waits 0:0,3:3
 	$(RUNNER) --profile performance --rv32e --core-param M_LEVEL=1 --only zmmul --waits 0:0,3:3
+	$(RUNNER) --profile performance --core-param MULDIV_STYLE=2 --waits 0:0,3:3,7:5
 
 isa-soc:
 	$(RUNNER) --dut soc

@@ -14,7 +14,7 @@ instruction and CSR definitions are in [`isa_reference.md`](isa_reference.md) an
 |---|---|
 | Five profiles (smallest, small, medium, performance, full) | Implemented, verified in simulation (Section 8) |
 | RV32I or RV32E base in every profile (`RV32E_EN`) | Implemented, verified |
-| M (`M_LEVEL = 2`), Zmmul (`M_LEVEL = 1`), single-cycle or serial unit (`MULDIV_STYLE`) | Implemented, verified |
+| M (`M_LEVEL = 2`), Zmmul (`M_LEVEL = 1`), single-cycle, serial or DSP + serial unit (`MULDIV_STYLE`) | Implemented, verified |
 | Xauriga, Zicsr, Zicntr, machine interrupts, performance counters as knobs | Implemented, verified |
 | Compressed instructions (C) | **Not implemented** in any profile: the fetch path is 32-bit only |
 | Synthesis area, timing and power per profile | **Not measured**: no figures are given here |
@@ -70,7 +70,7 @@ an error.
 | `ZICNTR_EN` | -1, 0, 1 | profile | `mcycle`, `minstret` and their user aliases; `mcountinhibit` bits `CY` and `IR`. Needs Zicsr |
 | `IRQ_EN` | -1, 0, 1 | profile | Machine interrupts. 0: `mie` and `mip` read zero and ignore writes. Needs Zicsr |
 | `M_LEVEL` | -1, 0, 1, 2 | profile | 0 none; 1 Zmmul (the four multiplies); 2 full M. `misa.M` is set only for 2 |
-| `MULDIV_STYLE` | -1, 0, 1 | profile | 1 single-cycle datapath (one frozen cycle); 0 serial shift-add multiplier and restoring divider (33 frozen cycles) |
+| `MULDIV_STYLE` | -1, 0, 1, 2 | profile | 1 single-cycle datapath (one frozen cycle); 0 serial shift-add multiplier and restoring divider (33 frozen cycles); 2 multiply on DSP blocks (2 frozen cycles) with the serial divider (33). Use 2 (or 0) on FPGAs: the single-cycle divider is too slow |
 | `XAURIGA_EN` | -1, 0, 1 | profile | Xauriga custom-0 instructions; `misa.X` |
 | `HPM_COUNTERS` | -1, 0 to 29 | profile | `mhpmcounter3`.. and `mhpmevent3`..; each is a 64-bit counter and a 13-bit selector. Needs Zicsr when non-zero |
 | `REGFILE_RESET` | -1, 0, 1 | profile | 1: the register file is cleared by `arst_ni`. 0: registers hold unknown values after reset until software writes them (software must not read a register before writing it) |
@@ -141,7 +141,7 @@ and [`auriga_core_complex`](../../system/rtl/auriga_core_complex.sv):
 
 | Level | Parameters |
 |---|---|
-| [`auriga_soc`](../../auriga/rtl/auriga_soc.sv) | `CORE_PROFILE` (default `PROFILE_PERFORMANCE`), `CORE_RV32E_EN`, `CORE_TRAP_ADDR` |
+| [`auriga_soc`](../../auriga/rtl/auriga_soc.sv) | `CORE_PROFILE` (default `PROFILE_PERFORMANCE`), `CORE_RV32E_EN`, `CORE_MULDIV_STYLE`, `CORE_TRAP_ADDR`, `CORE_BOOT_ADDR` |
 | `auriga_tlul_soc`, `auriga_core_complex` | the above plus `CORE_ZICSR_EN`, `CORE_ZICNTR_EN`, `CORE_IRQ_EN`, `CORE_M_LEVEL`, `CORE_MULDIV_STYLE`, `CORE_XAURIGA_EN`, `CORE_HPM_COUNTERS`, `CORE_REGFILE_RESET`; the complex also has `CORE_BOOT_ADDR` and `CORE_HART_ID` |
 
 Consequences for the SoC:

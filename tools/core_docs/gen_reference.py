@@ -232,13 +232,15 @@ GROUPS.append(("Integer register-register",
  ]))
 
 mnote = ("2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit "
-         "(33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result "
+         "(33 frozen cycles, `MULDIV_STYLE = 0`). With `MULDIV_STYLE = 2` a multiply takes 3 cycles "
+         "(DSP blocks) and a divide 34. The latency does not depend on the data, and the result "
          "is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); "
          "DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction.")
 GROUPS.append(("M extension: multiply and divide",
  "R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1 Zmmul: "
  "multiplies only, 2 full M). Every instruction freezes the pipeline: for 1 cycle with the "
- "single-cycle unit, 33 cycles with the serial unit.",
+ "single-cycle unit, 33 cycles with the serial unit; with `MULDIV_STYLE = 2`, 2 cycles for a "
+ "multiply and 33 for a divide.",
  [
  ins("MUL", "mul rd, rs1, rs2", "R", {"funct7": "0000001", "funct3": "000", "opcode": OP}, "2",
      "Low 32 bits of the product.", "x[rd] = (x[rs1] * x[rs2])[31:0]", mnote,

@@ -20,7 +20,7 @@ module core_execution #(
     parameter int unsigned DATA_WIDTH  = 32,    // Data width
     parameter int unsigned SHAMT_WIDTH = 5,     // Shift amount width
     parameter int unsigned M_LEVEL     = 2,     // 0 none, 1 multiply only (Zmmul), 2 full M
-    parameter int unsigned MULDIV_STYLE = 1,    // 1 single-cycle, 0 serial (32 iterations)
+    parameter int unsigned MULDIV_STYLE = 1,    // 1 single-cycle, 0 serial, 2 DSP multiply + serial divide
     parameter bit          XAURIGA_EN  = 1'b1   // Implement the Xauriga operations
 )(
     input  logic                     clk_i,             // Clock signal

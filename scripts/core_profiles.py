@@ -63,7 +63,8 @@ def packed(config):
     """Configuration word that tb_core_isa.sv compares with the resolved RTL parameters."""
     return (config["RV32E_EN"] | config["ZICSR_EN"] << 1 | config["ZICNTR_EN"] << 2 |
             config["IRQ_EN"] << 3 | config["M_LEVEL"] << 4 | config["XAURIGA_EN"] << 6 |
-            config["MULDIV_STYLE"] << 7 | config["HPM_COUNTERS"] << 8 | config["REGFILE_RESET"] << 16)
+            (config["MULDIV_STYLE"] & 1) << 7 | config["HPM_COUNTERS"] << 8 |
+            config["REGFILE_RESET"] << 16 | (config["MULDIV_STYLE"] >> 1) << 24)
 
 
 def march(config):

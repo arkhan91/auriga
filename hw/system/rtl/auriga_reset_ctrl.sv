@@ -38,8 +38,9 @@ module auriga_reset_ctrl #(
     end
 
     logic [SYNC_STAGES-1:0]   sync_q;
-    logic [CounterWidth-1:0]  soft_count_q;
-    logic                     soft_reset_q;
+    logic [CounterWidth-1:0]  soft_count_q, soft_count_d;
+    logic                     soft_reset_q, soft_reset_d;
+    logic                     core_reset_nq, peripheral_reset_nq;
 
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni)
@@ -48,25 +49,38 @@ module auriga_reset_ctrl #(
             sync_q <= {sync_q[SYNC_STAGES-2:0], 1'b1};
     end
 
+    always_comb begin
+        soft_count_d = soft_count_q;
+        soft_reset_d = soft_reset_q;
+        if (core_reset_request_i) begin
+            soft_count_d = CounterWidth'(SOFT_RESET_CYCLES - 1);
+            soft_reset_d = 1'b1;
+        end else if (soft_count_q != '0) begin
+            soft_count_d = soft_count_q - 1'b1;
+        end else begin
+            soft_reset_d = 1'b0;
+        end
+    end
+
+    // The reset outputs come straight from flip-flops: they drive asynchronous reset
+    // pins, so no glitching logic may sit in between.
     always_ff @(posedge clk_i or negedge arst_ni) begin
         if (!arst_ni) begin
-            soft_count_q <= '0;
-            soft_reset_q <= 1'b0;
+            soft_count_q        <= '0;
+            soft_reset_q        <= 1'b0;
+            core_reset_nq       <= 1'b0;
+            peripheral_reset_nq <= 1'b0;
         end else begin
-            if (core_reset_request_i) begin
-                soft_count_q <= CounterWidth'(SOFT_RESET_CYCLES - 1);
-                soft_reset_q <= 1'b1;
-            end else if (soft_count_q != '0) begin
-                soft_count_q <= soft_count_q - 1'b1;
-            end else begin
-                soft_reset_q <= 1'b0;
-            end
+            soft_count_q        <= soft_count_d;
+            soft_reset_q        <= soft_reset_d;
+            core_reset_nq       <= sync_q[SYNC_STAGES-2] && !soft_reset_d;
+            peripheral_reset_nq <= sync_q[SYNC_STAGES-2] && !peripheral_reset_hold_i;
         end
     end
 
     assign system_reset_ni_o = sync_q[SYNC_STAGES-1];
-    assign core_reset_ni_o = system_reset_ni_o && !soft_reset_q;
-    assign peripheral_reset_ni_o = system_reset_ni_o && !peripheral_reset_hold_i;
+    assign core_reset_ni_o = core_reset_nq;
+    assign peripheral_reset_ni_o = peripheral_reset_nq;
     assign core_reset_active_o = soft_reset_q;
     assign peripheral_reset_active_o = peripheral_reset_hold_i;
 endmodule : auriga_reset_ctrl

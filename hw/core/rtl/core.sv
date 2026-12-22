@@ -29,7 +29,8 @@ module core #(
     parameter int          ZICNTR_EN      = CFG_AUTO,      // mcycle, minstret and aliases
     parameter int          IRQ_EN         = CFG_AUTO,      // machine interrupts (needs Zicsr)
     parameter int          M_LEVEL        = CFG_AUTO,      // 0 none, 1 Zmmul, 2 full M
-    parameter int          MULDIV_STYLE   = CFG_AUTO,      // 1 single-cycle, 0 serial (32 iterations)
+    parameter int          MULDIV_STYLE   = CFG_AUTO,      // 1 single-cycle, 0 serial (32 iterations),
+                                                           // 2 DSP multiply + serial divide (FPGA)
     parameter int          XAURIGA_EN     = CFG_AUTO,      // custom-0 operations
     parameter int          HPM_COUNTERS   = CFG_AUTO,      // mhpmcounter3..(2+n), 0..29 (needs Zicsr)
     parameter int          REGFILE_RESET  = CFG_AUTO,      // clear the register file on reset
@@ -104,6 +105,9 @@ module core #(
     end
     if (CFG_M_LEVEL > 2 || CFG_HPM > HPM_MAX_COUNTERS) begin : gen_bad_range
         $error("core: M_LEVEL must be 0..2 and HPM_COUNTERS 0..%0d", HPM_MAX_COUNTERS);
+    end
+    if (CFG_STYLE > 2) begin : gen_bad_style
+        $error("core: MULDIV_STYLE must be 0 (serial), 1 (single-cycle) or 2 (DSP + serial)");
     end
     if (!CFG_ZICSR && (CFG_IRQ || CFG_ZICNTR || CFG_HPM != 0)) begin : gen_bad_zicsr
         $error("core: interrupts, Zicntr and performance counters need Zicsr");

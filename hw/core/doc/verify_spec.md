@@ -23,7 +23,8 @@ debug-mode CSRs are unimplemented (Section 9).
 | riscv-tests `rv32ui`/`rv32um` and the directed tests that apply, each of the five profiles with RV32I and RV32E, 3 wait-state settings (`make -C hw/core/verify profiles`) | **all pass** (147 to 180 runs per configuration, see `configuration.md`) |
 | Knob overrides: `HPM_COUNTERS=4` (the tests that assume four counters), `TRAP_ADDR=0x100`, Zmmul (`M_LEVEL=1`) | all pass |
 | The tests that do not need the core testbench (not `trap_irq`, `timing`, `hpm`, `config`, `trap_addr`, `halt_*`), through `tlul_core_bridge` in `auriga_tlul_soc`, each profile with RV32I (and the smallest with RV32E) | **all pass** (43 to 55 tests) |
-| `mul_div_tb`: single-cycle and serial units against an RV32M model | **13152 operations pass** |
+| `mul_div_tb`: single-cycle, serial and DSP + serial units against an RV32M model | **13152 operations pass** |
+| rv32ui/um and directed tests with `MULDIV_STYLE=2` (performance, full and medium profiles) | **all pass** |
 | rv32ui/um subset plus `config`, `xauriga`, `illegal_inst`, `csr_access` linked at `--boot-addr 0x2000` (full profile, `HPM_COUNTERS=4`, 2 wait-state settings) | 14 / 14 |
 | UVM directed suite (6 tests) | **6 / 6**, 0 UVM_ERROR / UVM_FATAL |
 | `core_tb` (arithmetic, byte/word memory, branch flush) | PASS |
@@ -197,7 +198,7 @@ program at `CFG_BASE` (`0x3FF80`) so that one source adapts to the variant.
 | CORE-019 | Instruction latencies as documented | `timing.S` | Closed for zero-wait memory |
 | CORE-020 | Xauriga custom instructions | `xauriga.S` (also through the SoC) | Closed |
 | CORE-021 | Tuning parameters | `config.S` variants; boot-address run | Closed |
-| CORE-022 | Configuration profiles and knobs (RV32I/RV32E, Zicsr, Zicntr, IRQ, Zmmul/M, serial/single-cycle M, Xauriga, counters, `TRAP_ADDR`) | `make -C hw/core/verify profiles`; `mul_div_tb`; `halt_*.S`, `zmmul.S`, `rv32e_zicsr.S`, `trap_addr.S`, `config.S` | Closed in simulation |
+| CORE-022 | Configuration profiles and knobs (RV32I/RV32E, Zicsr, Zicntr, IRQ, Zmmul/M, single-cycle/serial/DSP M, Xauriga, counters, `TRAP_ADDR`) | `make -C hw/core/verify profiles`; `mul_div_tb`; `halt_*.S`, `zmmul.S`, `rv32e_zicsr.S`, `trap_addr.S`, `config.S` | Closed in simulation |
 | CORE-022 | Retirement trace | trace checks on every ISA test (Section 5.3) | Closed |
 
 ## 7. Defects found and test sensitivity

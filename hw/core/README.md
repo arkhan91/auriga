@@ -41,7 +41,7 @@ Full reference: [`doc/configuration.md`](doc/configuration.md).
 | `RV32E_EN` | `0` | 16 registers (RV32E) |
 | `ZICSR_EN`, `ZICNTR_EN`, `IRQ_EN` | profile | CSRs and software traps; `mcycle`/`minstret`; machine interrupts |
 | `M_LEVEL` | profile | 0 none, 1 Zmmul, 2 full M |
-| `MULDIV_STYLE` | profile | 1 single-cycle, 0 serial |
+| `MULDIV_STYLE` | profile | 1 single-cycle, 0 serial, 2 DSP multiply + serial divide (FPGA) |
 | `XAURIGA_EN` | profile | Custom-0 instructions |
 | `HPM_COUNTERS` | profile | Programmable counters `mhpmcounter3`.. (0 to 29) |
 | `REGFILE_RESET` | profile | Clear the register file on reset |

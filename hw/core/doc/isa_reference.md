@@ -776,7 +776,7 @@ Operate on `rs1` and `rs2`. Opcode `0110011`. funct7 values other than `0000000`
 
 ### 5.6 M extension: multiply and divide
 
-R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1 Zmmul: multiplies only, 2 full M). Every instruction freezes the pipeline: for 1 cycle with the single-cycle unit, 33 cycles with the serial unit.
+R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1 Zmmul: multiplies only, 2 full M). Every instruction freezes the pipeline: for 1 cycle with the single-cycle unit, 33 cycles with the serial unit; with `MULDIV_STYLE = 2`, 2 cycles for a multiply and 33 for a divide.
 
 #### MUL
 
@@ -791,7 +791,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1
 | **Use** | Low 32 bits of the product. |
 | **Operation** | `x[rd] = (x[rs1] * x[rs2])[31:0]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`). With `MULDIV_STYLE = 2` a multiply takes 3 cycles (DSP blocks) and a divide 34. The latency does not depend on the data, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. |
 
 #### MULH
 
@@ -806,7 +806,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1
 | **Use** | High 32 bits of the signed x signed product. |
 | **Operation** | `x[rd] = (x[rs1] *s x[rs2])[63:32]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`). With `MULDIV_STYLE = 2` a multiply takes 3 cycles (DSP blocks) and a divide 34. The latency does not depend on the data, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. |
 
 #### MULHSU
 
@@ -821,7 +821,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1
 | **Use** | High 32 bits of the signed x unsigned product. |
 | **Operation** | `x[rd] = (x[rs1] *su x[rs2])[63:32]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`). With `MULDIV_STYLE = 2` a multiply takes 3 cycles (DSP blocks) and a divide 34. The latency does not depend on the data, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. |
 
 #### MULHU
 
@@ -836,7 +836,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1
 | **Use** | High 32 bits of the unsigned x unsigned product. |
 | **Operation** | `x[rd] = (x[rs1] *u x[rs2])[63:32]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`). With `MULDIV_STYLE = 2` a multiply takes 3 cycles (DSP blocks) and a divide 34. The latency does not depend on the data, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. |
 
 #### DIV
 
@@ -851,7 +851,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1
 | **Use** | Signed division, rounded toward zero. |
 | **Operation** | `x[rd] = x[rs1] /s x[rs2]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. Division by zero gives -1; `INT_MIN / -1` gives `INT_MIN`. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`). With `MULDIV_STYLE = 2` a multiply takes 3 cycles (DSP blocks) and a divide 34. The latency does not depend on the data, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. Division by zero gives -1; `INT_MIN / -1` gives `INT_MIN`. |
 
 #### DIVU
 
@@ -866,7 +866,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1
 | **Use** | Unsigned division. |
 | **Operation** | `x[rd] = x[rs1] /u x[rs2]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. Division by zero gives all ones. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`). With `MULDIV_STYLE = 2` a multiply takes 3 cycles (DSP blocks) and a divide 34. The latency does not depend on the data, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. Division by zero gives all ones. |
 
 #### REM
 
@@ -881,7 +881,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1
 | **Use** | Signed remainder (sign of the dividend). |
 | **Operation** | `x[rd] = x[rs1] %s x[rs2]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. Remainder by zero gives `rs1`; `INT_MIN % -1` gives 0. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`). With `MULDIV_STYLE = 2` a multiply takes 3 cycles (DSP blocks) and a divide 34. The latency does not depend on the data, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. Remainder by zero gives `rs1`; `INT_MIN % -1` gives 0. |
 
 #### REMU
 
@@ -896,7 +896,7 @@ R-type, opcode `0110011`, funct7 `0000001`. Built when `M_LEVEL` >= 1 (0 none, 1
 | **Use** | Unsigned remainder. |
 | **Operation** | `x[rd] = x[rs1] %u x[rs2]` |
 | **Cycles** | 2 |
-| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`); no data dependence of the latency, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. Remainder by zero gives `rs1`. |
+| **Notes** | 2 cycles with the single-cycle unit (one frozen cycle) and 34 cycles with the serial unit (33 frozen cycles, `MULDIV_STYLE = 0`). With `MULDIV_STYLE = 2` a multiply takes 3 cycles (DSP blocks) and a divide 34. The latency does not depend on the data, and the result is forwarded without penalty. MUL, MULH, MULHSU and MULHU need `M_LEVEL` >= 1 (Zmmul); DIV, DIVU, REM and REMU need `M_LEVEL = 2`; otherwise the encoding is an illegal instruction. Remainder by zero gives `rs1`. |
 
 ### 5.7 Zicsr: CSR access
 
@@ -1024,7 +1024,7 @@ Environment calls, trap return, wait-for-interrupt and the fence instructions. E
 | **Use** | Breakpoint trap for software debuggers. |
 | **Operation** | `trap: mcause = 3; mepc = pc; mtval = 0` |
 | **Cycles** | trap |
-| **Notes** | Does not retire. It traps unless debug has set `ebreakm` (the `debug_ebreakm_i` port, `dcsr.ebreakm`), in which case the core halts at the `EBREAK` without trapping. |
+| **Notes** | Does not retire. There is no EBREAK-to-debug mode: it always traps. |
 
 #### MRET
 

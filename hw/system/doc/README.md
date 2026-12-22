@@ -67,13 +67,14 @@ domain handled inside the JTAG debug block. The ASIC SDC uses a 25 ns period as 
 bring-up constraint only; it is not a characterized frequency. The clock must be
 running and stable before reset is released.
 
-`auriga_reset_ctrl` generates three resets:
+`auriga_reset_ctrl` generates three resets. All of them come straight from flip-flops, so no
+glitching logic drives an asynchronous reset pin:
 
 | Reset | Released | Asserted by |
 | --- | --- | --- |
 | system (`system_reset_ni_o`) | two `clk_i` edges after `arst_ni` is released | `arst_ni` only |
 | core (`core_reset_ni_o`) | with system | system reset, or a software reset of `SOFT_RESET_CYCLES` (2) cycles |
-| peripheral (`peripheral_reset_ni_o`) | with system | system reset, or `RESET_CTRL.PERIPHERAL_RESET_HOLD` |
+| peripheral (`peripheral_reset_ni_o`) | with system | system reset, or `RESET_CTRL.PERIPHERAL_RESET_HOLD` (one cycle after the write) |
 
 The system reset covers the interconnect, memories, DMA, the interrupt controller
 and the JTAG debug logic; the core reset covers the core, the core-local TCM control state (their contents are kept) and the data cache; the

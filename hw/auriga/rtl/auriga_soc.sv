@@ -41,6 +41,8 @@ module auriga_soc #(
     // Software for the SoC must be built for the matching ISA (scripts/core_profiles.py).
     parameter int CORE_PROFILE = core_pkg::PROFILE_PERFORMANCE,
     parameter int CORE_RV32E_EN = 0,
+    // -1 keeps the profile's multiply/divide unit; 2 (DSP multiply, serial divide) suits FPGAs.
+    parameter int CORE_MULDIV_STYLE = -1,
     parameter logic [31:0] CORE_TRAP_ADDR = 32'h0000_0000,
     parameter logic [31:0] CORE_BOOT_ADDR = 32'h0000_0000
 ) (
@@ -129,6 +131,7 @@ module auriga_soc #(
         .TRACE_DEPTH(TRACE_DEPTH),
         .CORE_PROFILE(CORE_PROFILE),
         .CORE_RV32E_EN(CORE_RV32E_EN),
+        .CORE_MULDIV_STYLE(CORE_MULDIV_STYLE),
         .CORE_TRAP_ADDR(CORE_TRAP_ADDR),
         .CORE_BOOT_ADDR(CORE_BOOT_ADDR),
         .SYSCON_BASE_ADDR(SYSCON_BASE),

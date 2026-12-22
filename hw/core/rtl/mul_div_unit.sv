@@ -8,11 +8,16 @@ Language      : SystemVerilog
 Description   : Multiply/divide unit for the M extension (or Zmmul).
                 STYLE = 1  single-cycle datapath: operands are registered and the
                            result is produced one cycle later (the pipeline freezes for
-                           that one cycle). Large and slow-clocked in silicon.
+                           that one cycle). The divider is combinational: it is the
+                           longest path of the core by far (about 100 ns in a 7-series
+                           FPGA) and large in silicon.
                 STYLE = 0  serial datapath: a shift-add multiplier and a restoring
                            divider that take 32 iterations. Small; the pipeline freezes
                            for 33 cycles per instruction.
-                Both give the same results, including division by zero (quotient all
+                STYLE = 2  FPGA-friendly: multiply on DSP blocks with registered operands
+                           and product (the pipeline freezes for 2 cycles), divide with
+                           the serial restoring divider (33 cycles).
+                All give the same results, including division by zero (quotient all
                 ones, remainder = dividend) and INT_MIN / -1.
                 Interface: `valid_i` starts an operation (one pulse, the unit is idle).
                 `busy_o` is high from the next cycle until the cycle in which
@@ -22,7 +27,7 @@ Description   : Multiply/divide unit for the M extension (or Zmmul).
 import core_pkg::*;
 
 module mul_div_unit #(
-    parameter int unsigned STYLE = 1       // 1 single-cycle, 0 serial
+    parameter int unsigned STYLE = 1       // 1 single-cycle, 0 serial, 2 DSP multiply + serial divide
 ) (
     input  logic                clk_i,
     input  logic                arst_ni,
@@ -117,6 +122,10 @@ module mul_div_unit #(
         assign busy_o         = valid_q;
 
     end else begin : gen_serial
+        // STYLE 0: every operation is serial. STYLE 2: only divide / remainder are serial,
+        // multiplications go to the DSP path below.
+        localparam bit DSP_MUL = (STYLE == 2);
+
         typedef enum logic [1:0] {S_IDLE, S_RUN, S_DONE} state_t;
 
         state_t      state_q;
@@ -167,7 +176,7 @@ module mul_div_unit #(
             end else begin
                 case (state_q)
                     S_IDLE: begin
-                        if (valid_i) begin
+                        if (valid_i && !(DSP_MUL && !mul_op_i[2])) begin
                             state_q  <= S_RUN;
                             count_q  <= '0;
                             op_q     <= mul_op_i;
@@ -200,26 +209,62 @@ module mul_div_unit #(
 
         logic [63:0] product;
         logic [31:0] quotient, remainder;
+        logic [31:0] serial_result;
         assign product   = neg_q  ? (~p_q + 64'd1) : p_q;
         assign quotient  = neg_q  ? (~p_q[31:0] + 32'd1) : p_q[31:0];
         assign remainder = rneg_q ? (~p_q[63:32] + 32'd1) : p_q[63:32];
 
         always_comb begin
             case (op_q)
-                MUL:    result_o = p_q[31:0];
+                MUL:    serial_result = p_q[31:0];
                 MULH,
                 MULHSU,
-                MULHU:  result_o = product[63:32];
+                MULHU:  serial_result = product[63:32];
                 DIV,
-                DIVU:   result_o = b_zero_q ? 32'hFFFF_FFFF : quotient;
+                DIVU:   serial_result = b_zero_q ? 32'hFFFF_FFFF : quotient;
                 REM,
-                REMU:   result_o = b_zero_q ? a_q : remainder;
-                default: result_o = 32'b0;
+                REMU:   serial_result = b_zero_q ? a_q : remainder;
+                default: serial_result = 32'b0;
             endcase
         end
 
-        assign result_valid_o = (state_q == S_DONE);
-        assign busy_o         = (state_q != S_IDLE);
+        if (DSP_MUL) begin : gen_dsp_mul
+            // Operand and product registers have no reset so that synthesis can absorb
+            // them into the DSP blocks.
+            logic signed [32:0] a_ext_q, b_ext_q;
+            logic signed [65:0] product_q;
+            mul_op_t            mul_op_q;
+            logic               stage1_q, stage2_q;
+
+            always_ff @(posedge clk_i) begin
+                if (valid_i && !mul_op_i[2]) begin
+                    a_ext_q  <= {a_signed && operand_a_i[31], operand_a_i};
+                    b_ext_q  <= {b_signed && operand_b_i[31], operand_b_i};
+                    mul_op_q <= mul_op_i;
+                end
+                product_q <= a_ext_q * b_ext_q;
+            end
+
+            always_ff @(posedge clk_i or negedge arst_ni) begin
+                if (!arst_ni) begin
+                    stage1_q <= 1'b0;
+                    stage2_q <= 1'b0;
+                end else begin
+                    stage1_q <= valid_i && !mul_op_i[2];
+                    stage2_q <= stage1_q;
+                end
+            end
+
+            assign result_o       = stage2_q ? ((mul_op_q == MUL) ? product_q[31:0]
+                                                                  : product_q[63:32])
+                                             : serial_result;
+            assign result_valid_o = stage2_q || (state_q == S_DONE);
+            assign busy_o         = stage1_q || stage2_q || (state_q != S_IDLE);
+        end else begin : gen_no_dsp_mul
+            assign result_o       = serial_result;
+            assign result_valid_o = (state_q == S_DONE);
+            assign busy_o         = (state_q != S_IDLE);
+        end
     end
 
 endmodule : mul_div_unit

@@ -425,19 +425,22 @@ the CSR unit in the EX cycle; the old value returns in the same cycle and goes i
 R2 as the instruction's result. See `csr_reference.md`.
 
 **Multiply and divide** ([`mul_div_unit`](../rtl/mul_div_unit.sv), built when
-`M_LEVEL >= 1`). Two implementations, selected by `MULDIV_STYLE`:
+`M_LEVEL >= 1`). Three implementations, selected by `MULDIV_STYLE`:
 
 * **Single-cycle** (`1`, performance and full profiles): the operands are registered;
   one cycle later the combinational datapath result replaces the execute result in R2
   while the whole pipeline is frozen (`mul_busy`). Two cycles per instruction.
 * **Serial** (`0`, medium profile): a shift-add multiplier and a restoring divider take
   32 iterations; the pipeline is frozen for 33 cycles, 34 cycles per instruction.
+* **DSP multiply, serial divide** (`2`, for FPGAs; no profile selects it): the multiply
+  operands and the product are registered so that synthesis uses DSP blocks (3 cycles
+  per instruction); divide and remainder use the serial divider (34 cycles).
 
-Both have no data-dependent latency and no use penalty. MULH/MULHSU/MULHU use explicit
+All have no data-dependent latency and no use penalty. MULH/MULHSU/MULHU use explicit
 sign/zero extension of the 64-bit product; division by zero and `INT_MIN / -1` follow the
-architecture. `hw/core/tb/mul_div_tb.sv` compares both against an RV32M model.
+architecture. `hw/core/tb/mul_div_tb.sv` compares all three against an RV32M model.
 
-How the unit and the pipeline cooperate (both styles). The instruction enters R2
+How the unit and the pipeline cooperate (all styles). The instruction enters R2
 at the end of its EX cycle, where `valid_i` starts the unit; from the next cycle
 `busy_o` freezes every stage through `pipeline_stall`. In the last frozen cycle
 `result_valid_o` is high and the result **overwrites `alu_out` of the instruction in
@@ -1278,9 +1281,10 @@ not decode compressed instructions and executes them as illegal instructions.
 * One clock, `clk_i`; one asynchronous reset, `arst_ni`. No clock gating, no
   latches, no multi-cycle paths are required by the protocol.
 * The single-cycle multiplier and divider are single combinational operations on
-  registered operands; whether they meet timing at a target frequency depends on
-  synthesis and is not claimed here. The serial unit (`MULDIV_STYLE = 0`) avoids those
-  long paths at the cost of 33 frozen cycles per instruction.
+  registered operands. The divider is by far the longest path: about 100 ns in a
+  7-series FPGA (336 logic levels), so `MULDIV_STYLE = 1` does not close timing at
+  40 MHz there. `MULDIV_STYLE = 2` (DSP multiply, serial divide) or `0` (serial) avoid
+  those long paths at the cost of more frozen cycles.
 * The register-file read, forwarding mux, ALU and branch compare form the execute
   path; the data request logic is combinational from R2.
 * Only `clk_i`/`arst_ni` and the ports above cross the module boundary; the
@@ -1296,7 +1300,7 @@ not decode compressed instructions and executes them as illegal instructions.
 | Zicntr | `ZICNTR_EN` | `mcycle`, `minstret` illegal | `config.S` |
 | Interrupts | `IRQ_EN` | `mie`/`mip` read zero | `config.S`, `trap_irq.S` |
 | M extension | `M_LEVEL` | 0: M encodings illegal; 1: Zmmul, divides illegal | `config.S`, `zmmul.S`, `rv32um` |
-| Multiply/divide unit | `MULDIV_STYLE` | serial unit instead of single-cycle | medium profile, `mul_div_tb.sv` |
+| Multiply/divide unit | `MULDIV_STYLE` | serial (0) or DSP + serial (2) unit instead of single-cycle | medium profile, `mul_div_tb.sv`, `make -C hw/core/verify profiles` |
 | Xauriga | `XAURIGA_EN` | custom-0 encodings illegal | `config.S`, `xauriga.S` |
 | Counters | `HPM_COUNTERS` | CSRs `mhpmcounterN`/`mhpmeventN` illegal beyond N | `config.S` with 0, 1, 2, 8, 29; `hpm.S` with 4 or more |
 | Register reset | `REGFILE_RESET` | registers unknown after reset | smallest, small, medium profiles |

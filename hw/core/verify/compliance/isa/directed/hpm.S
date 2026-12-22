@@ -75,6 +75,16 @@ RVTEST_CODE_BEGIN
   li   x20, CFG_BASE
   lw   x24, 0(x20)               # iwait
   lw   x25, 4(x20)               # dwait
+  # x27 = mul/div freeze cycles of section 3 (3 multiplies, 2 divides) for MULDIV_STYLE
+  lw   x26, 52(x20)
+  li   x27, 5                    # 1: one cycle each
+  li   x7, 1
+  beq  x26, x7, 1f
+  li   x27, 3 * 2 + 2 * 33       # 2: DSP multiply, serial divide
+  li   x7, 2
+  beq  x26, x7, 1f
+  li   x27, 5 * 33               # 0: serial
+1:
 
   # ---- 1: instruction classes: loads, stores, branches, taken redirects ----
   li   TESTNUM, 2
@@ -168,7 +178,8 @@ RVTEST_CODE_BEGIN
   STOP
   EXPECT_WAIT 3, x25
   EXPECT_WAIT 4, x24
-  EXPECT 5, 5                    # one frozen cycle per multiply/divide
+  csrr x8, mhpmcounter5
+  bne  x8, x27, fail             # frozen cycles of the multiplies and divides
   EXPECT 6, 4
 
   # ---- 4: several events on one counter count a cycle once ----
