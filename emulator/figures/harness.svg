@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (c) 2026 arkhan91 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="720" viewBox="0 0 1400 720" font-family="Arial, Helvetica, sans-serif">
+  <title>Auriga Verilator harness</title>
+  <desc>Clock and reset driver, core RTL, ideal instruction and data memories, benchmark mailbox, trace, and waveform output.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#555555"/></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#2a62a8"/></marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#1b7f9c"/></marker>
+    <marker id="arrow-magenta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#9b2c8f"/></marker>
+  </defs>
+  <rect width="1400" height="720" fill="#ffffff"/>
+  <text x="700" y="35" text-anchor="middle" font-size="22" font-weight="bold" fill="#222222">Auriga Verilator core harness</text>
+  <text x="700" y="59" text-anchor="middle" font-size="13" fill="#555555">Core RTL plus ideal, zero-wait-state instruction and data memories</text>
+  <rect x="30" y="95" width="270" height="520" rx="12" fill="#f3f3f3" stroke="#777777" stroke-width="2" stroke-dasharray="8 5"/>
+  <text x="45" y="118" font-size="12" font-weight="bold" fill="#555555">C++ simulation control</text>
+  <rect x="325" y="95" width="1045" height="520" rx="12" fill="#fafafa" stroke="#777777" stroke-width="2" stroke-dasharray="8 5"/>
+  <text x="340" y="118" font-size="12" font-weight="bold" fill="#555555">harness.sv (SystemVerilog)</text>
+
+  <rect x="55" y="145" width="220" height="90" rx="8" fill="#fff3e0" stroke="#d9730d" stroke-width="2"/>
+  <text x="165" y="174" text-anchor="middle" font-size="13" font-weight="bold">Vauriga command</text>
+  <text x="165" y="194" text-anchor="middle" font-size="11">+mem, +bench, +trace</text>
+  <text x="165" y="213" text-anchor="middle" font-size="11">+max_cycles, +monitor, +notrace</text>
+  <rect x="55" y="280" width="220" height="120" rx="8" fill="#dce8f7" stroke="#2a62a8" stroke-width="2"/>
+  <text x="165" y="310" text-anchor="middle" font-size="13" font-weight="bold">src/auriga.cpp</text>
+  <text x="165" y="332" text-anchor="middle" font-size="11">instantiate Verilator model</text>
+  <text x="165" y="351" text-anchor="middle" font-size="11">drive clk_i / arst_ni</text>
+  <text x="165" y="370" text-anchor="middle" font-size="11">eval, dump, loop until $finish</text>
+  <rect x="55" y="455" width="220" height="75" rx="8" fill="#eeeeee" stroke="#777777" stroke-width="2"/>
+  <text x="165" y="486" text-anchor="middle" font-size="13" font-weight="bold">Waveform</text>
+  <text x="165" y="507" text-anchor="middle" font-size="11">trace.vcd or trace.fst</text>
+
+  <rect x="365" y="145" width="230" height="75" rx="8" fill="#fff3e0" stroke="#d9730d" stroke-width="2"/>
+  <text x="480" y="175" text-anchor="middle" font-size="13" font-weight="bold">RISC-V .mem image</text>
+  <text x="480" y="197" text-anchor="middle" font-size="11">one 32-bit word per line</text>
+  <rect x="635" y="135" width="250" height="95" rx="8" fill="#eeeeee" stroke="#777777" stroke-width="2"/>
+  <text x="760" y="164" text-anchor="middle" font-size="13" font-weight="bold">Program and run control</text>
+  <text x="760" y="186" text-anchor="middle" font-size="11">$readmemh, plusargs</text>
+  <text x="760" y="205" text-anchor="middle" font-size="11">+max_cycles timeout, $finish</text>
+
+  <rect x="570" y="315" width="260" height="120" rx="8" fill="#d5ecd4" stroke="#3c8a3a" stroke-width="3"/>
+  <text x="700" y="346" text-anchor="middle" font-size="14" font-weight="bold">core u_core</text>
+  <text x="700" y="369" text-anchor="middle" font-size="11">TRACE_EN = 1</text>
+  <text x="700" y="388" text-anchor="middle" font-size="11">fetch and load/store interfaces</text>
+  <text x="700" y="407" text-anchor="middle" font-size="11">debug and interrupts tied off</text>
+  <rect x="925" y="150" width="250" height="105" rx="8" fill="#cfe2f7" stroke="#2a62a8" stroke-width="2"/>
+  <text x="1050" y="178" text-anchor="middle" font-size="13" font-weight="bold">instruction_memory</text>
+  <text x="1050" y="200" text-anchor="middle" font-size="11">MEM_KB at 0x0000</text>
+  <text x="1050" y="219" text-anchor="middle" font-size="11">program plus .rodata</text>
+  <text x="1050" y="238" text-anchor="middle" font-size="11">combinational, always granted</text>
+  <rect x="890" y="320" width="255" height="105" rx="8" fill="#e9f5f6" stroke="#1b7f9c" stroke-width="2"/>
+  <text x="1018" y="349" text-anchor="middle" font-size="13" font-weight="bold">Ideal data-port model</text>
+  <text x="1018" y="372" text-anchor="middle" font-size="11">always granted, zero wait state</text>
+  <text x="1018" y="391" text-anchor="middle" font-size="11">read address select + byte writes</text>
+  <rect x="1190" y="315" width="145" height="115" rx="8" fill="#cfe2f7" stroke="#2a62a8" stroke-width="2"/>
+  <text x="1262.5" y="344" text-anchor="middle" font-size="13" font-weight="bold">data_memory</text>
+  <text x="1262.5" y="367" text-anchor="middle" font-size="11">MEM_KB from</text>
+  <text x="1262.5" y="386" text-anchor="middle" font-size="11">DMEM_BASE</text>
+  <text x="1262.5" y="405" text-anchor="middle" font-size="11">clocked byte writes</text>
+  <rect x="815" y="500" width="350" height="90" rx="8" fill="#f4e3f1" stroke="#9b2c8f" stroke-width="2"/>
+  <text x="990" y="528" text-anchor="middle" font-size="13" font-weight="bold">Completion and observation</text>
+  <text x="990" y="548" text-anchor="middle" font-size="11">console at 0xF0000000</text>
+  <text x="990" y="567" text-anchor="middle" font-size="11">smoke / benchmark mailbox; retirement trace and +monitor</text>
+
+  <path d="M165 235 V280" fill="none" stroke="#555555" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M165 400 V455" fill="none" stroke="#777777" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M595 183 H635" fill="none" stroke="#d9730d" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M275 190 H310 V105 H760 V135" fill="none" stroke="#d9730d" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M885 183 H925" fill="none" stroke="#2a62a8" stroke-width="2" marker-end="url(#arrow-blue)"/>
+  <path d="M275 340 H450 V375 H570" fill="none" stroke="#3c8a3a" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="415" y="330" font-size="10" fill="#3c8a3a">clk_i / arst_ni</text>
+  <path d="M700 315 V285 H1050 V255" fill="none" stroke="#2a62a8" stroke-width="2" marker-start="url(#arrow-blue)" marker-end="url(#arrow-blue)"/>
+  <text x="870" y="277" text-anchor="middle" font-size="10" fill="#2a62a8">inst_* request / address / data / grant</text>
+  <path d="M830 375 H890" fill="none" stroke="#1b7f9c" stroke-width="2" marker-start="url(#arrow-teal)" marker-end="url(#arrow-teal)"/>
+  <text x="860" y="366" text-anchor="middle" font-size="10" fill="#1b7f9c">data_*</text>
+  <path d="M1018 320 V255" fill="none" stroke="#2a62a8" stroke-width="2" marker-end="url(#arrow-blue)"/>
+  <text x="1030" y="286" font-size="10" fill="#2a62a8">read below DMEM_BASE</text>
+  <path d="M1145 372 H1190" fill="none" stroke="#2a62a8" stroke-width="2" marker-start="url(#arrow-blue)" marker-end="url(#arrow-blue)"/>
+  <path d="M700 435 V470 H930 V500" fill="none" stroke="#9b2c8f" stroke-width="2" marker-end="url(#arrow-magenta)"/>
+  <text x="815" y="462" font-size="10" fill="#9b2c8f">trace_o</text>
+  <path d="M1018 425 V500" fill="none" stroke="#9b2c8f" stroke-width="2" marker-end="url(#arrow-magenta)"/>
+  <text x="1030" y="460" font-size="10" fill="#9b2c8f">stores / mailbox</text>
+  <path d="M815 560 H780 V650 H310 V340 H275" fill="none" stroke="#9b2c8f" stroke-width="2" marker-end="url(#arrow-magenta)"/>
+  <text x="530" y="642" text-anchor="middle" font-size="10" fill="#9b2c8f">$finish</text>
+  <text x="700" y="675" text-anchor="middle" font-size="11" fill="#555555">No TileLink, cache, peripheral, interrupt driver, JTAG, or external memory controller is included.</text>
+</svg>

@@ -49,20 +49,10 @@ make -C emulator run SIM_ARGS="+trace"
 
 ## 2. How the harness works
 
-```
- emulator/src/auriga.cpp  (C++ driver)            emulator/harness.sv  (auriga_harness)
- +---------------------------+            +------------------------------------------+
- | clk_i  -------------------+----------->|                                          |
- | arst_ni ------------------+----------->|   core u_core (TRACE_EN = 1)             |
- |                           |            |     inst_*  <---> instruction_memory     |
- | tick(): eval, rise, dump, |            |                   (program, read-only)   |
- |         fall, dump        |            |     data_*  <---> data_memory (RAM)      |
- | loop until $finish        |            |                   reads below 0x1000 hit |
- | writes trace.vcd/.fst     |            |                   the program image     |
- +---------------------------+            |     trace_o  --> +trace log              |
-                                          |   smoke check / timeout / $monitor       |
-                                          +------------------------------------------+
-```
+![Auriga Verilator harness](figures/harness.svg)
+
+Editable source: [`harness.drawio`](figures/harness.drawio). Open it with
+[diagrams.net](https://app.diagrams.net) or the draw.io desktop app.
 
 **The C++ driver** ([src/auriga.cpp](src/auriga.cpp)) owns time. It holds reset low for 13 cycles,
 releases it (at waveform time 130), then toggles the clock until the

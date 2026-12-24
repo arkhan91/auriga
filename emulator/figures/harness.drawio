@@ -1,0 +1,66 @@
+<!-- SPDX-License-Identifier: Apache-2.0 / Copyright (c) 2026 arkhan91 -->
+<mxfile host="app.diagrams.net" agent="Auriga docs" version="24.7.0" type="device">
+  <diagram id="auriga-verilator-harness" name="Auriga Verilator harness">
+    <mxGraphModel dx="1400" dy="720" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title" value="Auriga Verilator core harness" style="text;html=1;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;fontSize=22;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="430" y="15" width="540" height="35" as="geometry"/>
+        </mxCell>
+        <mxCell id="subtitle" value="Core RTL plus ideal, zero-wait-state instruction and data memories" style="text;html=1;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;fontSize=13;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="390" y="50" width="620" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="cpp_boundary" value="C++ simulation control" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3f3f3;strokeColor=#777777;strokeWidth=2;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=5;fontSize=12;fontStyle=1;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="30" y="95" width="270" height="520" as="geometry"/>
+        </mxCell>
+        <mxCell id="sv_boundary" value="harness.sv (SystemVerilog)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#777777;strokeWidth=2;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=5;fontSize=12;fontStyle=1;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="325" y="95" width="1045" height="520" as="geometry"/>
+        </mxCell>
+        <mxCell id="cli" value="&lt;b&gt;Vauriga command&lt;/b&gt;&lt;br&gt;+mem, +bench, +trace&lt;br&gt;+max_cycles, +monitor, +notrace" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff3e0;strokeColor=#d9730d;strokeWidth=2;align=center;verticalAlign=middle;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="55" y="145" width="220" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="driver" value="&lt;b&gt;src/auriga.cpp&lt;/b&gt;&lt;br&gt;instantiate Verilator model&lt;br&gt;drive clk_i / arst_ni&lt;br&gt;eval, dump, loop until $finish" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dce8f7;strokeColor=#2a62a8;strokeWidth=2;align=center;verticalAlign=middle;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="55" y="280" width="220" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="wave" value="&lt;b&gt;Waveform&lt;/b&gt;&lt;br&gt;trace.vcd or trace.fst" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eeeeee;strokeColor=#777777;strokeWidth=2;align=center;verticalAlign=middle;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="55" y="455" width="220" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="memimg" value="&lt;b&gt;RISC-V .mem image&lt;/b&gt;&lt;br&gt;one 32-bit word per line" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff3e0;strokeColor=#d9730d;strokeWidth=2;align=center;verticalAlign=middle;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="365" y="145" width="230" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="load" value="&lt;b&gt;Program and run control&lt;/b&gt;&lt;br&gt;$readmemh, plusargs&lt;br&gt;+max_cycles timeout, $finish" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eeeeee;strokeColor=#777777;strokeWidth=2;align=center;verticalAlign=middle;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="635" y="135" width="250" height="95" as="geometry"/>
+        </mxCell>
+        <mxCell id="core" value="&lt;b&gt;core u_core&lt;/b&gt;&lt;br&gt;TRACE_EN = 1&lt;br&gt;fetch and load/store interfaces&lt;br&gt;debug and interrupts tied off" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5ecd4;strokeColor=#3c8a3a;strokeWidth=3;align=center;verticalAlign=middle;spacing=5;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="570" y="315" width="260" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="imem" value="&lt;b&gt;instruction_memory&lt;/b&gt;&lt;br&gt;MEM_KB at 0x0000&lt;br&gt;program plus .rodata&lt;br&gt;combinational, always granted" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cfe2f7;strokeColor=#2a62a8;strokeWidth=2;align=center;verticalAlign=middle;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="925" y="150" width="250" height="105" as="geometry"/>
+        </mxCell>
+        <mxCell id="dport" value="&lt;b&gt;Ideal data-port model&lt;/b&gt;&lt;br&gt;always granted, zero wait state&lt;br&gt;read address select + byte writes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e9f5f6;strokeColor=#1b7f9c;strokeWidth=2;align=center;verticalAlign=middle;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="890" y="320" width="255" height="105" as="geometry"/>
+        </mxCell>
+        <mxCell id="dmem" value="&lt;b&gt;data_memory&lt;/b&gt;&lt;br&gt;MEM_KB from DMEM_BASE&lt;br&gt;combinational reads&lt;br&gt;clocked byte-lane writes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cfe2f7;strokeColor=#2a62a8;strokeWidth=2;align=center;verticalAlign=middle;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="1190" y="315" width="145" height="115" as="geometry"/>
+        </mxCell>
+        <mxCell id="observe" value="&lt;b&gt;Completion and observation&lt;/b&gt;&lt;br&gt;console at 0xF0000000&lt;br&gt;smoke / benchmark mailbox&lt;br&gt;retirement trace and +monitor" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f4e3f1;strokeColor=#9b2c8f;strokeWidth=2;align=center;verticalAlign=middle;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="815" y="500" width="350" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#555555;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="cli" target="driver"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#777777;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="driver" target="wave"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#d9730d;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="memimg" target="load"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#d9730d;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="cli" target="load"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="310" y="190"/><mxPoint x="310" y="105"/><mxPoint x="760" y="105"/></Array></mxGeometry></mxCell>
+        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2a62a8;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="load" target="imem"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#3c8a3a;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="driver" target="core"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e7" value="inst_*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2a62a8;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;fontColor=#2a62a8;" edge="1" parent="1" source="core" target="imem"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="700" y="285"/><mxPoint x="1050" y="285"/></Array></mxGeometry></mxCell>
+        <mxCell id="e8" value="data_*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1b7f9c;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;fontColor=#1b7f9c;" edge="1" parent="1" source="core" target="dport"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e9" value="read below DMEM_BASE" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2a62a8;strokeWidth=2;endArrow=block;endFill=1;fontColor=#2a62a8;" edge="1" parent="1" source="dport" target="imem"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e10" value="RAM read/write" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2a62a8;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;fontColor=#2a62a8;" edge="1" parent="1" source="dport" target="dmem"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e11" value="trace_o" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#9b2c8f;strokeWidth=2;endArrow=block;endFill=1;fontColor=#9b2c8f;" edge="1" parent="1" source="core" target="observe"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e12" value="stores / mailbox" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#9b2c8f;strokeWidth=2;endArrow=block;endFill=1;fontColor=#9b2c8f;" edge="1" parent="1" source="dport" target="observe"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e13" value="$finish" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#9b2c8f;strokeWidth=2;endArrow=block;endFill=1;fontColor=#9b2c8f;" edge="1" parent="1" source="observe" target="driver"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="815" y="560"/><mxPoint x="815" y="650"/><mxPoint x="310" y="650"/><mxPoint x="310" y="340"/></Array></mxGeometry></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
