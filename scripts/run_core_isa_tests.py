@@ -76,6 +76,7 @@ RAM_BYTES = 0x40000
 # of every knob. Tests with a ``halt_pc`` label expect the core to stop at that address.
 BASE_ONLY = lambda c: True                                         # noqa: E731
 NEEDS = {
+    "branch_pred": BASE_ONLY,
     "control_flow": lambda c: c["ZICSR_EN"] and c["M_LEVEL"] == 2,    # also reads a CSR and multiplies
     "load_use": BASE_ONLY,
     "same_address": BASE_ONLY,
@@ -105,7 +106,8 @@ NEEDS = {
     "halt_rv32e_src": lambda c: not c["ZICSR_EN"] and c["RV32E_EN"],
 }
 # Tests written for every base ISA width: they only use x0..x15 and assemble for RV32E.
-RV32E_NATIVE = {"zmmul", "trap_addr", "rv32e_zicsr"} | {n for n in NEEDS if n.startswith("halt_")}
+RV32E_NATIVE = ({"branch_pred", "zmmul", "trap_addr", "rv32e_zicsr"} |
+                {n for n in NEEDS if n.startswith("halt_")})
 CORE_ONLY.update({name: "the SoC testbench has no debug-halt observer" for name in NEEDS
                   if name.startswith("halt_")})
 
@@ -299,8 +301,8 @@ def main() -> int:
     parser.add_argument("--rv32e", action="store_true", help="16-register base (RV32E) instead of RV32I")
     parser.add_argument("--core-param", action="append", default=[], metavar="NAME=VALUE",
                         help="override a core knob on top of the profile: ZICSR_EN, ZICNTR_EN, IRQ_EN, "
-                             "M_LEVEL, MULDIV_STYLE, XAURIGA_EN, HPM_COUNTERS, REGFILE_RESET, TRAP_ADDR, "
-                             "HART_ID; repeatable; core DUT only")
+                             "M_LEVEL, MULDIV_STYLE, XAURIGA_EN, HPM_COUNTERS, REGFILE_RESET, BTB_ENTRIES, "
+                             "TRAP_ADDR, HART_ID; repeatable; core DUT only")
     parser.add_argument("--boot-addr", type=lambda v: int(v, 0), default=0,
                         help="link the tests at this address and set BOOT_ADDR (core DUT only)")
     parser.add_argument("--waits", default="0:0,3:3,7:5",

@@ -57,6 +57,9 @@ profiles:
 	$(RUNNER) --profile medium --core-param M_LEVEL=1 --only zmmul --waits 0:0,3:3
 	$(RUNNER) --profile performance --rv32e --core-param M_LEVEL=1 --only zmmul --waits 0:0,3:3
 	$(RUNNER) --profile performance --core-param MULDIV_STYLE=2 --waits 0:0,3:3,7:5
+	$(RUNNER) --profile full --core-param BTB_ENTRIES=0 --waits 0:0,3:3
+	$(RUNNER) --profile full --core-param BTB_ENTRIES=2 --waits 0:0,3:3,7:5
+	$(RUNNER) --profile small --core-param BTB_ENTRIES=64 --waits 0:0,3:3
 
 isa-soc:
 	$(RUNNER) --dut soc

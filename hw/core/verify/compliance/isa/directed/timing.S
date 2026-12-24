@@ -81,9 +81,28 @@ RVTEST_CODE_BEGIN
   TIMED(21, 3, csrr x10, mscratch; csrw mscratch, x10; csrr x12, mscratch )
   TIMED(22, 2, csrwi mscratch, 5; add x13, x6, x8 )
 
-  # ---- a counted loop: li (1), then 4 iterations of addi (1) + bnez, where three
-  #      bnez are taken (4 cycles each) and the last falls through (1 cycle) ----
-  TIMED(23, 18, li x10, 4; 1: addi x10, x10, -1; bnez x10, 1b )
+  # ---- a counted loop: li (1), then 4 iterations of addi (1) + bnez. Without a
+  #      predictor three bnez are taken (4 cycles each) and the last falls through (1).
+  #      With one, the first bnez misses the BTB (4), the next two are predicted taken
+  #      (1 each) and the fall-through is mispredicted (4) ----
+  li    TESTNUM, 23
+  li    x14, 18
+  li    x15, CFG_BASE
+  lw    x15, 56(x15)             # BTB_ENTRIES
+  beqz  x15, 1f
+  li    x14, 15
+1:
+  csrr  x20, mcycle
+  li    x10, 4
+2:
+  addi  x10, x10, -1
+  bnez  x10, 2b
+  csrr  x21, mcycle
+  sub   x21, x21, x20
+  addi  x22, x14, 1
+  beqz  x25, 9f
+  bne   x21, x22, fail
+9:
 
   TEST_PASSFAIL
 

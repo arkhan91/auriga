@@ -22,6 +22,8 @@ module core_fetch #(
     input  logic        branch_i,
     input  logic [31:0] pc_next_i,
     input  logic [31:0] branch_pc_i,
+    input  core_pkg::prediction_t prediction_i,  // For the address being fetched
+    output core_pkg::prediction_t prediction_o,  // The one that goes with instruction_o
     output logic [31:0] instruction_o,
     output logic        instruction_valid_o,
     output logic [31:0] instruction_pc_o,
@@ -33,7 +35,9 @@ module core_fetch #(
     logic [31:0] instruction_q;
     logic [31:0] instruction_pc_q;
     logic        instruction_valid_q;
+    prediction_t prediction_q;
 
+    assign prediction_o = prediction_q;
     assign inst_req_o = fetch_enable_i;
     assign inst_addr_o = pc_q;
     assign instruction_o = instruction_q;
@@ -50,6 +54,7 @@ module core_fetch #(
             instruction_q <= '0;
             instruction_pc_q <= BOOT_ADDR;
             instruction_valid_q <= 1'b0;
+            prediction_q <= '0;
         end else if (debug_resume_i) begin
             pc_q <= debug_resume_pc_i;
             instruction_q <= '0;
@@ -75,7 +80,8 @@ module core_fetch #(
                 instruction_q <= inst_data_i;
                 instruction_pc_q <= pc_q;
                 instruction_valid_q <= 1'b1;
-                pc_q <= pc_q + 32'd4;
+                prediction_q <= prediction_i;
+                pc_q <= prediction_i.taken ? prediction_i.target : pc_q + 32'd4;
             end else begin
                 instruction_valid_q <= 1'b0;
             end

@@ -20,21 +20,21 @@ PROFILES = ("smallest", "small", "medium", "performance", "full")
 
 # Knob names are the RTL parameter names of module ``core``.
 PRESETS = {
-    #              ZICSR ZICNTR IRQ  M  STYLE XAUR  HPM REGRST
-    "smallest":    (0,    0,     0,   0, 0,    0,    0,  0),
-    "small":       (1,    0,     1,   0, 0,    0,    0,  0),
-    "medium":      (1,    1,     1,   2, 0,    0,    2,  0),
-    "performance": (1,    1,     1,   2, 1,    1,    8,  1),
-    "full":        (1,    1,     1,   2, 1,    1,    29, 1),
+    #              ZICSR ZICNTR IRQ  M  STYLE XAUR  HPM REGRST BTB
+    "smallest":    (0,    0,     0,   0, 0,    0,    0,  0,     0),
+    "small":       (1,    0,     1,   0, 0,    0,    0,  0,     0),
+    "medium":      (1,    1,     1,   2, 0,    0,    2,  0,     16),
+    "performance": (1,    1,     1,   2, 1,    1,    8,  1,     16),
+    "full":        (1,    1,     1,   2, 1,    1,    29, 1,     16),
 }
 
 KNOBS = ("ZICSR_EN", "ZICNTR_EN", "IRQ_EN", "M_LEVEL", "MULDIV_STYLE",
-         "XAURIGA_EN", "HPM_COUNTERS", "REGFILE_RESET")
+         "XAURIGA_EN", "HPM_COUNTERS", "REGFILE_RESET", "BTB_ENTRIES")
 
 DESCRIPTION = {
     "smallest": "RV32I or RV32E only; no CSRs, interrupts or counters; exceptions halt the core",
     "small": "base ISA + Zicsr traps, MRET and machine interrupts; no counters, no M",
-    "medium": "adds Zicntr, M with a serial multiply/divide unit and 2 event counters",
+    "medium": "adds Zicntr, M with a serial multiply/divide unit, branch prediction and 2 event counters",
     "performance": "single-cycle multiply/divide, Xauriga, 8 event counters",
     "full": "everything the core implements; 29 event counters",
 }
@@ -64,7 +64,8 @@ def packed(config):
     return (config["RV32E_EN"] | config["ZICSR_EN"] << 1 | config["ZICNTR_EN"] << 2 |
             config["IRQ_EN"] << 3 | config["M_LEVEL"] << 4 | config["XAURIGA_EN"] << 6 |
             (config["MULDIV_STYLE"] & 1) << 7 | config["HPM_COUNTERS"] << 8 |
-            config["REGFILE_RESET"] << 16 | (config["MULDIV_STYLE"] >> 1) << 24)
+            config["REGFILE_RESET"] << 16 | config["BTB_ENTRIES"].bit_length() << 20 |
+            (config["MULDIV_STYLE"] >> 1) << 24)
 
 
 def march(config):

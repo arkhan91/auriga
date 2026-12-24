@@ -16,7 +16,8 @@ reset. Reset deassertion should be synchronized to the core clock by the system
 reset controller. The core does not instantiate memories, a bus fabric, clock
 generation, or reset synchronization.
 
-The instruction path is 32-bit only and increments the fetch PC by four; there
+The instruction path is 32-bit only; fetch moves on by four or to the address the
+branch predictor gives. There
 is no compressed-instruction support, and compressed encodings trap as illegal
 instructions. Build firmware for the configured ISA (`python3 scripts/core_profiles.py
 <profile> [--rv32e] --march`; for the performance and full profiles
@@ -45,6 +46,7 @@ Full reference: [`doc/configuration.md`](doc/configuration.md).
 | `XAURIGA_EN` | profile | Custom-0 instructions |
 | `HPM_COUNTERS` | profile | Programmable counters `mhpmcounter3`.. (0 to 29) |
 | `REGFILE_RESET` | profile | Clear the register file on reset |
+| `BTB_ENTRIES` | profile | Branch predictor entries (0 none; 16 in `medium` and above) |
 | `TRAP_ADDR` | `32'h0` | Reset value of `mtvec` |
 | `BOOT_ADDR` | `32'h0` | Reset PC |
 | `HART_ID` | `32'h0` | `mhartid` |

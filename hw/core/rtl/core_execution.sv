@@ -21,7 +21,8 @@ module core_execution #(
     parameter int unsigned SHAMT_WIDTH = 5,     // Shift amount width
     parameter int unsigned M_LEVEL     = 2,     // 0 none, 1 multiply only (Zmmul), 2 full M
     parameter int unsigned MULDIV_STYLE = 1,    // 1 single-cycle, 0 serial, 2 DSP multiply + serial divide
-    parameter bit          XAURIGA_EN  = 1'b1   // Implement the Xauriga operations
+    parameter bit          XAURIGA_EN  = 1'b1,  // Implement the Xauriga operations
+    parameter bit          PREDICT_EN  = 1'b1   // A branch predictor steers fetch
 )(
     input  logic                     clk_i,             // Clock signal
     input  logic                     arst_ni,           // Asynchronous reset (active low)
@@ -50,11 +51,16 @@ module core_execution #(
 
     // Trap control
     output logic                     exception_o,
-    output logic                     branch_redirect_o,
+    output logic                     branch_redirect_o, // Fetch is on the wrong path
+    output logic [31:0]              redirect_pc_o,     // Where it has to continue
     output exc_cause_t               exc_cause_o,
     output logic [31:0]              exc_pc_o,
     output logic [31:0]              exc_tval_o,
     output logic                     mret_o,
+
+    // Branch prediction
+    input  prediction_t              prediction_i,      // Prediction made for the instruction in R1
+    output branch_resolve_t          resolve_o,         // Trains the predictor
 
     // The instruction in R1 leaves execute and completes (no trap, not squashed)
     output logic                     retire_o
@@ -73,7 +79,7 @@ module core_execution #(
     logic        decode_illegal;                        // Reserved or unsupported encoding
     logic        illegal_trap;                          // Illegal instruction or CSR access
 
-    // A wrong-path instruction being flushed by a taken branch/jump must have no
+    // A wrong-path instruction being flushed by a fetch redirect must have no
     // side effects, so every action is qualified by !flush_i. An instruction that
     // is preempted by an interrupt (irq_take_i) is squashed before it does anything
     // and is re-executed after the handler returns. An instruction that traps is
@@ -136,9 +142,27 @@ module core_execution #(
     assign csr_wdata_o = operands_i.op_a;
     assign mul_busy_o  = mul_busy;
 
-    // Taken branch/jump resolved from the registered R2 instruction
-    assign branch_redirect_o = core_ctrl_o.branch_ctrl.branch_sel &&
-                               alu_result_o.branch_taken;
+    // The branch or jump is resolved from the registered R2 instruction and compared
+    // with what fetch assumed. Without a predictor fetch always assumes pc + 4, so
+    // every taken branch or jump redirects.
+    logic        taken;
+    logic [31:0] program_cnt_q;                         // Address of the instruction in R2
+    prediction_t prediction_q;                          // Prediction for the instruction in R2
+
+    assign taken = core_ctrl_o.branch_ctrl.branch_sel && alu_result_o.branch_taken;
+    assign branch_redirect_o = (taken != prediction_q.taken) ||
+                               (taken && prediction_q.taken &&
+                                prediction_q.target != alu_result_o.branch_target);
+    assign redirect_pc_o = (!PREDICT_EN || taken) ? alu_result_o.branch_target :
+                                                    program_cnt_q + 32'd4;
+
+    assign resolve_o.valid  = !stall_i &&
+                              (core_ctrl_o.branch_ctrl.branch_sel || prediction_q.taken);
+    assign resolve_o.branch = core_ctrl_o.branch_ctrl.branch_sel;
+    assign resolve_o.jump   = core_ctrl_o.branch_ctrl.jump;
+    assign resolve_o.taken  = taken;
+    assign resolve_o.pc     = program_cnt_q;
+    assign resolve_o.target = alu_result_o.branch_target;
 
     always_comb begin
         exception_o = 1'b0;
@@ -167,7 +191,7 @@ module core_execution #(
 
     // Sequential Logic: Update outputs on positive clock edge or asynchronous reset.
     //
-    // A taken branch/jump (flush_i) squashes the instruction moving out of the
+    // A fetch redirect (flush_i) squashes the instruction moving out of the
     // decode register. While the pipeline is globally stalled the redirecting
     // instruction itself must stay in this register until it can advance, because a
     // JAL/JALR still has to write its link address.
@@ -176,11 +200,15 @@ module core_execution #(
             alu_result_o <= '0;
             core_ctrl_o  <= '0;
             store_data_o <= '0;
+            program_cnt_q <= '0;
+            prediction_q <= '0;
         end else if (!stall_i) begin
             if (flush_i || irq_take_i || illegal_trap) begin
                 alu_result_o <= '0;
                 core_ctrl_o  <= '0;
                 store_data_o <= '0;
+                program_cnt_q <= '0;
+                prediction_q <= '0;
             end else begin
                 alu_result_o <= alu_result_d;
                 // CSR instructions return the CSR read data.
@@ -188,6 +216,8 @@ module core_execution #(
                     alu_result_o.alu_out <= csr_rdata_i;
                 core_ctrl_o  <= core_ctrl_i;
                 store_data_o <= operands_i.store_data;
+                program_cnt_q <= program_cnt_i;
+                prediction_q <= prediction_i;
             end
         end else if (mul_result_valid && core_ctrl_o.mul_ctrl.mul_en) begin
             // The multiply/divide unit completes while the pipeline is frozen and

@@ -138,6 +138,7 @@ The ISA runner clones riscv-tests on first use into the git-ignored
 |---|---|
 | `same_address.S` | Back-to-back stores/loads to one address, sub-word stores into one word (stale bridge response) |
 | `load_use.S` | Load followed by a consumer at distance 1-4 via ALU, store data, load address and branch; `x0` destination |
+| `branch_pred.S` | Every way the predictor can be wrong: loop exits, alternating branches, entries that evict each other, returns and indirect calls with changing targets, wrong-path stores, and code overwritten so that a predicted jump becomes another instruction or gets a new target |
 | `control_flow.S` | JAL/JALR link values and targets, bit-0 clearing, call/return, loops, all branch types, wrong-path suppression of stores, multiplies and CSR writes, JAL right behind a load |
 | `muldiv_forward.S` | M operands from every forwarding distance, back-to-back M results, high multiplies, divide by zero, signed overflow |
 | `x0_and_csr.S` | `x0` as destination and source, CSRRW/CSRRWI operand selection, `misa = 0x40801100` |

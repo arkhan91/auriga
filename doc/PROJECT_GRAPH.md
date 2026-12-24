@@ -13,6 +13,8 @@ flowchart LR
     ID --> EX["Execute<br/>core_execution"]
     EX --> MEM["Memory<br/>core_mem"]
     MEM --> WB["Writeback<br/>core_writeback"]
+    BP["core_branch_predictor"] -. "prediction" .-> IF
+    EX -. "outcome, redirect" .-> BP
     EX --> ALU["alu"]
     EX --> MD["mul_div_unit"]
     ID -. "register operands" .-> EX
@@ -25,9 +27,11 @@ flowchart LR
     IF --> IPORT["Instruction-memory port"]
 ```
 
-`core` instantiates these pipeline stages and control units. The legacy
+`core` instantiates these pipeline stages and control units. The branch predictor is
+built when `BTB_ENTRIES` is not zero (the `medium` profile and above); execute checks
+every prediction and redirects fetch when one is wrong. The legacy
 compressed-decoder, branch-predictor and pipeline-manager sources were removed;
-the core has no compressed or predicted-branch path.
+the core has no compressed instruction path.
 
 ## SoC integration
 

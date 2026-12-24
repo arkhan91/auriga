@@ -9,6 +9,8 @@ Description   : Auriga RISC-V core: configurable RV32I/RV32E base with optional 
                 Zicntr, M (or Zmmul), Xauriga and machine interrupts; machine mode,
                 five-stage pipeline (fetch, decode, execute, memory, writeback).
                 - Operand forwarding and load-use hazard detection.
+                - Optional dynamic branch prediction (BTB with 2-bit counters), checked
+                  in execute.
                 - Without Zicsr (the smallest profile) there are no CSRs or trap return;
                   ECALL, EBREAK and illegal instructions stop the core in the debug halt
                   state at the faulting PC. With Zicsr they are machine-mode traps.
@@ -34,6 +36,7 @@ module core #(
     parameter int          XAURIGA_EN     = CFG_AUTO,      // custom-0 operations
     parameter int          HPM_COUNTERS   = CFG_AUTO,      // mhpmcounter3..(2+n), 0..29 (needs Zicsr)
     parameter int          REGFILE_RESET  = CFG_AUTO,      // clear the register file on reset
+    parameter int          BTB_ENTRIES    = CFG_AUTO,      // branch predictor size: 0 none, or a power of two 2..256
     parameter logic [31:0] TRAP_ADDR      = 32'h0000_0000, // mtvec reset value: the trap handler address
     parameter logic [31:0] BOOT_ADDR      = 32'h0000_0000, // First instruction address after reset (word aligned)
     parameter logic [31:0] HART_ID        = 32'h0000_0000, // Value of mhartid
@@ -98,6 +101,7 @@ module core #(
     localparam bit          CFG_XAURIGA = cfg_xauriga(XAURIGA_EN, PROFILE) != 0;
     localparam int unsigned CFG_HPM     = cfg_hpm(HPM_COUNTERS, PROFILE);
     localparam bit          CFG_REGRST  = cfg_regfile_reset(REGFILE_RESET, PROFILE) != 0;
+    localparam int unsigned CFG_BTB     = cfg_btb_entries(BTB_ENTRIES, PROFILE);
     localparam bit          CFG_RV32E   = RV32E_EN != 0;
 
     if (PROFILE < PROFILE_SMALLEST || PROFILE > PROFILE_FULL) begin : gen_bad_profile
@@ -108,6 +112,9 @@ module core #(
     end
     if (CFG_STYLE > 2) begin : gen_bad_style
         $error("core: MULDIV_STYLE must be 0 (serial), 1 (single-cycle) or 2 (DSP + serial)");
+    end
+    if (CFG_BTB == 1 || CFG_BTB > BTB_MAX_ENTRIES || (CFG_BTB & (CFG_BTB - 1)) != 0) begin : gen_bad_btb
+        $error("core: BTB_ENTRIES must be 0 or a power of two from 2 to %0d", BTB_MAX_ENTRIES);
     end
     if (!CFG_ZICSR && (CFG_IRQ || CFG_ZICNTR || CFG_HPM != 0)) begin : gen_bad_zicsr
         $error("core: interrupts, Zicntr and performance counters need Zicsr");
@@ -128,7 +135,12 @@ module core #(
     logic        load_use_stall;     // Front-end hold with a bubble into the decode register
     logic        fetch_stall;
     logic        memory_stall;
-    logic        branch_redirect;
+    logic        branch_redirect;    // Execute found fetch on the wrong path
+    logic [31:0] redirect_pc;
+    prediction_t     prediction_fetch,  // For the address being fetched
+                     prediction_instr,  // For the instruction in the fetch register
+                     prediction_dec;    // For the instruction in R1
+    branch_resolve_t branch_resolve;
     logic        debug_fetch_enable;
     logic        debug_resume_fetch;
     logic        debug_gpr_write_enable;
@@ -180,7 +192,7 @@ module core #(
 
     // Interrupts and trap redirection. An interrupt preempts the instruction in
     // R1 when it is valid and the pipeline is neither frozen nor being redirected
-    // by an older branch. The preempted instruction is squashed and its address is
+    // by an older instruction. The preempted instruction is squashed and its address is
     // saved in mepc, so it executes once the handler returns.
     logic        irq_pending;
     logic [4:0]  irq_code;
@@ -244,6 +256,21 @@ module core #(
         .stepping_o(debug_stepping)
     );
 
+    // Branch predictor: looked up with the fetch address, trained from execute.
+    if (CFG_BTB > 0) begin : gen_branch_predictor
+        core_branch_predictor #(
+            .ENTRIES(CFG_BTB)
+        ) u_core_branch_predictor (
+            .clk_i(clk_i),
+            .arst_ni(arst_ni),
+            .pc_i(pc_fetch),
+            .prediction_o(prediction_fetch),
+            .resolve_i(branch_resolve)
+        );
+    end else begin : gen_no_branch_predictor
+        assign prediction_fetch = '0;
+    end
+
     // Fetch Unit
     core_fetch #(
         .BOOT_ADDR(BOOT_ADDR)
@@ -264,7 +291,9 @@ module core #(
         .exception_i(trap_redirect),
         .branch_i(branch_redirect),
         .pc_next_i(trap_target),
-        .branch_pc_i(alu_result_exe.branch_target),
+        .branch_pc_i(redirect_pc),
+        .prediction_i(prediction_fetch),
+        .prediction_o(prediction_instr),
         .instruction_o(instruction),
         .instruction_valid_o(instruction_valid),
         .instruction_pc_o(instruction_pc),
@@ -288,6 +317,8 @@ module core #(
         .instruction_valid_i(instruction_valid),
         .instruction_i(instruction),
         .program_cnt_i(instruction_pc),
+        .prediction_i(prediction_instr),
+        .prediction_o(prediction_dec),
         .operands_o(operands_dec_q),
         .program_cnt_o(pc_dec),
         .instruction_o(instruction_dec),
@@ -336,7 +367,8 @@ module core #(
     core_execution #(
         .M_LEVEL(CFG_M_LEVEL),
         .MULDIV_STYLE(CFG_STYLE),
-        .XAURIGA_EN(CFG_XAURIGA)
+        .XAURIGA_EN(CFG_XAURIGA),
+        .PREDICT_EN(CFG_BTB > 0)
     ) u_core_execution (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
@@ -360,6 +392,9 @@ module core #(
         .mul_busy_o(mul_busy),
         .exception_o(exception),
         .branch_redirect_o(branch_redirect),
+        .redirect_pc_o(redirect_pc),
+        .prediction_i(prediction_dec),
+        .resolve_o(branch_resolve),
         .exc_cause_o(exc_cause),
         .exc_pc_o(exc_pc),
         .exc_tval_o(exc_tval),
@@ -413,7 +448,9 @@ module core #(
         hpm_event[EV_STORE]       = retire && core_ctrl_dec.mem_ctrl.store_sel;
         hpm_event[EV_BRANCH]      = retire && core_ctrl_dec.branch_ctrl.branch_sel &&
                                     !core_ctrl_dec.branch_ctrl.jump;
-        hpm_event[EV_REDIRECT]    = branch_redirect && !pipeline_stall;
+        hpm_event[EV_REDIRECT]    = core_ctrl_exe.branch_ctrl.branch_sel &&
+                                    alu_result_exe.branch_taken && !pipeline_stall;
+        hpm_event[EV_MISPREDICT]  = branch_redirect && !pipeline_stall;
         hpm_event[EV_MULDIV]      = retire && core_ctrl_dec.mul_ctrl.mul_en;
         hpm_event[EV_LOAD_USE]    = load_use_stall && !pipeline_stall;
         hpm_event[EV_DMEM_WAIT]   = memory_stall;

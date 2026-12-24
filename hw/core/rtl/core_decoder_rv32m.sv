@@ -30,6 +30,7 @@ module core_decoder_rv32m #(
     input  logic                  instruction_valid_i,
     input  logic [31:0]           instruction_i,      // 32-bit instruction input
     input  logic [31:0]           program_cnt_i,      // Program counter input
+    input  prediction_t           prediction_i,       // Branch prediction made for this instruction
     input  logic [4:0]            rd_addr_i,          // Write-back destination register address
     input  logic [31:0]           rd_data_i,          // Write-back data
     input  core_ctrl_t            core_ctrl_i,        // Input control signals
@@ -42,6 +43,7 @@ module core_decoder_rv32m #(
     output logic [4:0]            rs2_hazard_addr_o,  // rs2 of the incoming instruction (0 if unused)
     output operands_t             operands_o,         // Registered decode-stage operands
     output logic [31:0]           program_cnt_o,      // Program counter output
+    output prediction_t           prediction_o,       // Registered branch prediction
     output logic [31:0]           instruction_o,      // Instruction held in the decode register
     output core_ctrl_t            core_ctrl_o,        // Output control signals
     output logic                  mul_div_req_o,      // Multiply/divide request
@@ -574,7 +576,7 @@ module core_decoder_rv32m #(
     // ========================
     // Pipeline Registers
     // ========================
-    // `flush_i` (taken branch/jump) always clears the register. `bubble_i`
+    // `flush_i` (fetch redirect or trap) always clears the register. `bubble_i`
     // (load-use) lets older instructions drain while the incoming instruction
     // waits in the fetch register, so a bubble is issued instead of a decode.
     always_ff @(posedge clk_i or negedge arst_ni) begin
@@ -583,22 +585,26 @@ module core_decoder_rv32m #(
             program_cnt_q <= '0;
             operands_o    <= '0;
             instruction_o <= '0;
+            prediction_o  <= '0;
         end else if (flush_i) begin
             core_ctrl_q   <= '0;
             program_cnt_q <= '0;
             operands_o    <= '0;
             instruction_o <= '0;
+            prediction_o  <= '0;
         end else if (!stall_i) begin
             if (bubble_i) begin
                 core_ctrl_q   <= '0;
                 program_cnt_q <= '0;
                 operands_o    <= '0;
                 instruction_o <= '0;
+                prediction_o  <= '0;
             end else begin
                 core_ctrl_q   <= core_ctrl_d;
                 program_cnt_q <= program_cnt_i;
                 operands_o    <= operands_d;
                 instruction_o <= instruction_valid_i ? instruction_i : 32'b0;
+                prediction_o  <= instruction_valid_i ? prediction_i : '0;
             end
         end
     end

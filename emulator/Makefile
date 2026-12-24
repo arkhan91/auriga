@@ -81,6 +81,7 @@ VFILES	=	$(RTLDIR)/core/rtl/core_pkg.sv \
 			$(RTLDIR)/core/rtl/alu.sv \
 			$(RTLDIR)/core/rtl/core_decoder_rv32m.sv \
 			$(RTLDIR)/core/rtl/core_execution.sv \
+			$(RTLDIR)/core/rtl/core_branch_predictor.sv \
 			$(RTLDIR)/core/rtl/core_fetch.sv \
 			$(RTLDIR)/core/rtl/core_mem.sv \
 			$(RTLDIR)/core/rtl/core_writeback.sv \

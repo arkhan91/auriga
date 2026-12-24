@@ -3,232 +3,238 @@
 <!-- Copyright (c) 2026 arkhan91 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1740" height="900" viewBox="0 0 1740 900" font-family="Arial, Helvetica, sans-serif">
   <title>Auriga core pipeline</title>
-  <desc>Five-stage Auriga RV32IM pipeline with fetch register and pipeline registers R1 to R4, forwarding, hazard, CSR, debug and trace blocks</desc>
+  <desc>Five-stage Auriga RV32IM pipeline with fetch register and pipeline registers R1 to R4, branch prediction, forwarding, hazard, CSR, debug and trace blocks</desc>
   <defs>
     <marker id="ah1565c0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1565c0"/></marker>
     <marker id="ah2e7d32" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker>
     <marker id="ah333333" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333333"/></marker>
     <marker id="ah666666" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#666666"/></marker>
+    <marker id="ah6a1b9a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6a1b9a"/></marker>
     <marker id="ahc62828" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker>
   </defs>
   <rect width="1740" height="900" fill="#ffffff"/>
-  <text x="870.0" y="26" text-anchor="middle" font-size="22" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Auriga RV32IM core: five-stage pipeline</text>
-  <text x="870.0" y="46" text-anchor="middle" font-size="12" fill="#555555" font-family="Arial, Helvetica, sans-serif">The logic of each stage works on the register in front of it (fetch register, R1, R2, R3, R4). Dashed blocks depend on the core profile.</text>
-  <rect x="40" y="170" width="260" height="335" rx="8" fill="#e3f2fd" stroke="#1e88e5" stroke-width="2"/>
-  <text x="292" y="186" text-anchor="end" font-size="12" font-weight="bold" fill="#1e88e5" font-family="Arial, Helvetica, sans-serif">IF  (t)</text>
-  <text x="292" y="199" text-anchor="end" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">core_fetch</text>
-  <rect x="310" y="170" width="30" height="335" rx="4" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
-  <g transform="translate(325.0,337.5) rotate(-90)">
-  <text x="0.0" y="-3.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">fetch register</text>
-  <text x="0.0" y="10.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">instruction_q, instruction_pc_q, valid</text>
+  <text x="869.5" y="25.9" text-anchor="middle" font-size="22" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Auriga RV32IM core: five-stage pipeline</text>
+  <text x="869.5" y="47.3" text-anchor="middle" font-size="12" fill="#555555" font-family="Arial, Helvetica, sans-serif">The logic of each stage works on the register in front of it (fetch register, R1, R2, R3, R4). Dashed blocks depend on the core profile.</text>
+  <rect x="40" y="170" width="260" height="335" rx="7.8" fill="#e3f2fd" stroke="#1e88e5" stroke-width="2"/>
+  <text x="292" y="187.3" text-anchor="end" font-size="12" font-weight="bold" fill="#1e88e5" font-family="Arial, Helvetica, sans-serif">IF  (t)</text>
+  <text x="292" y="200.7" text-anchor="end" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">core_fetch</text>
+  <rect x="310" y="170" width="30" height="335" rx="3.9" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
+  <g transform="translate(325,337.5) rotate(-90)">
+  <text x="0" y="-3" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">fetch register</text>
+  <text x="0" y="10" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">instruction_q, instruction_pc_q, valid, prediction_q</text>
   </g>
-  <rect x="350" y="170" width="290" height="335" rx="8" fill="#e8f5e9" stroke="#43a047" stroke-width="2"/>
-  <text x="632" y="186" text-anchor="end" font-size="12" font-weight="bold" fill="#43a047" font-family="Arial, Helvetica, sans-serif">ID  (t+1)</text>
-  <text x="632" y="199" text-anchor="end" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">decode + regfile</text>
-  <rect x="650" y="170" width="30" height="335" rx="4" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
-  <g transform="translate(665.0,337.5) rotate(-90)">
-  <text x="0.0" y="-3.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">R1  (decode out)</text>
-  <text x="0.0" y="10.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">operands_t, core_ctrl_t, pc_dec, instruction_dec</text>
+  <rect x="350" y="170" width="290" height="335" rx="5.8" fill="#e8f5e9" stroke="#43a047" stroke-width="2"/>
+  <text x="632" y="187.3" text-anchor="end" font-size="12" font-weight="bold" fill="#43a047" font-family="Arial, Helvetica, sans-serif">ID  (t+1)</text>
+  <text x="632" y="200.7" text-anchor="end" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">decode + regfile</text>
+  <rect x="650" y="170" width="30" height="335" rx="3.9" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
+  <g transform="translate(665,337.5) rotate(-90)">
+  <text x="0" y="-3" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">R1  (decode out)</text>
+  <text x="0" y="10" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">operands_t, core_ctrl_t, pc_dec, instruction_dec, prediction_o</text>
   </g>
-  <rect x="690" y="170" width="400" height="335" rx="8" fill="#fff3e0" stroke="#fb8c00" stroke-width="2"/>
-  <text x="900" y="186" text-anchor="middle" font-size="12" font-weight="bold" fill="#fb8c00" font-family="Arial, Helvetica, sans-serif">EX  (t+2)</text>
-  <text x="900" y="199" text-anchor="middle" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">core_execution</text>
-  <rect x="1100" y="170" width="30" height="335" rx="4" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
-  <g transform="translate(1115.0,337.5) rotate(-90)">
-  <text x="0.0" y="-3.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">R2  (execute out)</text>
-  <text x="0.0" y="10.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">alu_result_t, core_ctrl_t, store_data</text>
+  <rect x="690" y="270" width="400" height="235" rx="4.7" fill="#fff3e0" stroke="#fb8c00" stroke-width="2"/>
+  <text x="900" y="187.3" text-anchor="middle" font-size="12" font-weight="bold" fill="#fb8c00" font-family="Arial, Helvetica, sans-serif">EX  (t+2)</text>
+  <text x="894" y="284.7" text-anchor="middle" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">core_execution</text>
+  <rect x="1100" y="170" width="30" height="335" rx="3.9" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
+  <g transform="translate(1115,337.5) rotate(-90)">
+  <text x="0" y="-3" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">R2  (execute out)</text>
+  <text x="0" y="10" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">alu_result_t, core_ctrl_t, store_data, pc, prediction</text>
   </g>
   <rect x="1140" y="170" width="200" height="335" rx="8" fill="#f3e5f5" stroke="#8e24aa" stroke-width="2"/>
-  <text x="1240" y="186" text-anchor="middle" font-size="12" font-weight="bold" fill="#8e24aa" font-family="Arial, Helvetica, sans-serif">MEM  (t+3)</text>
-  <text x="1240" y="199" text-anchor="middle" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">core_mem</text>
-  <rect x="1350" y="170" width="30" height="335" rx="4" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
-  <g transform="translate(1365.0,337.5) rotate(-90)">
-  <text x="0.0" y="-3.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">R3  (memory out)</text>
-  <text x="0.0" y="10.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">alu_result, mem_rdata_q, core_ctrl_t</text>
+  <text x="1240" y="187.3" text-anchor="middle" font-size="12" font-weight="bold" fill="#8e24aa" font-family="Arial, Helvetica, sans-serif">MEM  (t+3)</text>
+  <text x="1240" y="200.7" text-anchor="middle" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">core_mem</text>
+  <rect x="1350" y="170" width="30" height="335" rx="3.9" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
+  <g transform="translate(1365,337.5) rotate(-90)">
+  <text x="0" y="-3" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">R3  (memory out)</text>
+  <text x="0" y="10" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">alu_result, mem_rdata_q, core_ctrl_t</text>
   </g>
-  <rect x="1390" y="170" width="110" height="335" rx="8" fill="#fce4ec" stroke="#d81b60" stroke-width="2"/>
-  <text x="1445" y="186" text-anchor="middle" font-size="12" font-weight="bold" fill="#d81b60" font-family="Arial, Helvetica, sans-serif">WB  (t+4)</text>
-  <text x="1445" y="199" text-anchor="middle" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">core_writeback</text>
-  <rect x="1510" y="170" width="30" height="335" rx="4" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
-  <g transform="translate(1525.0,337.5) rotate(-90)">
-  <text x="0.0" y="-3.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">R4  (writeback)</text>
-  <text x="0.0" y="10.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">alu_result_q, mem_read_data_q, core_ctrl_q</text>
+  <rect x="1390" y="170" width="110" height="335" rx="7.7" fill="#fce4ec" stroke="#d81b60" stroke-width="2"/>
+  <text x="1445" y="187.3" text-anchor="middle" font-size="12" font-weight="bold" fill="#d81b60" font-family="Arial, Helvetica, sans-serif">WB  (t+4)</text>
+  <text x="1445" y="200.7" text-anchor="middle" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">core_writeback</text>
+  <rect x="1510" y="170" width="30" height="335" rx="3.9" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
+  <g transform="translate(1525,337.5) rotate(-90)">
+  <text x="0" y="-3" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">R4  (writeback)</text>
+  <text x="0" y="10" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">alu_result_q, mem_read_data_q, core_ctrl_q</text>
   </g>
-  <rect x="1550" y="170" width="170" height="335" rx="8" fill="#eceff1" stroke="#607d8b" stroke-width="2"/>
-  <text x="1635" y="186" text-anchor="middle" font-size="12" font-weight="bold" fill="#607d8b" font-family="Arial, Helvetica, sans-serif">RF  (t+5)</text>
-  <text x="1635" y="199" text-anchor="middle" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">register file write</text>
-  <rect x="52" y="212" width="236" height="44" rx="6" fill="#ffffff" stroke="#1e88e5" stroke-width="1.5"/>
-  <text x="170.0" y="231.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">next-PC select</text>
-  <text x="170.0" y="244.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">resume &gt; trap/mret &gt; branch &gt; pc + 4</text>
+  <rect x="1550" y="170" width="170" height="335" rx="6.8" fill="#eceff1" stroke="#607d8b" stroke-width="2"/>
+  <text x="1635" y="187.3" text-anchor="middle" font-size="12" font-weight="bold" fill="#607d8b" font-family="Arial, Helvetica, sans-serif">RF  (t+5)</text>
+  <text x="1635" y="200.7" text-anchor="middle" font-size="9" fill="#555555" font-family="Arial, Helvetica, sans-serif">register file write</text>
+  <rect x="52" y="212" width="236" height="44" rx="5.7" fill="#ffffff" stroke="#1e88e5" stroke-width="1.5"/>
+  <text x="170" y="231" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">next-PC select</text>
+  <text x="170" y="244" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">resume &gt; trap/mret &gt; redirect &gt; predicted</text>
   <rect x="60" y="274" width="90" height="46" rx="6" fill="#ffffff" stroke="#1e88e5" stroke-width="1.5"/>
-  <text x="105.0" y="294.5" text-anchor="middle" font-size="12" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">pc_q</text>
-  <text x="105.0" y="307.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">program counter</text>
-  <rect x="180" y="274" width="80" height="34" rx="6" fill="#ffffff" stroke="#1e88e5" stroke-width="1.5"/>
-  <text x="220.0" y="294.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">pc + 4</text>
-  <rect x="52" y="386" width="236" height="78" rx="6" fill="#ffffff" stroke="#1e88e5" stroke-width="1.5"/>
-  <text x="170.0" y="402.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Instruction port</text>
-  <text x="170.0" y="415.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">inst_req_o   inst_addr_o</text>
-  <text x="170.0" y="428.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">inst_grnt_i inst_data_i inst_valid_i</text>
-  <text x="170.0" y="441.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">answered by the ITCM or the bridge</text>
-  <text x="170.0" y="454.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">(in auriga_core_complex)</text>
-  <text x="120" y="334" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">fetch_accept = grant &amp; valid</text>
-  <text x="120" y="347" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">&amp; !stall &amp; !flush; a stall holds</text>
-  <text x="120" y="360" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">pc_q and the fetch register</text>
+  <text x="105" y="294.5" text-anchor="middle" font-size="12" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">pc_q</text>
+  <text x="105" y="307.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">program counter</text>
+  <rect x="168" y="270" width="120" height="48" rx="6.2" fill="#ffffff" stroke="#1e88e5" stroke-width="1.5" stroke-dasharray="5,3"/>
+  <text x="228" y="284" text-anchor="middle" font-size="10" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">branch predictor</text>
+  <text x="228" y="297" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">BTB + 2-bit counters</text>
+  <text x="228" y="310" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">target, else pc + 4</text>
+  <rect x="52" y="386" width="236" height="78" rx="5.5" fill="#ffffff" stroke="#1e88e5" stroke-width="1.5"/>
+  <text x="170" y="402.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Instruction port</text>
+  <text x="170" y="415.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">inst_req_o   inst_addr_o</text>
+  <text x="170" y="428.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">inst_grnt_i inst_data_i inst_valid_i</text>
+  <text x="170" y="441.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">answered by the ITCM or the bridge</text>
+  <text x="170" y="454.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">(in auriga_core_complex)</text>
+  <text x="120" y="335.7" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">fetch_accept = grant &amp; valid</text>
+  <text x="120" y="348.7" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">&amp; !stall &amp; !flush; a stall holds</text>
+  <text x="120" y="361.7" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">pc_q and the fetch register</text>
   <polyline points="106,256 106,274" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <polyline points="150,297 180,297" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <polyline points="220,274 220,256" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <text x="226" y="266" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">pc + 4</text>
+  <polyline points="150,297 168,297" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
+  <polyline points="228,270 228,256" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
+  <text x="234" y="266.7" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">next pc</text>
   <polyline points="106,320 106,386" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <text x="112" y="372" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">inst_addr_o</text>
+  <text x="112" y="373.7" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">inst_addr_o</text>
   <polyline points="288,425 310,425" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <rect x="360" y="212" width="270" height="78" rx="6" fill="#ffffff" stroke="#43a047" stroke-width="1.5"/>
-  <text x="495.0" y="235.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">core_regfile</text>
-  <text x="495.0" y="248.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">x0..x31 (RV32E: x0..x15), x0 reads 0</text>
-  <text x="495.0" y="261.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">2 read ports, 1 write port</text>
-  <text x="495.0" y="274.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">debug GPR read / write port</text>
-  <rect x="360" y="314" width="230" height="92" rx="6" fill="#ffffff" stroke="#43a047" stroke-width="1.5"/>
-  <text x="475.0" y="337.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">core_decoder_rv32m</text>
-  <text x="475.0" y="350.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">field extract, immediate gen</text>
-  <text x="475.0" y="363.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">control record core_ctrl_t</text>
-  <text x="475.0" y="376.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">illegal / RV32E check</text>
-  <text x="475.0" y="389.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">rs1, rs2 hazard addresses</text>
-  <rect x="360" y="430" width="270" height="44" rx="6" fill="#ffffff" stroke="#43a047" stroke-width="1.5"/>
-  <text x="495.0" y="449.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">operand select</text>
-  <text x="495.0" y="462.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">reg | imm | PC | 0  -&gt;  op_a, op_b, store_data</text>
+  <rect x="360" y="212" width="270" height="78" rx="5.5" fill="#ffffff" stroke="#43a047" stroke-width="1.5"/>
+  <text x="495" y="235" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">core_regfile</text>
+  <text x="495" y="248" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">x0..x31 (RV32E: x0..x15), x0 reads 0</text>
+  <text x="495" y="261" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">2 read ports, 1 write port</text>
+  <text x="495" y="274" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">debug GPR read / write port</text>
+  <rect x="360" y="314" width="230" height="92" rx="5.5" fill="#ffffff" stroke="#43a047" stroke-width="1.5"/>
+  <text x="475" y="337.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">core_decoder_rv32m</text>
+  <text x="475" y="350.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">field extract, immediate gen</text>
+  <text x="475" y="363.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">control record core_ctrl_t</text>
+  <text x="475" y="376.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">illegal / RV32E check</text>
+  <text x="475" y="389.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">rs1, rs2 hazard addresses</text>
+  <rect x="360" y="430" width="270" height="44" rx="5.7" fill="#ffffff" stroke="#43a047" stroke-width="1.5"/>
+  <text x="495" y="449" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">operand select</text>
+  <text x="495" y="462" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">reg | imm | PC | 0  -&gt;  op_a, op_b, store_data</text>
   <polyline points="340,360 360,360" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="440,314 440,290" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <text x="446" y="304" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">rs1, rs2 addr</text>
+  <text x="446" y="305.7" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">rs1, rs2 addr</text>
   <polyline points="612,290 612,430" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="475,406 475,430" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="630,452 650,452" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="590,360 650,360" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <rect x="710" y="212" width="370" height="50" rx="6" fill="#ffffff" stroke="#fb8c00" stroke-width="1.5"/>
-  <text x="895.0" y="234.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">forwarding_unit</text>
-  <text x="895.0" y="247.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">op_a, op_b, store_data from R2 (not for loads), R3 or R4</text>
-  <rect x="710" y="296" width="370" height="42" rx="6" fill="#ffffff" stroke="#fb8c00" stroke-width="1.5"/>
-  <text x="895.0" y="314.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">alu</text>
-  <text x="895.0" y="327.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">add/sub, logic, shifts, compare; Xauriga custom-0 ops (optional)</text>
-  <rect x="710" y="344" width="370" height="40" rx="6" fill="#ffffff" stroke="#fb8c00" stroke-width="1.5" stroke-dasharray="5,3"/>
-  <text x="895.0" y="361.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">mul_div_unit  (M / Zmmul, optional)</text>
-  <text x="895.0" y="374.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">single-cycle or serial; mul_busy freezes the pipeline</text>
-  <rect x="710" y="390" width="370" height="40" rx="6" fill="#ffffff" stroke="#fb8c00" stroke-width="1.5"/>
-  <text x="895.0" y="407.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">branch compare + target  (in alu)</text>
-  <text x="895.0" y="420.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">pc | rs1 + imm; JAL / JALR link = pc + 4</text>
-  <rect x="710" y="436" width="166" height="56" rx="6" fill="#ffffff" stroke="#fb8c00" stroke-width="1.5"/>
-  <text x="793.0" y="454.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">trap detect</text>
-  <text x="793.0" y="467.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">ecall, ebreak, illegal,</text>
-  <text x="793.0" y="480.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">mret; irq preempts R1</text>
-  <rect x="890" y="436" width="190" height="56" rx="6" fill="#ffffff" stroke="#fb8c00" stroke-width="1.5" stroke-dasharray="5,3"/>
-  <text x="985.0" y="454.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">csr_unit  (Zicsr)</text>
-  <text x="985.0" y="467.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">mstatus mtvec mepc mcause</text>
-  <text x="985.0" y="480.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">counters, irq pending</text>
+  <text x="895" y="234" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">forwarding_unit</text>
+  <text x="895" y="247" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">op_a, op_b, store_data from R2 (not for loads), R3 or R4</text>
+  <rect x="720" y="295" width="370" height="42" rx="5.9" fill="#ffffff" stroke="#fb8c00" stroke-width="1.5"/>
+  <text x="905" y="313" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">alu</text>
+  <text x="905" y="326" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">add/sub, logic, shifts, compare; Xauriga custom-0 ops (optional)</text>
+  <rect x="720" y="344" width="360" height="40" rx="6" fill="#ffffff" stroke="#fb8c00" stroke-width="1.5" stroke-dasharray="5,3"/>
+  <text x="900" y="361" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">mul_div_unit  (M / Zmmul, optional)</text>
+  <text x="900" y="374" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">single-cycle or serial; mul_busy freezes the pipeline</text>
+  <rect x="720" y="390" width="370" height="40" rx="6" fill="#ffffff" stroke="#fb8c00" stroke-width="1.5"/>
+  <text x="905" y="407" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">branch compare + target  (in alu)</text>
+  <text x="905" y="420" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">pc | rs1 + imm; link = pc + 4; R2 is checked against the prediction</text>
+  <rect x="718" y="436" width="158" height="56" rx="5.6" fill="#ffffff" stroke="#fb8c00" stroke-width="1.5"/>
+  <text x="797" y="454.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">trap detect</text>
+  <text x="797" y="467.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">ecall, ebreak, illegal,</text>
+  <text x="797" y="480.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">mret; irq preempts R1</text>
+  <rect x="890" y="436" width="190" height="56" rx="5.6" fill="#ffffff" stroke="#fb8c00" stroke-width="1.5" stroke-dasharray="5,3"/>
+  <text x="985" y="454.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">csr_unit  (Zicsr)</text>
+  <text x="985" y="467.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">mstatus mtvec mepc mcause</text>
+  <text x="985" y="480.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">counters, irq pending</text>
   <polyline points="876,464 890,464" fill="none" stroke="#333333" stroke-width="1.5" marker-start="url(#ah333333)" marker-end="url(#ah333333)"/>
   <polyline points="680,222 710,222" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <polyline points="710,250 702,250 702,464" fill="none" stroke="#333333" stroke-width="1.5"/>
-  <polyline points="702,317 710,317" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
+  <polyline points="710,250 702,250 702,360 702,464 702,464" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
+  <polyline points="702,316 710,317" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="702,364 710,364" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="702,410 710,410" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <polyline points="702,464 710,464" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1080,317 1100,317" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1080,364 1100,364" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1080,410 1100,410" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1080,464 1100,464" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <rect x="1150" y="212" width="180" height="52" rx="6" fill="#ffffff" stroke="#8e24aa" stroke-width="1.5"/>
-  <text x="1240.0" y="235.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">store steering</text>
-  <text x="1240.0" y="248.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">wstrb and wdata lane shift</text>
-  <rect x="1150" y="282" width="180" height="58" rx="6" fill="#ffffff" stroke="#8e24aa" stroke-width="1.5"/>
-  <text x="1240.0" y="301.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">data request</text>
-  <text x="1240.0" y="314.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">req addr wdata wstrb ren wen</text>
-  <text x="1240.0" y="327.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">issued for mem_sel in R2</text>
-  <rect x="1150" y="352" width="180" height="62" rx="6" fill="#ffffff" stroke="#8e24aa" stroke-width="1.5"/>
-  <text x="1240.0" y="367.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Data port</text>
-  <text x="1240.0" y="380.0" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">data_mem_*  req grnt rdata</text>
-  <text x="1240.0" y="393.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">to the DTCM, ITCM, cache or bridge</text>
-  <text x="1240.0" y="406.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">(in auriga_core_complex)</text>
-  <rect x="1150" y="424" width="180" height="52" rx="6" fill="#ffffff" stroke="#8e24aa" stroke-width="1.5"/>
-  <text x="1240.0" y="447.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">load align / extend</text>
-  <text x="1240.0" y="460.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">LB LBU LH LHU LW</text>
+  <rect x="1150" y="212" width="180" height="52" rx="5.7" fill="#ffffff" stroke="#8e24aa" stroke-width="1.5"/>
+  <text x="1240" y="235" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">store steering</text>
+  <text x="1240" y="248" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">wstrb and wdata lane shift</text>
+  <rect x="1150" y="282" width="180" height="58" rx="5.8" fill="#ffffff" stroke="#8e24aa" stroke-width="1.5"/>
+  <text x="1240" y="301.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">data request</text>
+  <text x="1240" y="314.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">req addr wdata wstrb ren wen</text>
+  <text x="1240" y="327.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">issued for mem_sel in R2</text>
+  <rect x="1150" y="352" width="180" height="62" rx="5.6" fill="#ffffff" stroke="#8e24aa" stroke-width="1.5"/>
+  <text x="1240" y="367" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Data port</text>
+  <text x="1240" y="380" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">data_mem_*  req grnt rdata</text>
+  <text x="1240" y="393" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">to the DTCM, ITCM, cache or bridge</text>
+  <text x="1240" y="406" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">(in auriga_core_complex)</text>
+  <rect x="1150" y="424" width="180" height="52" rx="5.7" fill="#ffffff" stroke="#8e24aa" stroke-width="1.5"/>
+  <text x="1240" y="447" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">load align / extend</text>
+  <text x="1240" y="460" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">LB LBU LH LHU LW</text>
   <polyline points="1130,238 1150,238" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1130,311 1150,311" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1240,264 1240,282" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1215,340 1215,352" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1265,414 1265,424" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1330,450 1350,450" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <rect x="1397" y="212" width="96" height="82" rx="6" fill="#ffffff" stroke="#d81b60" stroke-width="1.5"/>
-  <text x="1445.0" y="237.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">capture</text>
-  <text x="1445.0" y="250.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">alu result,</text>
-  <text x="1445.0" y="263.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">load data,</text>
-  <text x="1445.0" y="276.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">control</text>
+  <rect x="1397" y="212" width="96" height="82" rx="5.7" fill="#ffffff" stroke="#d81b60" stroke-width="1.5"/>
+  <text x="1445" y="237" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">capture</text>
+  <text x="1445" y="250" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">alu result,</text>
+  <text x="1445" y="263" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">load data,</text>
+  <text x="1445" y="276" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">control</text>
   <polyline points="1380,252 1397,252" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1493,252 1510,252" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <rect x="1560" y="212" width="150" height="70" rx="6" fill="#ffffff" stroke="#607d8b" stroke-width="1.5"/>
-  <text x="1635.0" y="231.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">result select</text>
-  <text x="1635.0" y="244.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">mem_sel ? load data</text>
-  <text x="1635.0" y="257.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">else ALU result</text>
-  <text x="1635.0" y="270.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">= wb_result</text>
+  <rect x="1560" y="212" width="150" height="70" rx="5.6" fill="#ffffff" stroke="#607d8b" stroke-width="1.5"/>
+  <text x="1635" y="231" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">result select</text>
+  <text x="1635" y="244" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">mem_sel ? load data</text>
+  <text x="1635" y="257" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">else ALU result</text>
+  <text x="1635" y="270" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">= wb_result</text>
   <polyline points="1540,247 1560,247" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
-  <rect x="1560" y="300" width="150" height="64" rx="6" fill="#ffffff" stroke="#607d8b" stroke-width="1.5"/>
-  <text x="1635.0" y="322.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">register file write</text>
-  <text x="1635.0" y="335.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">rd, wb_result, reg_write_en</text>
-  <text x="1635.0" y="348.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">at the end of the cycle</text>
+  <rect x="1560" y="300" width="150" height="64" rx="5.8" fill="#ffffff" stroke="#607d8b" stroke-width="1.5"/>
+  <text x="1635" y="322.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">register file write</text>
+  <text x="1635" y="335.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">rd, wb_result, reg_write_en</text>
+  <text x="1635" y="348.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">at the end of the cycle</text>
   <polyline points="1635,282 1635,300" fill="none" stroke="#333333" stroke-width="1.5" marker-end="url(#ah333333)"/>
   <polyline points="1635,364 1635,380 1730,380 1730,66 500,66 500,212" fill="none" stroke="#1565c0" stroke-width="1.8" marker-end="url(#ah1565c0)"/>
-  <text x="1000" y="62" text-anchor="middle" font-size="9" font-weight="bold" fill="#1565c0" font-family="Arial, Helvetica, sans-serif">wb_result, rd, reg_write_en: register file write (also bypassed to decode)</text>
+  <text x="1000" y="63.7" text-anchor="middle" font-size="9" font-weight="bold" fill="#1565c0" font-family="Arial, Helvetica, sans-serif">wb_result, rd, reg_write_en: register file write (also bypassed to decode)</text>
   <polyline points="1120,170 1120,78 90,78 90,212" fill="none" stroke="#c62828" stroke-width="1.8" marker-end="url(#ahc62828)"/>
-  <text x="700" y="74" text-anchor="middle" font-size="9" font-weight="bold" fill="#c62828" font-family="Arial, Helvetica, sans-serif">branch_redirect + branch_target (resolved from R2): flush, load pc_q</text>
+  <text x="699.5" y="75.7" text-anchor="middle" font-size="9" font-weight="bold" fill="#c62828" font-family="Arial, Helvetica, sans-serif">branch_redirect + redirect_pc (misprediction, from R2): flush, load pc_q</text>
   <polyline points="1050,492 1050,540 14,540 14,90 150,90 150,212" fill="none" stroke="#c62828" stroke-width="1.8" marker-end="url(#ahc62828)"/>
-  <text x="200" y="87" text-anchor="start" font-size="9" font-weight="bold" fill="#c62828" font-family="Arial, Helvetica, sans-serif">trap_target: mtvec / mepc</text>
+  <text x="200" y="88.7" text-anchor="start" font-size="9" font-weight="bold" fill="#c62828" font-family="Arial, Helvetica, sans-serif">trap_target: mtvec / mepc</text>
   <polyline points="40,715 20,715 20,102 230,102 230,212" fill="none" stroke="#666666" stroke-width="1.5" marker-end="url(#ah666666)"/>
-  <text x="240" y="99" text-anchor="start" font-size="9" font-weight="bold" fill="#666666" font-family="Arial, Helvetica, sans-serif">debug_resume_pc</text>
+  <text x="240" y="100.7" text-anchor="start" font-size="9" font-weight="bold" fill="#666666" font-family="Arial, Helvetica, sans-serif">debug_resume_pc</text>
   <polyline points="1680,212 1680,114 730,114 730,212" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#ah2e7d32)"/>
-  <text x="1500" y="111" text-anchor="start" font-size="9" font-weight="bold" fill="#2e7d32" font-family="Arial, Helvetica, sans-serif">R4 result</text>
+  <text x="1500" y="112.7" text-anchor="start" font-size="9" font-weight="bold" fill="#2e7d32" font-family="Arial, Helvetica, sans-serif">R4 result</text>
   <polyline points="1365,170 1365,126 750,126 750,212" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#ah2e7d32)"/>
-  <text x="1250" y="123" text-anchor="start" font-size="9" font-weight="bold" fill="#2e7d32" font-family="Arial, Helvetica, sans-serif">R3 result (load data or ALU)</text>
+  <text x="1250" y="124.7" text-anchor="start" font-size="9" font-weight="bold" fill="#2e7d32" font-family="Arial, Helvetica, sans-serif">R3 result (load data or ALU)</text>
   <polyline points="1108,170 1108,138 770,138 770,212" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#ah2e7d32)"/>
-  <text x="930" y="135" text-anchor="start" font-size="9" font-weight="bold" fill="#2e7d32" font-family="Arial, Helvetica, sans-serif">R2 result (not for loads)</text>
-  <rect x="40" y="570" width="270" height="80" rx="6" fill="#f5f5f5" stroke="#777777" stroke-width="1.5"/>
-  <text x="175.0" y="594.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">core_debug_control</text>
-  <text x="175.0" y="607.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">RUNNING &gt; DRAINING &gt; HALTED</text>
-  <text x="175.0" y="620.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">&gt; STEPPING &gt; STEP_DRAIN</text>
-  <text x="175.0" y="633.0" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">halt, resume, single-step, ebreakm</text>
+  <text x="930" y="136.7" text-anchor="start" font-size="9" font-weight="bold" fill="#2e7d32" font-family="Arial, Helvetica, sans-serif">R2 result (not for loads)</text>
+  <rect x="40" y="570" width="270" height="80" rx="5.6" fill="#f5f5f5" stroke="#777777" stroke-width="1.5"/>
+  <text x="175" y="594" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">core_debug_control</text>
+  <text x="175" y="607" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">RUNNING &gt; DRAINING &gt; HALTED</text>
+  <text x="175" y="620" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">&gt; STEPPING &gt; STEP_DRAIN</text>
+  <text x="175" y="633" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">halt, resume, single-step, ebreakm</text>
   <polyline points="170,570 170,505" fill="none" stroke="#666666" stroke-width="1.5" marker-end="url(#ah666666)"/>
-  <text x="176" y="530" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">fetch_enable, resume</text>
-  <rect x="320" y="570" width="340" height="80" rx="6" fill="#f5f5f5" stroke="#777777" stroke-width="1.5"/>
-  <text x="490.0" y="587.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">hazard_detection_unit</text>
-  <text x="490.0" y="600.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">pipeline_stall = mul_busy | memory_stall | debug_halted</text>
-  <text x="490.0" y="613.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">(freezes the fetch register and R1..R4)</text>
-  <text x="490.0" y="626.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">load_use_stall = load in R1, consumer in fetch register</text>
-  <text x="490.0" y="639.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">(holds the front end, bubble into R1)</text>
+  <text x="176" y="531.7" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">fetch_enable, resume</text>
+  <rect x="320" y="570" width="340" height="80" rx="5.6" fill="#f5f5f5" stroke="#777777" stroke-width="1.5"/>
+  <text x="490" y="587.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">hazard_detection_unit</text>
+  <text x="490" y="600.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">pipeline_stall = mul_busy | memory_stall | debug_halted</text>
+  <text x="490" y="613.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">(freezes the fetch register and R1..R4)</text>
+  <text x="490" y="626.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">load_use_stall = load in R1, consumer in fetch register</text>
+  <text x="490" y="639.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">(holds the front end, bubble into R1)</text>
   <polyline points="325,505 325,570" fill="none" stroke="#666666" stroke-width="1.5" marker-end="url(#ah666666)"/>
-  <text x="332" y="530" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">rs1, rs2 of the fetch register</text>
+  <text x="332" y="531.7" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">rs1, rs2 of the fetch register</text>
   <rect x="900" y="575" width="200" height="50" rx="6" fill="#f5f5f5" stroke="#777777" stroke-width="1.5"/>
-  <text x="1000.0" y="590.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">interrupt inputs</text>
-  <text x="1000.0" y="603.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">irq_external_i  irq_timer_i</text>
-  <text x="1000.0" y="616.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">irq_software_i</text>
+  <text x="1000" y="590.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">interrupt inputs</text>
+  <text x="1000" y="603.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">irq_external_i  irq_timer_i</text>
+  <text x="1000" y="616.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">irq_software_i</text>
   <polyline points="990,575 990,492" fill="none" stroke="#666666" stroke-width="1.5" marker-end="url(#ah666666)"/>
   <rect x="1150" y="570" width="380" height="60" rx="6" fill="#f5f5f5" stroke="#777777" stroke-width="1.5" stroke-dasharray="5,3"/>
-  <text x="1340.0" y="590.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">core_trace  (TRACE_EN, optional)</text>
-  <text x="1340.0" y="603.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">retirement record per instruction: pc, insn, rd write,</text>
-  <text x="1340.0" y="616.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">load / store address and data  -&gt;  trace_o</text>
-  <rect x="40" y="690" width="620" height="52" rx="6" fill="#f5f5f5" stroke="#777777" stroke-width="1.5"/>
-  <text x="350.0" y="706.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Debug interface</text>
-  <text x="350.0" y="719.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">debug_halt_req_i  debug_resume_i  debug_resume_pc_i  debug_step_i  debug_ebreakm_i</text>
-  <text x="350.0" y="732.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">debug_halted_o  debug_pc_o  debug GPR read/write  debug CSR read/write</text>
+  <text x="1340" y="590.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">core_trace  (TRACE_EN, optional)</text>
+  <text x="1340" y="603.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">retirement record per instruction: pc, insn, rd write,</text>
+  <text x="1340" y="616.5" text-anchor="middle" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">load / store address and data  -&gt;  trace_o</text>
+  <rect x="40" y="690" width="620" height="52" rx="5.7" fill="#f5f5f5" stroke="#777777" stroke-width="1.5"/>
+  <text x="350" y="706.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#222222" font-family="Arial, Helvetica, sans-serif">Debug interface</text>
+  <text x="350" y="719.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">debug_halt_req_i  debug_resume_i  debug_resume_pc_i  debug_step_i  debug_ebreakm_i</text>
+  <text x="350" y="732.5" text-anchor="middle" font-size="9" fill="#333333" font-family="Courier New, monospace">debug_halted_o  debug_pc_o  debug GPR read/write  debug CSR read/write</text>
   <polyline points="100,690 100,650" fill="none" stroke="#666666" stroke-width="1.5" marker-start="url(#ah666666)" marker-end="url(#ah666666)"/>
-  <text x="106" y="672" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">halt, step, resume</text>
-  <rect x="40" y="780" width="1680" height="100" rx="8" fill="#ffffff" stroke="#bbbbbb" stroke-width="1.5"/>
-  <text x="55" y="800" text-anchor="start" font-size="12" font-weight="bold" fill="#333333" font-family="Arial, Helvetica, sans-serif">Reading the figure</text>
+  <text x="106" y="673.7" text-anchor="start" font-size="9" fill="#444444" font-family="Arial, Helvetica, sans-serif">halt, step, resume</text>
+  <rect x="40" y="780" width="1680" height="115" rx="9.2" fill="#ffffff" stroke="#bbbbbb" stroke-width="1.5"/>
+  <text x="55" y="801.3" text-anchor="start" font-size="12" font-weight="bold" fill="#333333" font-family="Arial, Helvetica, sans-serif">Reading the figure</text>
   <rect x="60" y="812" width="30" height="20" rx="3" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
-  <text x="100" y="827" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">pipeline register (one module owns each); a bubble is an all-zero core_ctrl_t</text>
+  <text x="100" y="828.5" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">pipeline register (one module owns each); a bubble is an all-zero core_ctrl_t</text>
   <rect x="60" y="840" width="30" height="20" rx="3" fill="#ffffff" stroke="#fb8c00" stroke-width="1.5" stroke-dasharray="5,3"/>
-  <text x="100" y="855" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">optional block (M extension, Zicsr, Xauriga, trace; chosen by PROFILE and the knobs in core.sv)</text>
-  <polyline points="720,812 760,812" fill="none" stroke="#c62828" stroke-width="2.0" marker-end="url(#ahc62828)"/>
-  <text x="770" y="816" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">redirect: taken branch, JAL/JALR, trap, mret, interrupt</text>
-  <polyline points="720,834 760,834" fill="none" stroke="#2e7d32" stroke-width="2.0" marker-end="url(#ah2e7d32)"/>
-  <text x="770" y="838" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">forwarding sources for the instruction in R1 (R2, R3, R4)</text>
-  <polyline points="720,856 760,856" fill="none" stroke="#1565c0" stroke-width="2.0" marker-end="url(#ah1565c0)"/>
-  <text x="770" y="860" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">register file write from R4 (decode also bypasses it)</text>
-  <text x="1170" y="816" text-anchor="start" font-size="10" fill="#333333" font-family="Arial, Helvetica, sans-serif">Slots: IF = pc_q, ID = fetch register, EX = R1, MEM = R2, WB = R3 (captured into R4), RF = R4.</text>
-  <text x="1170" y="838" text-anchor="start" font-size="10" fill="#333333" font-family="Arial, Helvetica, sans-serif">A load delays its consumer by one cycle (load-use bubble); a taken branch flushes younger ones.</text>
-  <text x="1170" y="860" text-anchor="start" font-size="10" fill="#333333" font-family="Arial, Helvetica, sans-serif">The M unit, a data-port wait and a debug halt freeze every register (pipeline_stall).</text>
+  <text x="100" y="856.5" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">optional block (M, Zicsr, Xauriga, predictor, trace; chosen by PROFILE and the knobs in core.sv)</text>
+  <polyline points="720,812 760,812" fill="none" stroke="#c62828" stroke-width="2" marker-end="url(#ahc62828)"/>
+  <text x="770" y="817.5" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">redirect: mispredicted branch or jump, trap, mret, interrupt</text>
+  <polyline points="720,834 760,834" fill="none" stroke="#2e7d32" stroke-width="2" marker-end="url(#ah2e7d32)"/>
+  <text x="770" y="839.5" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">forwarding sources for the instruction in R1 (R2, R3, R4)</text>
+  <polyline points="720,856 760,856" fill="none" stroke="#1565c0" stroke-width="2" marker-end="url(#ah1565c0)"/>
+  <text x="770" y="861.5" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">register file write from R4 (decode also bypasses it)</text>
+  <text x="1170" y="817.6" text-anchor="start" font-size="10" fill="#333333" font-family="Arial, Helvetica, sans-serif">Slots: IF = pc_q, ID = fetch register, EX = R1, MEM = R2, WB = R3 (captured into R4), RF = R4.</text>
+  <text x="1170" y="839.6" text-anchor="start" font-size="10" fill="#333333" font-family="Arial, Helvetica, sans-serif">A load delays its consumer by one cycle (load-use bubble); a mispredicted branch flushes younger ones.</text>
+  <text x="1170" y="861.6" text-anchor="start" font-size="10" fill="#333333" font-family="Arial, Helvetica, sans-serif">The M unit, a data-port wait and a debug halt freeze every register (pipeline_stall).</text>
+  <polyline points="1126,170 1126,150 304,150 304,294 288,294" fill="none" stroke="#6a1b9a" stroke-width="1.6" marker-end="url(#ah6a1b9a)"/>
+  <text x="930" y="160.2" text-anchor="middle" font-size="9" font-weight="bold" fill="#6a1b9a" font-family="Arial, Helvetica, sans-serif">outcome of each branch or jump: trains the predictor</text>
+  <polyline points="720,878 760,878" fill="none" stroke="#6a1b9a" stroke-width="2" marker-end="url(#ah6a1b9a)"/>
+  <text x="770" y="883.5" text-anchor="start" font-size="11" fill="#333333" font-family="Arial, Helvetica, sans-serif">predictor training from execute (BTB_ENTRIES &gt; 0)</text>
 </svg>

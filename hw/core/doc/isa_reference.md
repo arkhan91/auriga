@@ -201,7 +201,7 @@ each sequence.
 
 ### 5.1 Upper immediates and jumps
 
-Constants, position-independent addressing and unconditional control transfer. A jump redirects fetch from the memory-stage register, so the three instructions fetched behind it are squashed and a jump costs four cycles. Jump targets must be four-byte aligned; a misaligned target is not detected.
+Constants, position-independent addressing and unconditional control transfer. A jump redirects fetch from the memory-stage register, so the three instructions fetched behind it are squashed and a jump costs four cycles. With branch prediction (`BTB_ENTRIES` > 0) a correctly predicted jump costs one cycle. Jump targets must be four-byte aligned; a misaligned target is not detected.
 
 #### LUI
 
@@ -246,7 +246,7 @@ Constants, position-independent addressing and unconditional control transfer. A
 | **Use** | Jump to `pc + offset` (range +/-1 MiB) and save the return address. `rd = x1` is a call, `rd = x0` a plain jump (`j`). |
 | **Operation** | `x[rd] = pc + 4; pc = pc + sext(offset)` |
 | **Cycles** | 4 |
-| **Notes** | Link value is written even if the jump is held by a stall. |
+| **Notes** | Link value is written even if the jump is held by a stall. 1 cycle when predicted. |
 
 #### JALR
 
@@ -261,7 +261,7 @@ Constants, position-independent addressing and unconditional control transfer. A
 | **Use** | Indirect jump or call through a register; `jalr x0, 0(x1)` is `ret`. |
 | **Operation** | `t = (x[rs1] + sext(imm)) & ~1; x[rd] = pc + 4; pc = t` |
 | **Cycles** | 4 |
-| **Notes** | Bit 0 of the target is cleared. funct3 other than `000` is illegal. |
+| **Notes** | Bit 0 of the target is cleared. funct3 other than `000` is illegal. 1 cycle when the target is predicted. |
 
 ### 5.2 Conditional branches
 
@@ -280,7 +280,7 @@ Compare two registers in the execute stage and branch by a signed offset (range 
 | **Use** | Branch if the two registers are equal. |
 | **Operation** | `if (x[rs1] == x[rs2]) pc += sext(offset)` |
 | **Cycles** | 4 / 1 |
-| **Notes** | Taken: 4 cycles, not taken: 1 cycle. No branch prediction. |
+| **Notes** | Correctly predicted: 1 cycle. Otherwise 4 cycles. Without a predictor (`BTB_ENTRIES` = 0): taken 4 cycles, not taken 1 cycle. |
 
 #### BNE
 
@@ -295,7 +295,7 @@ Compare two registers in the execute stage and branch by a signed offset (range 
 | **Use** | Branch if the two registers differ (loop back-edges). |
 | **Operation** | `if (x[rs1] != x[rs2]) pc += sext(offset)` |
 | **Cycles** | 4 / 1 |
-| **Notes** | Taken: 4 cycles, not taken: 1 cycle. No branch prediction. |
+| **Notes** | Correctly predicted: 1 cycle. Otherwise 4 cycles. Without a predictor (`BTB_ENTRIES` = 0): taken 4 cycles, not taken 1 cycle. |
 
 #### BLT
 
@@ -310,7 +310,7 @@ Compare two registers in the execute stage and branch by a signed offset (range 
 | **Use** | Branch if `rs1` is less than `rs2`, signed. |
 | **Operation** | `if (x[rs1] <s x[rs2]) pc += sext(offset)` |
 | **Cycles** | 4 / 1 |
-| **Notes** | Taken: 4 cycles, not taken: 1 cycle. No branch prediction. |
+| **Notes** | Correctly predicted: 1 cycle. Otherwise 4 cycles. Without a predictor (`BTB_ENTRIES` = 0): taken 4 cycles, not taken 1 cycle. |
 
 #### BGE
 
@@ -325,7 +325,7 @@ Compare two registers in the execute stage and branch by a signed offset (range 
 | **Use** | Branch if `rs1` is greater than or equal to `rs2`, signed. |
 | **Operation** | `if (x[rs1] >=s x[rs2]) pc += sext(offset)` |
 | **Cycles** | 4 / 1 |
-| **Notes** | Taken: 4 cycles, not taken: 1 cycle. No branch prediction. |
+| **Notes** | Correctly predicted: 1 cycle. Otherwise 4 cycles. Without a predictor (`BTB_ENTRIES` = 0): taken 4 cycles, not taken 1 cycle. |
 
 #### BLTU
 
@@ -340,7 +340,7 @@ Compare two registers in the execute stage and branch by a signed offset (range 
 | **Use** | Branch if `rs1` is less than `rs2`, unsigned (bounds checks). |
 | **Operation** | `if (x[rs1] <u x[rs2]) pc += sext(offset)` |
 | **Cycles** | 4 / 1 |
-| **Notes** | Taken: 4 cycles, not taken: 1 cycle. No branch prediction. |
+| **Notes** | Correctly predicted: 1 cycle. Otherwise 4 cycles. Without a predictor (`BTB_ENTRIES` = 0): taken 4 cycles, not taken 1 cycle. |
 
 #### BGEU
 
@@ -355,7 +355,7 @@ Compare two registers in the execute stage and branch by a signed offset (range 
 | **Use** | Branch if `rs1` is greater than or equal to `rs2`, unsigned. |
 | **Operation** | `if (x[rs1] >=u x[rs2]) pc += sext(offset)` |
 | **Cycles** | 4 / 1 |
-| **Notes** | Taken: 4 cycles, not taken: 1 cycle. No branch prediction. |
+| **Notes** | Correctly predicted: 1 cycle. Otherwise 4 cycles. Without a predictor (`BTB_ENTRIES` = 0): taken 4 cycles, not taken 1 cycle. |
 
 ### 5.3 Loads and stores
 

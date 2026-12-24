@@ -65,18 +65,18 @@ Example (default emulator core, 4 KiB memories, GCC 14.2 `-O2`, `-march=rv32im_z
 
 | kernel | cycles | instret | CPI |
 |--------|-------:|--------:|----:|
-| vvadd | 14682 | 10589 | 1.39 |
-| memcpy | 9668 | 6048 | 1.60 |
-| median | 17829 | 11380 | 1.57 |
-| qsort | 17853 | 12790 | 1.40 |
-| rsort | 33438 | 22332 | 1.50 |
-| towers | 89249 | 70159 | 1.27 |
-| matmul | 24514 | 16453 | 1.49 |
-| crc32 | 24345 | 17174 | 1.42 |
-| sieve | 46178 | 24408 | 1.89 |
-| fib | 130599 | 95931 | 1.36 |
-| listwalk | 28423 | 18963 | 1.50 |
-| muldiv | 8977 | 7310 | 1.23 |
+| vvadd | 10896 | 10589 | 1.03 |
+| memcpy | 6254 | 6048 | 1.03 |
+| median | 15021 | 11380 | 1.32 |
+| qsort | 15672 | 12790 | 1.23 |
+| rsort | 23589 | 22332 | 1.06 |
+| towers | 80408 | 70159 | 1.15 |
+| matmul | 19045 | 16453 | 1.16 |
+| crc32 | 18222 | 17174 | 1.06 |
+| sieve | 25523 | 24408 | 1.05 |
+| fib | 108486 | 95931 | 1.13 |
+| listwalk | 20014 | 18963 | 1.06 |
+| muldiv | 8602 | 7310 | 1.18 |
 
 Numbers change with the RTL, compiler and flags: re-run `make report` rather than quoting them.
 
@@ -97,7 +97,7 @@ The script builds the program and the emulator for the right memory size, runs w
 waveform (`+notrace`), checks the CRCs and prints
 
 ```
-CoreMark/MHz (simulation, 1 iteration(s), 461402 cycles): 2.167
+CoreMark/MHz (simulation, 1 iteration(s), 372287 cycles): 2.686
 ```
 
 This is a simulation figure derived from the cycle counter, with the reference clock fixed at
@@ -177,7 +177,8 @@ Embench-IoT notes are guidance and have not been run here.
 - **Fixed inputs.** Use fixed seeds and sizes; a benchmark must be checksum-verified so an RTL
   bug cannot silently produce a fast, wrong result. Every kernel here checks its checksum
   against a native run.
-- **Warm-up and loop count.** There are no caches or predictors in the emulator memory model,
+- **Warm-up and loop count.** There are no caches in the emulator memory model and the
+  core's branch predictor starts empty after reset,
   so one run is repeatable (the result is identical every time). For hardware or caches, repeat
   and discard the first run.
 - **Several programs, one number is not enough.** Look at CPI per kernel: `muldiv` shows the

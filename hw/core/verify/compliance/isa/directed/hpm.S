@@ -8,7 +8,7 @@
 #
 # Event numbers (core_pkg EV_*): 0 retire, 1 load, 2 store, 3 branch, 4 redirect,
 # 5 mul/div, 6 load-use bubble, 7 data wait, 8 mul/div wait, 9 fetch wait,
-# 10 exception, 11 interrupt, 12 CSR.
+# 10 exception, 11 interrupt, 12 CSR, 13 misprediction.
 #
 # Registers: x3 (TESTNUM) and x7 are used by the macros. x24/x25 hold the
 # configured instruction/data wait states. x28..x31 belong to the trap handler.
@@ -236,6 +236,28 @@ RVTEST_CODE_BEGIN
   STOP
   EXPECT 3, 2                    # the inhibiting csrwi and the stopping csrw
   EXPECT 4, 8                    # arming csrw, csrwi, 3 nops, csrw mcountinhibit, 2 stopping csrws
+
+  # ---- 7: taken branches and mispredictions of a counted loop ----
+  li   TESTNUM, 8
+  ZERO_COUNTERS
+  li   x15, 1 << 4               # taken branch or jump
+  li   x16, 1 << 13              # misprediction
+  li   x17, 0
+  li   x18, 0
+  li   x19, 10
+  ARM
+1:
+  addi x19, x19, -1
+  bnez x19, 1b                   # ten branches, nine taken
+  STOP
+  EXPECT 3, 9
+  li   x10, 9                    # without a predictor every taken branch is a misprediction
+  lw   x11, 56(x20)              # BTB_ENTRIES
+  beqz x11, 1f
+  li   x10, 2                    # the first taken branch and the loop exit
+1:
+  csrr x8, mhpmcounter4
+  bne  x8, x10, fail
 
   TEST_PASSFAIL
 

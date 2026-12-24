@@ -195,10 +195,13 @@ iteration (load, add, store, increment, branch):
 [cycle 15] pc=00000020 insn=00c12703 x14<=00000000 load [00001ffc]=00000000
 [cycle 17] pc=00000024 insn=00f70733 x14<=00000001
 [cycle 18] pc=00000028 insn=00e12623 store [00001ffc]<=00000001 mask=1111
+[cycle 19] pc=0000002c insn=00178793 x15<=00000002
+[cycle 20] pc=00000030 insn=fed798e3
+[cycle 24] pc=00000020 insn=00c12703 x14<=00000001 load [00001ffc]=00000001
 ...
-[cycle 99]  pc=00000028 insn=00e12623 store [00001ffc]<=00000037 mask=1111   <- running sum = 55
+[cycle 75] pc=00000028 insn=00e12623 store [00001ffc]<=00000037 mask=1111   <- running sum = 55
 ...
-[cycle 104] pc=0000003c insn=00e7a023 store [00001000]<=00000037 mask=1111   <- *RESULT = sum
+[cycle 83] pc=0000003c insn=00e7a023 store [00001000]<=00000037 mask=1111   <- *RESULT = sum
 ```
 
 The last line is the store to `0x1000` carrying `00000037`. You can also confirm it in the waveform
@@ -265,8 +268,9 @@ enabled in hardware). Compile programs with `-march=rv32im_zicsr` (no compressed
 | `IRQ cause=N` | Interrupt taken instead of this instruction |
 
 Cycles that do not appear are bubbles: for example `lw` followed by an instruction that uses its
-result shows a one-cycle gap (cycles 15 to 17 above), and a taken branch costs three cycles
-(20 to 24).
+result shows a one-cycle gap (cycles 15 to 17 above), and a mispredicted branch costs three
+cycles (20 to 24: the first time round the loop the branch is not yet in the predictor). Later
+iterations are predicted and lose nothing.
 
 **Console messages.** `RISCV_SMOKE_PASS` and `Simulation complete.` come from the harness. A failed
 smoke test aborts with `$fatal`; the waveform of an aborted run can be incomplete, so rerun without
@@ -297,7 +301,7 @@ In GTKWave: expand `TOP > auriga_harness` in the SST tree (left), select signals
 | Group | Signals (under `TOP.auriga_harness`) | What they tell you |
 |-------|--------------------------------------|--------------------|
 | Clock/reset | `clk_i`, `arst_ni`, `cycle` | Time base; `cycle` equals the cycle number in the `+trace` log |
-| Fetch | `inst_addr_o`, `inst_req_o`, `mock_inst_data`, `u_core.pc_fetch`, `u_core.instruction`, `u_core.instruction_pc` | Which instruction is being fetched |
+| Fetch | `inst_addr_o`, `inst_req_o`, `mock_inst_data`, `u_core.pc_fetch`, `u_core.instruction`, `u_core.instruction_pc`, `u_core.prediction_fetch` | Which instruction is being fetched, and whether fetch predicts a taken branch |
 | Decode/execute | `u_core.pc_dec`, `u_core.instruction_dec`, `u_core.operands_fwd.op_a/op_b`, `u_core.alu_result_exe.alu_out`, `u_core.alu_result_exe.branch_taken` | Operands and result of the instruction in execute |
 | Hazards | `u_core.pipeline_stall`, `u_core.load_use_stall`, `u_core.branch_redirect`, `u_core.memory_stall`, `u_core.mul_busy` | Why a bubble or stall happened |
 | Data port | `data_mem_req_o`, `data_mem_wen_o`, `data_mem_ren_o`, `data_mem_addr_o`, `data_mem_wdata_o`, `data_mem_wstrb_o`, `data_mem_rdata_i` | Every load and store |

@@ -82,7 +82,7 @@ RVTEST_CODE_BEGIN
   TEST_CASE(43, x14, 1, csrw mcountinhibit, x0; csrr x8, mcycle; nop; nop; csrr x9, mcycle; sltu x14, x8, x9 )
 
   # ---- programmable counters: registers 3..6, both halves, and their selectors ----
-  TEST_CASE(44, x14, 0x1FFF, li x8, -1; csrw mhpmevent3, x8; csrr x14, mhpmevent3 )
+  TEST_CASE(44, x14, 0x3FFF, li x8, -1; csrw mhpmevent3, x8; csrr x14, mhpmevent3 )
   TEST_CASE(45, x14, 0x0000, csrw mhpmevent3, x0; csrr x14, mhpmevent3 )
   TEST_CASE(46, x14, 0x1234, li x8, 0x1234; csrw mhpmcounter3, x8; csrr x14, mhpmcounter3 )
   TEST_CASE(47, x14, 0x5678, li x8, 0x5678; csrw mhpmcounter6h, x8; csrr x14, mhpmcounter6h )

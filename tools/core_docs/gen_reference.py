@@ -82,7 +82,8 @@ GROUPS = []   # (title, intro, [instructions])
 GROUPS.append(("Upper immediates and jumps",
  "Constants, position-independent addressing and unconditional control transfer. A "
  "jump redirects fetch from the memory-stage register, so the three instructions "
- "fetched behind it are squashed and a jump costs four cycles. Jump targets must be "
+ "fetched behind it are squashed and a jump costs four cycles. With branch prediction "
+ "(`BTB_ENTRIES` > 0) a correctly predicted jump costs one cycle. Jump targets must be "
  "four-byte aligned; a misaligned target is not detected.",
  [
  ins("LUI", "lui rd, imm", "U", {"opcode": "0110111"}, "1",
@@ -97,14 +98,16 @@ GROUPS.append(("Upper immediates and jumps",
      "Jump to `pc + offset` (range +/-1 MiB) and save the return address. `rd = x1` is a "
      "call, `rd = x0` a plain jump (`j`).",
      "x[rd] = pc + 4; pc = pc + sext(offset)",
-     "Link value is written even if the jump is held by a stall.", "jal x1, .+8"),
+     "Link value is written even if the jump is held by a stall. 1 cycle when predicted.", "jal x1, .+8"),
  ins("JALR", "jalr rd, offset(rs1)", "I", {"funct3": "000", "opcode": "1100111"}, "4",
      "Indirect jump or call through a register; `jalr x0, 0(x1)` is `ret`.",
      "t = (x[rs1] + sext(imm)) & ~1; x[rd] = pc + 4; pc = t",
-     "Bit 0 of the target is cleared. funct3 other than `000` is illegal.", "jalr x1, 4(x2)"),
+     "Bit 0 of the target is cleared. funct3 other than `000` is illegal. 1 cycle when the "
+     "target is predicted.", "jalr x1, 4(x2)"),
  ]))
 
-branch_notes = "Taken: 4 cycles, not taken: 1 cycle. No branch prediction."
+branch_notes = ("Correctly predicted: 1 cycle. Otherwise 4 cycles. Without a predictor "
+                "(`BTB_ENTRIES` = 0): taken 4 cycles, not taken 1 cycle.")
 GROUPS.append(("Conditional branches",
  "Compare two registers in the execute stage and branch by a signed offset "
  "(range +/-4 KiB). All have the B-type format and opcode `1100011`. funct3 `010` and "
@@ -532,7 +535,7 @@ csr("mhpmcounter3", "0xB03 - 0xB1F / 0xB83 - 0xB9F", "Programmable event counter
  None, hdr="mhpmcounter3 ... mhpmcounter31, mhpmcounter3h ... mhpmcounter31h")
 
 csr("mhpmevent3", "0x323 - 0x33F", "Event selectors", "RW (WARL)", "`0x00000000`", [
-    (12, 0, "events", "RW", "0", "One bit per event (table in Section 5). Bits above 12 read 0."),
+    (13, 0, "events", "RW", "0", "One bit per event (table in Section 5). Bits above 13 read 0."),
  ], "Select the events counted by `mhpmcounterN`. A selector of 0 holds the counter. Several events selected together count a cycle once.",
  None, hdr="mhpmevent3 ... mhpmevent31")
 

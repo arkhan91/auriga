@@ -43,6 +43,7 @@ package core_pkg;
     //   Xauriga            0       0      0       1         1
     //   HPM counters       0       0      2       8        29
     //   register reset     0       0      0       1         1
+    //   BTB entries        0       0     16      16        16    (0 no branch prediction)
     //
     // RV32E_EN (16 registers) is a knob, not part of a preset: it applies to any profile.
     // scripts/core_profiles.py holds the same table for software and verification flows.
@@ -78,6 +79,8 @@ package core_pkg;
     function automatic int cfg_xauriga(input int o, input int p);      return cfg_pick(o, p, 0, 0, 0, 1, 1);   endfunction
     function automatic int cfg_hpm(input int o, input int p);          return cfg_pick(o, p, 0, 0, 2, 8, 29);  endfunction
     function automatic int cfg_regfile_reset(input int o, input int p); return cfg_pick(o, p, 0, 0, 0, 1, 1);  endfunction
+    function automatic int cfg_btb_entries(input int o, input int p);  return cfg_pick(o, p, 0, 0, 16, 16, 16); endfunction
+    localparam int unsigned BTB_MAX_ENTRIES = 256;
 
     // ---------------------------------
     // Opcodes (instruction bits [6:0]; bits [1:0] are always 2'b11)
@@ -229,12 +232,12 @@ package core_pkg;
     // Performance-monitor events: one mhpmeventN bit selects one event. A counter
     // increments in every cycle in which at least one selected event is active.
     // ---------------------------------
-    localparam int unsigned HPM_EVENTS         = 13;
+    localparam int unsigned HPM_EVENTS         = 14;
     localparam int unsigned EV_RETIRE          = 0;   // instruction retired
     localparam int unsigned EV_LOAD            = 1;   // load retired
     localparam int unsigned EV_STORE           = 2;   // store retired
     localparam int unsigned EV_BRANCH          = 3;   // conditional branch retired
-    localparam int unsigned EV_REDIRECT        = 4;   // taken branch or jump (fetch redirect)
+    localparam int unsigned EV_REDIRECT        = 4;   // taken branch or jump
     localparam int unsigned EV_MULDIV          = 5;   // M-extension instruction retired
     localparam int unsigned EV_LOAD_USE        = 6;   // load-use bubble cycle
     localparam int unsigned EV_DMEM_WAIT       = 7;   // cycle waiting for a data-memory grant
@@ -243,6 +246,7 @@ package core_pkg;
     localparam int unsigned EV_EXCEPTION       = 10;  // synchronous exception taken
     localparam int unsigned EV_INTERRUPT       = 11;  // interrupt taken
     localparam int unsigned EV_CSR             = 12;  // CSR instruction retired
+    localparam int unsigned EV_MISPREDICT      = 13;  // fetch redirected by a wrong branch prediction
 
     // ---------------------------------
     // Operand selection
@@ -334,6 +338,25 @@ package core_pkg;
         logic                     branch_taken;
         logic [DataWidth-1:0]    branch_target;
     } alu_result_t;
+
+    // ---------------------------------
+    // Branch prediction
+    // ---------------------------------
+    // Made for an address when it is fetched; travels with the instruction to execute.
+    typedef struct packed {
+        logic                    taken;        // Fetch continued at `target` instead of pc + 4
+        logic [DataWidth-1:0]    target;
+    } prediction_t;
+
+    // Outcome of a control transfer (or of a wrong prediction), used to train the predictor.
+    typedef struct packed {
+        logic                    valid;
+        logic                    branch;       // The instruction is a branch or jump
+        logic                    jump;         // JAL or JALR
+        logic                    taken;
+        logic [DataWidth-1:0]    pc;
+        logic [DataWidth-1:0]    target;
+    } branch_resolve_t;
 
     typedef struct packed {
         logic [DataWidth-1:0] op_a;            // Operand A

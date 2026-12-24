@@ -27,7 +27,7 @@ contains no memory or cache.
 | Privilege | Machine mode only |
 | Pipeline | Five stages: fetch, decode, execute, memory, writeback; one instruction per cycle when not stalled |
 | Hazards | Full forwarding from three producers; one bubble for a load followed by its consumer |
-| Branches | No prediction; a taken branch or jump costs three bubbles |
+| Branches | Optional dynamic prediction (`BTB_ENTRIES`): a correctly predicted branch or jump costs no bubble, a wrong or missing prediction three |
 | Multiply/divide | Single-cycle unit: two cycles per instruction (one frozen cycle). Serial unit (medium profile): 34 cycles (33 frozen) |
 | Traps | ECALL, EBREAK, illegal instruction, illegal CSR access, machine external/timer/software interrupts, vectored `mtvec`. Without Zicsr (smallest profile) an exception halts the core at the faulting PC instead |
 | Performance monitors | `mcycle`, `minstret` and up to 29 programmable 64-bit event counters |
@@ -61,14 +61,16 @@ register in front of it (Section 2.1).
 | [`core_pipeline.png`](figures/core_pipeline.png) | Raster copy (2x) for slides and documents |
 | [`core_pipeline.drawio`](figures/core_pipeline.drawio) | Editable source for [diagrams.net](https://app.diagrams.net) or the draw.io desktop app (arrows are free-standing lines: move them with their boxes) |
 
-How the figure maps to the RTL: IF is `core_fetch` (`pc_q`, the fetch register);
+How the figure maps to the RTL: IF is `core_fetch` (`pc_q`, the fetch register)
+with `core_branch_predictor`;
 ID is `core_decoder_rv32m` with `core_regfile` (output register R1); EX is
 `core_execution` with `alu`, `mul_div_unit`, `forwarding_unit` and the CSR
 interface of `csr_unit` (R2); MEM is `core_mem` (R3); WB is `core_writeback`
 (R4) and the register-file write. `hazard_detection_unit`, `core_debug_control`
 and `core_trace` are the blocks below the pipeline; the red, green and blue paths
 are `branch_redirect` / `trap_target`, the three forwarding sources and
-`wb_result` in `core.sv`.
+`wb_result` in `core.sv`, and the purple path trains the predictor
+(`branch_resolve`).
 
 The same structure as a Mermaid graph (renders on GitHub):
 
@@ -84,6 +86,8 @@ flowchart LR
     M <--> DMEM[(Data<br/>port)]
     X <--> CSR["csr_unit<br/>traps, counters"]
     X -. "branch_redirect" .-> F
+    BP["core_branch_predictor<br/>BTB, 2-bit counters"] -. "prediction" .-> F
+    X -. "branch outcome" .-> BP
     CSR -. "trap vector / mepc" .-> F
     FWD{{"forwarding_unit"}} -. operands .-> X
     HZ{{"hazard_detection_unit"}} -. "stall / load_use_stall" .-> F
@@ -109,7 +113,10 @@ and worked cycle-by-cycle examples (2.13). All figures are drawn from the RTL in
 ```mermaid
 flowchart LR
     PC["pc_q<br/>(core_fetch)"] -- "inst_addr_o" --> IPORT[("Instruction<br/>port")]
-    IPORT -- "inst_data_i<br/>grnt and valid" --> FR["Fetch register<br/>instruction, pc, valid"]
+    IPORT -- "inst_data_i<br/>grnt and valid" --> FR["Fetch register<br/>instruction, pc, valid,<br/>prediction"]
+    BP["Branch predictor<br/>BTB, 2-bit counters"] -- "predicted target" --> PC
+    PC -- "lookup" --> BP
+    R2 -. "branch outcome" .-> BP
     FR --> DEC["Decode<br/>fields, immediate,<br/>control record,<br/>operand select"]
     RF[("Register file<br/>x0..x31<br/>2 read, 1 write")] -- "rs1, rs2" --> DEC
     DEC --> R1["R1<br/>operands, core_ctrl_t,<br/>pc, instruction"]
@@ -137,7 +144,8 @@ cross-stage control signals and instantiates one module per row.
 
 | Module | File | Owns | Pipeline register it holds |
 |---|---|---|---|
-| `core_fetch` | [`core_fetch.sv`](../rtl/core_fetch.sv) | Program counter, instruction-port request | `pc_q`, fetch register (`instruction_q`, `instruction_pc_q`, `instruction_valid_q`) |
+| `core_fetch` | [`core_fetch.sv`](../rtl/core_fetch.sv) | Program counter, instruction-port request | `pc_q`, fetch register (`instruction_q`, `instruction_pc_q`, `instruction_valid_q`, `prediction_q`) |
+| `core_branch_predictor` | [`core_branch_predictor.sv`](../rtl/core_branch_predictor.sv) | Branch target buffer and counters (built with `BTB_ENTRIES` > 0) | predictor table |
 | `core_decoder_rv32m` | [`core_decoder_rv32m.sv`](../rtl/core_decoder_rv32m.sv) | Field extraction, immediates, control record, operand select, hazard source addresses; instantiates `core_regfile` | R1 (`operands_o`, `core_ctrl_o`, `program_cnt_o`, `instruction_o`) |
 | `core_regfile` | [`core_regfile.sv`](../rtl/core_regfile.sv) | 32 (RV32E: 16) architectural registers | - |
 | `forwarding_unit` | [`forwarding_unit.sv`](../rtl/forwarding_unit.sv) | Operand replacement from R2, R3, R4 | none (combinational) |
@@ -233,34 +241,36 @@ flowchart TB
     DR -- yes --> D1["pc_q = debug_resume_pc_i<br/>fetch register invalid"]
     DR -- no --> EXC{"exception_i?<br/>trap, interrupt or MRET"}
     EXC -- yes --> E1["pc_q = pc_next_i<br/>fetch register invalid"]
-    EXC -- no --> BR{"branch_i?<br/>taken branch or jump in R2"}
+    EXC -- no --> BR{"branch_i?<br/>fetch redirect from R2"}
     BR -- yes --> B1["pc_q = branch_pc_i<br/>fetch register invalid"]
     BR -- no --> ST{"stall_i?<br/>pipeline_stall or load_use_stall"}
     ST -- yes --> HOLD["hold pc_q and fetch register"]
     ST -- no --> GR{"inst_grnt_i and inst_valid_i<br/>and fetch enabled or pending?"}
-    GR -- yes --> TAKE["instruction_q = inst_data_i<br/>instruction_pc_q = pc_q<br/>valid = 1, pc_q = pc_q + 4"]
+    GR -- yes --> TAKE["instruction_q = inst_data_i<br/>instruction_pc_q = pc_q<br/>valid = 1<br/>pc_q = predicted target, else pc_q + 4"]
     GR -- no --> BUB["fetch register invalid<br/>(bubble), pc_q unchanged"]
 ```
 
 * `inst_req_o` is high while the debug controller allows fetching; `inst_addr_o` is
   `pc_q`.
-* The fetch register takes a new instruction, and `pc_q` advances by 4, only when
+* The fetch register takes a new instruction, and `pc_q` advances (by 4, or to the
+  predicted target), only when
   the pipeline is not stalled, `inst_grnt_i` and `inst_valid_i` are both high, and
   fetching is enabled (or a fetch is outstanding while draining for debug). In every
   other cycle the register is **invalidated**, so an instruction is never decoded
   twice.
 * Redirects take priority over sequential fetch, in this order: debug resume,
-  trap/MRET (`exception_i`, target from `csr_unit`), taken branch (`branch_i`,
-  target from the ALU). A redirect loads `pc_q` and invalidates the fetch register.
+  trap/MRET (`exception_i`, target from `csr_unit`), branch redirect (`branch_i`,
+  target from execute). A redirect loads `pc_q` and invalidates the fetch register.
   The module also has a `flush_i` input that only invalidates; in `core` it is wired
   to the same signal as `branch_i`, so the branch case above covers it.
 * The three redirect inputs are checked before `stall_i`, so a redirect that is
   already asserted is not delayed by a stall. Trap, interrupt and `MRET` are only
   raised when the pipeline is not stalled; the redirects that can be asserted while
-  it is frozen are the debug resume (issued while halted) and a taken branch that
+  it is frozen are the debug resume (issued while halted) and a branch redirect that
   waits in R2, which loads the same target again and is harmless.
-* There is no prefetch queue or branch predictor: one fetch is outstanding at a
-  time and the sequential path is always taken.
+* There is no prefetch queue: one fetch is outstanding at a time. Which address
+  follows is decided by the branch predictor below, or is always `pc_q + 4` without
+  one.
 * The fetch register keeps the program counter of the instruction it holds
   (`instruction_pc_q`), which differs from `pc_q` (the address of the next
   fetch). Decode uses `instruction_pc_q` for `AUIPC`, JAL and branches.
@@ -271,8 +281,28 @@ flowchart TB
 | `fetch_pending_i` | `debug_fetch_busy_i` | A fetch accepted by the bus but not yet returned while draining for debug |
 | `stall_i` | `pipeline_stall` or `load_use_stall` | Holds `pc_q` and the fetch register |
 | `exception_i`, `pc_next_i` | `trap_redirect`, `trap_target` | Trap, interrupt, `MRET` |
-| `branch_i`, `branch_pc_i` | `branch_redirect`, `alu_result_exe.branch_target` | Taken branch or jump |
+| `branch_i`, `branch_pc_i` | `branch_redirect`, `redirect_pc` | Fetch was on the wrong path |
+| `prediction_i`, `prediction_o` | `core_branch_predictor`; to decode | Prediction for the address being fetched; the one kept with the fetched instruction |
 | `debug_resume_i`, `debug_resume_pc_i` | `core_debug_control`, debug port | Resume at a given PC |
+
+#### Branch prediction
+
+With `BTB_ENTRIES` > 0, [`core_branch_predictor`](../rtl/core_branch_predictor.sv)
+is a direct-mapped branch target buffer, indexed by `pc[log2(N)+1:2]` and tagged with
+the remaining upper bits. Each entry holds a target and a 2-bit saturating counter.
+
+* **Lookup** (combinational, on `pc_q`): a tag hit with the counter in a "taken" state
+  predicts the stored target, so fetch continues there in the next cycle.
+* **Update** (once, when the instruction leaves execute): a taken branch or jump writes
+  its entry; a new conditional branch starts weakly taken, a jump strongly taken. A
+  not-taken branch decrements an existing entry and never allocates one.
+* **Check** (execute): the prediction travels with the instruction. If the predicted
+  next address differs from the real one (wrong direction, wrong target, or a taken
+  prediction for an instruction that is not a branch), `branch_redirect` squashes the
+  three younger instructions and loads the right address. The table therefore affects
+  only timing, never results, and needs no flush when code changes.
+
+There is no return-address stack: a return is predicted to go where it went last time.
 
 ### 2.3 Decode stage
 
@@ -393,7 +423,8 @@ flowchart LR
     TGT --> R2
     R1 -- "core_ctrl_t" --> R2
     TRAP -- "exception_o, exc_cause_o,<br/>exc_tval_o, mret_o" --> RED["to core: trap_redirect,<br/>csr_unit, fetch"]
-    R2 -- "branch_redirect" --> RED2["to core: fetch<br/>(next cycle)"]
+    R2 -- "branch_redirect<br/>(prediction was wrong)" --> RED2["to core: fetch<br/>(next cycle)"]
+    R2 -- "resolve_o" --> RED3["core_branch_predictor"]
 ```
 
 **ALU.** Combinational, 32 bits:
@@ -412,13 +443,20 @@ flowchart LR
 alongside the instruction, not the current fetch address.
 
 **Control transfer.** The ALU result is registered in R2; the redirect
-(`branch_redirect`) is derived from R2 in the following cycle, loads the target into
-`pc_q`, and squashes the fetch register and R1. A taken branch therefore costs three
-bubbles:
+(`branch_redirect`) is derived from R2 in the following cycle, loads the right address
+into `pc_q`, and squashes the fetch register and R1. It is raised when fetch did not
+continue where the instruction goes: without a predictor, on every taken branch or
+jump. A redirect costs three bubbles:
 
-![Taken branch](figures/pipeline_branch.svg)
+![Mispredicted branch](figures/pipeline_branch.svg)
 
 *Source: [`wavedrom/pipeline_branch.json`](wavedrom/pipeline_branch.json).*
+
+A correct prediction costs nothing: fetch has already moved on to the target.
+
+![Correctly predicted branch](figures/pipeline_branch_predicted.svg)
+
+*Source: [`wavedrom/pipeline_branch_predicted.json`](wavedrom/pipeline_branch_predicted.json).*
 
 **CSR access.** CSR instructions issue `csr_en`, address, write flag and operand to
 the CSR unit in the EX cycle; the old value returns in the same cycle and goes into
@@ -563,7 +601,7 @@ Two assertions in the module check that `wb_result_o` equals the load data when
 |---|---|---|
 | `pipeline_stall` | `mul_busy` OR `memory_stall` OR `debug_halted` | Freezes every pipeline register and blocks the register-file write |
 | `load_use_stall` | The instruction in the fetch register reads the `rd` of a load in R1 | Holds the fetch register and PC and inserts a bubble into R1; R1..R4 keep moving so the load can complete |
-| `branch_redirect` | Taken branch or jump in R2 | Loads the target into the PC; clears the fetch register and R1 |
+| `branch_redirect` | The instruction in R2 goes somewhere else than fetch assumed | Loads the right address into the PC; clears the fetch register and R1 |
 | `trap_redirect` | Exception, interrupt or `MRET` raised by the instruction in R1 | Loads `mtvec` or `mepc` into the PC; clears the fetch register and R1 |
 
 The [`forwarding_unit`](../rtl/forwarding_unit.sv) replaces the operands of the
@@ -628,7 +666,8 @@ that source.
 ### 2.9 Execution-time summary
 
 Instruction latencies are in [`isa_reference.md`](isa_reference.md) Section 9. In
-short: one instruction per cycle; load-use +1; taken branch/jump +3; multiply/divide
+short: one instruction per cycle; load-use +1; mispredicted (or, without a predictor,
+taken) branch/jump +3; multiply/divide
 +1; data wait states stall the whole pipeline; trap or interrupt entry and `MRET`
 cost two bubbles.
 
@@ -643,7 +682,7 @@ Section 2.8 and Section 2.11.
 |---|---|---|---|---|---|---|
 | `pipeline_stall` (`mul_busy`, `memory_stall`, `debug_halted`) | hold | hold | hold (a finishing multiply/divide writes its result into it) | hold | hold | blocked |
 | `load_use_stall` | hold | bubble inserted | advances | advances | advances | |
-| `branch_redirect` (taken branch/jump in R2) | `pc_q` = target, register cleared | cleared | the instruction that was in R1 is replaced by a bubble | advances | advances | |
+| `branch_redirect` (misprediction in R2) | `pc_q` = `redirect_pc`, register cleared | cleared | the instruction that was in R1 is replaced by a bubble | advances | advances | |
 | `trap_redirect` (exception, interrupt, `MRET`) | `pc_q` = `trap_target`, register cleared | cleared | a faulting or preempted instruction is replaced by a bubble; ECALL, EBREAK and `MRET` pass through without effect | advances | advances | |
 | Debug resume | `pc_q` = `debug_resume_pc_i`, register cleared | | | | | |
 | Reset (`arst_ni`) | `pc_q` = `BOOT_ADDR` | cleared | cleared | cleared | cleared | |
@@ -673,16 +712,16 @@ flowchart TB
     CSRS --> TGT["trap_target = MRET ? mepc : trap_vector<br/>(without Zicsr: halt at the faulting PC)"]
     TGT --> FETCH["core_fetch: pc_q = target<br/>fetch register and R1 cleared"]
     subgraph MEMS["MEM cycle: instruction in R2"]
-        B1{"branch_sel and branch_taken?"} -- yes --> BR["branch_redirect"]
+        B1{"taken or target differs<br/>from the prediction?"} -- yes --> BR["branch_redirect"]
     end
-    BR --> BT["target = alu_result_exe.branch_target<br/>(pc + imm, or (rs1 + imm) with bit 0 cleared)"]
+    BR --> BT["redirect_pc = taken ? branch_target : pc + 4<br/>(branch_target = pc + imm, or (rs1 + imm) with bit 0 cleared)"]
     BT --> FETCH
 ```
 
-* **Taken branch or jump.** The comparison happens in EX; the result is registered
-  in R2 and `branch_redirect` is derived from R2 in the next cycle. By then the next
-  three instructions are in IF, the fetch register and R1, and all are squashed: three
-  bubbles (Section 2.13).
+* **Branch or jump.** The comparison happens in EX; the result is registered
+  in R2 and `branch_redirect` is derived from R2 in the next cycle. If fetch was wrong,
+  by then the next three instructions are in IF, the fetch register and R1, and all are
+  squashed: three bubbles (Section 2.13). If the prediction was right, nothing happens.
 * **Trap, interrupt and `MRET`.** The decision is taken from R1 itself, in the same
   cycle as EX, so only the two younger instructions (IF and the fetch register) are
   squashed: two bubbles. `csr_unit` updates its state at the end of that cycle and
@@ -693,7 +732,7 @@ flowchart TB
   `mepc` holds its address. When an interrupt and the exception of the same
   instruction occur together, the instruction is squashed as preempted
   (`issue` excludes `irq_take`) and `trap_cause` is the interrupt code.
-* **Wrong path.** An instruction in R1 while a taken branch is in R2 is not issued
+* **Wrong path.** An instruction in R1 during a branch redirect is not issued
   (`issue` includes `!flush_i`), so it cannot trap, write a CSR, start a multiply
   or divide, or retire.
 * **Without Zicsr** there is no `mtvec`, no `mepc` and no handler: an exception
@@ -752,7 +791,9 @@ No stall occurs in any case. A load as I1 differs only for I2 (Section 2.8).
 | 4 | `sub` | `add` | - | `lw` | - | bubble in R1; fetch register and `pc_q` held for one cycle |
 | 5 | next | `sub` | `add` | - | `lw` | `x5` forwarded from R3 (load data) |
 
-**Taken branch** (`beq` taken, three wrong-path instructions `w1` to `w3`, target `T`):
+**Mispredicted branch** (`beq` taken but not predicted, the same as without a
+predictor; three wrong-path instructions `w1` to `w3`, target `T`). A correctly
+predicted branch is followed by `T` in IF in cycle 2 and costs nothing:
 
 | Cycle | IF | ID | EX | MEM | WB | RF | Control |
 |---|---|---|---|---|---|---|---|
@@ -796,7 +837,7 @@ its effect, RV32E, and the behavior without Zicsr are specified in
 | `full` | + 29 counters | Trap |
 
 Knobs: `RV32E_EN`, `ZICSR_EN`, `ZICNTR_EN`, `IRQ_EN`, `M_LEVEL`,
-`MULDIV_STYLE`, `XAURIGA_EN`, `HPM_COUNTERS`, `REGFILE_RESET` (integers where
+`MULDIV_STYLE`, `XAURIGA_EN`, `HPM_COUNTERS`, `REGFILE_RESET`, `BTB_ENTRIES` (integers where
 `-1` takes the profile value), `TRAP_ADDR`, `BOOT_ADDR`, `HART_ID` and `TRACE_EN`.
 
 Fixed by design (not parameters): `XLEN = 32`, five-stage pipeline, full forwarding,
@@ -1304,6 +1345,7 @@ not decode compressed instructions and executes them as illegal instructions.
 | Xauriga | `XAURIGA_EN` | custom-0 encodings illegal | `config.S`, `xauriga.S` |
 | Counters | `HPM_COUNTERS` | CSRs `mhpmcounterN`/`mhpmeventN` illegal beyond N | `config.S` with 0, 1, 2, 8, 29; `hpm.S` with 4 or more |
 | Register reset | `REGFILE_RESET` | registers unknown after reset | smallest, small, medium profiles |
+| Branch predictor | `BTB_ENTRIES` | every taken branch or jump costs three bubbles | `branch_pred.S`, `timing.S`, `hpm.S`; `make -C hw/core/verify profiles` with 0, 2, 16, 64 entries |
 | Trap address | `TRAP_ADDR` | `mtvec` resets to 0 | `trap_addr.S` with `0x100` |
 | Boot address | `BOOT_ADDR` | - | rv32ui subset and `config.S` linked at `0x2000` |
 | Hart id | `HART_ID` | - | `config.S` with 3, 5 |
@@ -1338,7 +1380,8 @@ not read from the diagrams.
 * No debug-mode CSRs, triggers (hardware breakpoints) or program buffer in the core.
 * Vectored `mtvec` and `mtval` for interrupts are covered only by the CSR-level tests,
   not by a dedicated interrupt test.
-* No branch prediction, no instruction prefetch; taken branches cost three bubbles.
+* No instruction prefetch and no return-address stack; a mispredicted branch costs
+  three bubbles.
 * The single-cycle multiplier and divider are a timing risk at high frequency.
 * No area, timing or power results are claimed; the physical flow was not re-run with
   these changes.

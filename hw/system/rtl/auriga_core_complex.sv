@@ -56,6 +56,7 @@ module auriga_core_complex #(
     parameter int          CORE_XAURIGA_EN     = -1,
     parameter int          CORE_HPM_COUNTERS   = -1,
     parameter int          CORE_REGFILE_RESET  = -1,
+    parameter int          CORE_BTB_ENTRIES    = -1,
     parameter logic [31:0] CORE_TRAP_ADDR      = 32'h0000_0000,
     parameter logic [31:0] CORE_BOOT_ADDR      = 32'h0000_0000,
     parameter logic [31:0] CORE_HART_ID        = 32'h0000_0000
@@ -135,6 +136,7 @@ module auriga_core_complex #(
         .XAURIGA_EN(CORE_XAURIGA_EN),
         .HPM_COUNTERS(CORE_HPM_COUNTERS),
         .REGFILE_RESET(CORE_REGFILE_RESET),
+        .BTB_ENTRIES(CORE_BTB_ENTRIES),
         .TRAP_ADDR(CORE_TRAP_ADDR),
         .BOOT_ADDR(CORE_BOOT_ADDR),
         .HART_ID(CORE_HART_ID),

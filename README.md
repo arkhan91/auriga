@@ -19,7 +19,7 @@ compliance is not claimed. The SoC architecture is described in
 - **C-Extension** - Not implemented
 - ✅ **5-Stage Pipeline** - Fetch → Decode → Execute → Memory → Writeback
 - ✅ **32 x 32-bit Register File** - $x0-$x31, + PC tracking
-- ✅ **Branch Handling** - Taken branches and jumps redirect fetch and flush younger pipeline work (static not-taken policy)
+- ✅ **Branch Handling** - Dynamic branch prediction (BTB with 2-bit counters, `medium` profile and above); mispredictions redirect fetch and flush younger pipeline work
 - ✅ **Advanced Forwarding** - 3-level data forwarding (EX→EX, MEM→EX, WB→EX)
 - ✅ **Hazard Detection** - RAW dependencies, one-bubble load-use handling
 - **SoC architecture** - Technology-independent chip (`auriga_chip`, pad vectors) with the pad ring left to the implementation repository; TileLink-UL crossbar with parallel transfers, system controller (reset, ID, scratch, software interrupt), PLIC-style interrupt controller, DMA with fixed-address and abort, memory subsystem with a technology-replaceable RAM array; address map generated from one JSON file
@@ -292,7 +292,7 @@ Stage 5: WRITEBACK- Register file update
 
 ### Performance Optimizations
 - **Forwarding Network** - Reduce register dependencies
-- **Branch Handling** - Static not-taken fetch with redirect and pipeline flush for taken branches
+- **Branch Handling** - Dynamic prediction with redirect and pipeline flush on a misprediction (static not-taken when `BTB_ENTRIES = 0`)
 - **Load-Use Detection** - Automatic stall insertion
 - **Barrel Shifter** - Single cycle shift operations
 - **Hardware Multiply/Divide** - 2-cycle MUL, variable DIV

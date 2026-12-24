@@ -331,13 +331,13 @@ csrr b, minstret       # b - a = n + 1
 
 **Event selectors** &nbsp;|&nbsp; address `0x323 - 0x33F` &nbsp;|&nbsp; RW (WARL) &nbsp;|&nbsp; reset `0x00000000`
 
-| 31:13 | 12:0 |
+| 31:14 | 13:0 |
 |:-:|:-:|
 | 0 | **events** |
 
 | Bits | Field | Access | Reset | Description |
 |---|---|---|---|---|
-| 12:0 | `events` | RW | 0 | One bit per event (table in Section 5). Bits above 12 read 0. |
+| 13:0 | `events` | RW | 0 | One bit per event (table in Section 5). Bits above 13 read 0. |
 
 **Use.** Select the events counted by `mhpmcounterN`. A selector of 0 holds the counter. Several events selected together count a cycle once.
 
@@ -455,7 +455,7 @@ beyond `HPM_COUNTERS` is an illegal CSR access.
 
 ### 5.2 Events
 
-`mhpmeventN` selects events by bit; bits above 12 read 0.
+`mhpmeventN` selects events by bit; bits above 13 read 0.
 
 | Bit | Event | Active in the cycle when |
 |---|---|---|
@@ -463,7 +463,7 @@ beyond `HPM_COUNTERS` is an illegal CSR access.
 | 1 | Load | a load retires |
 | 2 | Store | a store retires |
 | 3 | Conditional branch | a conditional branch retires (taken or not) |
-| 4 | Taken control transfer | a taken branch, JAL or JALR redirects fetch |
+| 4 | Taken control transfer | a taken branch, JAL or JALR completes |
 | 5 | Multiply/divide | an M-extension instruction retires |
 | 6 | Load-use bubble | the pipeline inserts a bubble because the next instruction needs a load result |
 | 7 | Data wait | the core holds a load/store request that is not yet granted |
@@ -472,6 +472,7 @@ beyond `HPM_COUNTERS` is an illegal CSR access.
 | 10 | Exception | ECALL, EBREAK, illegal instruction or illegal CSR access is taken |
 | 11 | Interrupt | an interrupt is taken |
 | 12 | CSR | a CSR instruction retires |
+| 13 | Branch misprediction | execute redirects fetch because the predicted next address was wrong; without a predictor, every taken control transfer |
 
 Event 6 depends on instruction timing: with instruction-side wait states the consumer may
 not be fetched when the load leaves decode, in which case no bubble is needed and none

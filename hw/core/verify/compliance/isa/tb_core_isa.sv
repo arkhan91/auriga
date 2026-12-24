@@ -39,6 +39,7 @@ module tb_core_isa #(
     parameter int          XAURIGA_EN    = -1,
     parameter int          HPM_COUNTERS  = -1,
     parameter int          REGFILE_RESET = -1,
+    parameter int          BTB_ENTRIES   = -1,
     parameter logic [31:0] TRAP_ADDR     = 32'h0,
     parameter logic [31:0] BOOT_ADDR     = 32'h0,
     parameter logic [31:0] HART_ID       = 32'h0
@@ -54,18 +55,21 @@ module tb_core_isa #(
     localparam bit          HAS_XAUR    = cfg_xauriga(XAURIGA_EN, PROFILE) != 0;
     localparam int unsigned HAS_HPM     = cfg_hpm(HPM_COUNTERS, PROFILE);
     localparam bit          HAS_REGRST  = cfg_regfile_reset(REGFILE_RESET, PROFILE) != 0;
+    localparam int unsigned HAS_BTB     = cfg_btb_entries(BTB_ENTRIES, PROFILE);
     localparam bit          HAS_RV32E   = RV32E_EN != 0;
     localparam int unsigned NUM_REGS_TB = HAS_RV32E ? 16 : 32;
     localparam logic [31:0] CFG_PACKED  = 32'(HAS_RV32E) | 32'(HAS_ZICSR) << 1 | 32'(HAS_ZICNTR) << 2 |
                                           32'(HAS_IRQ) << 3 | 32'(HAS_M_LEVEL) << 4 | 32'(HAS_XAUR) << 6 |
                                           32'(HAS_STYLE & 1) << 7 | 32'(HAS_HPM) << 8 |
-                                          32'(HAS_REGRST) << 16 | 32'(HAS_STYLE >> 1) << 24;
+                                          32'(HAS_REGRST) << 16 | 32'($clog2(HAS_BTB + 1)) << 20 |
+                                          32'(HAS_STYLE >> 1) << 24;
     localparam int unsigned MEM_WORDS = 65536;
 
     // Configuration words for the program, written to memory before reset ends:
     //   +0 iwait  +4 dwait  +8 HART_ID  +12 M_LEVEL  +16 XAURIGA_EN
     //   +20 HPM_COUNTERS  +24 BOOT_ADDR  +28 magic CFG_MAGIC
     //   +32 RV32E_EN  +36 ZICSR_EN  +40 ZICNTR_EN  +44 IRQ_EN  +48 TRAP_ADDR  +52 MULDIV_STYLE
+    //   +56 BTB_ENTRIES
     localparam logic [31:0] CFG_BASE  = 32'h0003_FF80;
     localparam logic [31:0] CFG_MAGIC = 32'h4346_4721;
 
@@ -135,6 +139,7 @@ module tb_core_isa #(
         .XAURIGA_EN(XAURIGA_EN),
         .HPM_COUNTERS(HPM_COUNTERS),
         .REGFILE_RESET(REGFILE_RESET),
+        .BTB_ENTRIES(BTB_ENTRIES),
         .TRAP_ADDR(TRAP_ADDR),
         .BOOT_ADDR(BOOT_ADDR),
         .HART_ID(HART_ID),
@@ -188,24 +193,47 @@ module tb_core_isa #(
 
     // ------------------------------------------------------------------
     // Trace checker. Every record must describe the instruction that is in
-    // memory at its pc, a straight-line instruction must be followed by pc + 4,
-    // register writes must match the instruction's rd, memory masks must match
-    // the opcode, and a shadow register file rebuilt from the records must equal
-    // the core's register file once the pipeline has drained.
+    // memory at its pc, its pc must be the one the previous instruction leads to
+    // (computed here from the shadow registers, so a wrong branch prediction that
+    // is not corrected is caught), register writes must match the instruction's rd,
+    // memory masks must match the opcode, and a shadow register file rebuilt from
+    // the records must equal the core's register file once the pipeline has drained.
     // ------------------------------------------------------------------
     logic [31:0] shadow_regs [NUM_REGS_TB];
-    logic [31:0] prev_pc_q;
-    logic        prev_known_q;
-    logic        prev_breaks_q;
+    logic [31:0] next_pc_q;
+    logic        next_pc_known_q;
     int unsigned trace_retired_q;
     int unsigned trace_traps_q;
     int unsigned trace_irqs_q;
 
-    function automatic logic breaks_flow(input core_pkg::trace_t t);
-        logic [6:0] op;
-        op = t.insn[6:0];
-        return t.trap || t.intr || op == 7'b1100011 || op == 7'b1101111 ||
-               op == 7'b1100111 || (op == 7'b1110011 && t.insn[14:12] == 3'b000);
+    // Traps, interrupts and MRET continue at an address the trace does not give.
+    function automatic logic next_pc_unknown(input core_pkg::trace_t t);
+        return t.trap || t.intr ||
+               (t.insn[6:0] == 7'b1110011 && t.insn[14:12] == 3'b000 && t.insn[31:20] != 12'h105);
+    endfunction
+
+    function automatic logic [31:0] next_pc(input core_pkg::trace_t t);
+        logic [31:0] a, b, imm_i, imm_b, imm_j;
+        logic        cond;
+        a = shadow_regs[t.insn[15 +: $clog2(NUM_REGS_TB)]];
+        b = shadow_regs[t.insn[20 +: $clog2(NUM_REGS_TB)]];
+        imm_i = {{20{t.insn[31]}}, t.insn[31:20]};
+        imm_b = {{20{t.insn[31]}}, t.insn[7], t.insn[30:25], t.insn[11:8], 1'b0};
+        imm_j = {{12{t.insn[31]}}, t.insn[19:12], t.insn[20], t.insn[30:21], 1'b0};
+        case (t.insn[14:12])
+            3'b000:  cond = a == b;
+            3'b001:  cond = a != b;
+            3'b100:  cond = $signed(a) < $signed(b);
+            3'b101:  cond = $signed(a) >= $signed(b);
+            3'b110:  cond = a < b;
+            default: cond = a >= b;
+        endcase
+        case (t.insn[6:0])
+            7'b1100011: return t.pc + (cond ? imm_b : 32'd4);
+            7'b1101111: return t.pc + imm_j;
+            7'b1100111: return (a + imm_i) & ~32'd1;
+            default:    return t.pc + 32'd4;
+        endcase
     endfunction
 
     task automatic trace_fail(input string why);
@@ -217,20 +245,18 @@ module tb_core_isa #(
         if (!arst_n) begin
             for (int r = 0; r < NUM_REGS_TB; r++)
                 shadow_regs[r] <= '0;
-            prev_known_q <= 1'b0;
-            prev_breaks_q <= 1'b0;
-            prev_pc_q <= '0;
+            next_pc_known_q <= 1'b0;
+            next_pc_q <= '0;
             trace_retired_q <= 0;
             trace_traps_q <= 0;
             trace_irqs_q <= 0;
         end else if (trace.valid) begin
             if (trace.pc[31:18] == 14'b0 && mem[trace.pc[17:2]] !== trace.insn)
                 trace_fail("record does not match the instruction at its pc");
-            if (prev_known_q && !prev_breaks_q && trace.pc != prev_pc_q + 32'd4)
-                trace_fail("non-sequential pc after a straight-line instruction");
-            prev_known_q <= 1'b1;
-            prev_pc_q <= trace.pc;
-            prev_breaks_q <= breaks_flow(trace);
+            if (next_pc_known_q && trace.pc != next_pc_q)
+                trace_fail("pc does not follow from the previous instruction");
+            next_pc_known_q <= !next_pc_unknown(trace);
+            next_pc_q <= next_pc(trace);
             if (trace.trap)
                 trace_traps_q <= trace_traps_q + 1;
             if (trace.intr)
@@ -519,6 +545,7 @@ module tb_core_isa #(
         mem[int'(CFG_BASE >> 2) + 11] = 32'(HAS_IRQ);
         mem[int'(CFG_BASE >> 2) + 12] = TRAP_ADDR;
         mem[int'(CFG_BASE >> 2) + 13] = 32'(HAS_STYLE);
+        mem[int'(CFG_BASE >> 2) + 14] = 32'(HAS_BTB);
         if ($value$plusargs("cfg=%h", expected_cfg) && expected_cfg != CFG_PACKED) begin
             $display("ISA_ERROR configuration mismatch: scripts/core_profiles.py expects %08x, RTL resolved %08x",
                      expected_cfg, CFG_PACKED);

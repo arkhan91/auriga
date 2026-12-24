@@ -8,6 +8,7 @@ RTL := ../../rtl/core_pkg.sv \
        ../../rtl/alu.sv \
        ../../rtl/core_decoder_rv32m.sv \
        ../../rtl/core_execution.sv \
+       ../../rtl/core_branch_predictor.sv \
        ../../rtl/core_fetch.sv \
        ../../rtl/core_mem.sv \
        ../../rtl/core_writeback.sv \

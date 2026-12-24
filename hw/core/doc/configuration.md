@@ -38,6 +38,7 @@ two disagree.
 | Multiply/divide unit (`MULDIV_STYLE`) | - | - | serial, 34 cycles | single-cycle, 2 cycles | single-cycle, 2 cycles |
 | Xauriga custom instructions | no | no | no | yes | yes |
 | Register file cleared by reset (`REGFILE_RESET`) | no | no | no | yes | yes |
+| Branch predictor (`BTB_ENTRIES`) | none | none | 16 entries | 16 entries | 16 entries |
 | Exception behavior | halt (Section 4) | trap to `mtvec` | trap | trap | trap |
 | Firmware `-march` (RV32I / RV32E) | `rv32i` / `rv32e` | `rv32i_zicsr` / `rv32e_zicsr` | `rv32im_zicsr` / `rv32em_zicsr` | `rv32im_zicsr` / `rv32em_zicsr` | `rv32im_zicsr` / `rv32em_zicsr` |
 
@@ -45,13 +46,13 @@ two disagree.
   There are no CSRs, no interrupts and no counters.
 * **small** adds only what software traps need: Zicsr, machine interrupts and `MRET`.
   The handler address is `TRAP_ADDR` (the reset value of `mtvec`).
-* **medium** adds the M extension with the small serial unit, Zicntr and two event
-  counters.
+* **medium** adds the M extension with the small serial unit, Zicntr, the branch predictor
+  and two event counters.
 * **performance** has the single-cycle multiply/divide unit, Xauriga and eight event
   counters.
 * **full** is the performance profile with all 29 event counters. Apart from the
   counter count the performance and full profiles are identical: the core has no
-  further speed options (no branch prediction, no prefetch queue).
+  further speed options (no prefetch queue).
 
 The SoC default is `performance` ([`auriga_soc`](../../auriga/rtl/auriga_soc.sv),
 Section 6). The core module defaults to `full`.
@@ -72,8 +73,9 @@ an error.
 | `M_LEVEL` | -1, 0, 1, 2 | profile | 0 none; 1 Zmmul (the four multiplies); 2 full M. `misa.M` is set only for 2 |
 | `MULDIV_STYLE` | -1, 0, 1, 2 | profile | 1 single-cycle datapath (one frozen cycle); 0 serial shift-add multiplier and restoring divider (33 frozen cycles); 2 multiply on DSP blocks (2 frozen cycles) with the serial divider (33). Use 2 (or 0) on FPGAs: the single-cycle divider is too slow |
 | `XAURIGA_EN` | -1, 0, 1 | profile | Xauriga custom-0 instructions; `misa.X` |
-| `HPM_COUNTERS` | -1, 0 to 29 | profile | `mhpmcounter3`.. and `mhpmevent3`..; each is a 64-bit counter and a 13-bit selector. Needs Zicsr when non-zero |
+| `HPM_COUNTERS` | -1, 0 to 29 | profile | `mhpmcounter3`.. and `mhpmevent3`..; each is a 64-bit counter and a 14-bit selector. Needs Zicsr when non-zero |
 | `REGFILE_RESET` | -1, 0, 1 | profile | 1: the register file is cleared by `arst_ni`. 0: registers hold unknown values after reset until software writes them (software must not read a register before writing it) |
+| `BTB_ENTRIES` | -1, 0, 2, 4, 8, .. 256 | profile | Branch predictor: a direct-mapped branch target buffer with a 2-bit counter per entry. 0: no prediction (every taken branch or jump costs three extra cycles) |
 | `TRAP_ADDR` | 32 bit, word aligned | `0` | Reset value of `mtvec`: where a trap goes before software writes `mtvec` |
 | `BOOT_ADDR` | 32 bit, word aligned | `0` | PC after reset |
 | `HART_ID` | 32 bit | `0` | Value of `mhartid` |
@@ -142,7 +144,7 @@ and [`auriga_core_complex`](../../system/rtl/auriga_core_complex.sv):
 | Level | Parameters |
 |---|---|
 | [`auriga_soc`](../../auriga/rtl/auriga_soc.sv) | `CORE_PROFILE` (default `PROFILE_PERFORMANCE`), `CORE_RV32E_EN`, `CORE_MULDIV_STYLE`, `CORE_TRAP_ADDR`, `CORE_BOOT_ADDR` |
-| `auriga_tlul_soc`, `auriga_core_complex` | the above plus `CORE_ZICSR_EN`, `CORE_ZICNTR_EN`, `CORE_IRQ_EN`, `CORE_M_LEVEL`, `CORE_MULDIV_STYLE`, `CORE_XAURIGA_EN`, `CORE_HPM_COUNTERS`, `CORE_REGFILE_RESET`; the complex also has `CORE_BOOT_ADDR` and `CORE_HART_ID` |
+| `auriga_tlul_soc`, `auriga_core_complex` | the above plus `CORE_ZICSR_EN`, `CORE_ZICNTR_EN`, `CORE_IRQ_EN`, `CORE_M_LEVEL`, `CORE_MULDIV_STYLE`, `CORE_XAURIGA_EN`, `CORE_HPM_COUNTERS`, `CORE_REGFILE_RESET`, `CORE_BTB_ENTRIES`; the complex also has `CORE_BOOT_ADDR` and `CORE_HART_ID` |
 
 Consequences for the SoC:
 

@@ -1,0 +1,13 @@
+{ "signal": [
+  { "name": "clk_i",                  "wave": "p........." },
+  { "name": "beq (predicted taken)",  "wave": "=====xxxxx", "data": ["IF", "ID", "EX", "MEM", "WB"] },
+  { "name": "target",                 "wave": "x=====xxxx", "data": ["IF", "ID", "EX", "MEM", "WB"] },
+  { "name": "target + 4",             "wave": "xx=====xxx", "data": ["IF", "ID", "EX", "MEM", "WB"] },
+  {},
+  { "name": "prediction_fetch.taken", "wave": "10........" },
+  { "name": "branch_redirect (R2)",   "wave": "0........." },
+  { "name": "inst_addr_o",            "wave": "=====.....", "data": ["PC", "target", "target+4", "target+8", "target+12"] }
+],
+  "head": { "text": "Correctly predicted taken branch: no bubbles" },
+  "config": { "hscale": 2 }
+}
