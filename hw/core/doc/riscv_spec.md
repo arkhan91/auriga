@@ -292,7 +292,8 @@ is a direct-mapped branch target buffer, indexed by `pc[log2(N)+1:2]` and tagged
 the remaining upper bits. Each entry holds a target and a 2-bit saturating counter.
 
 * **Lookup** (combinational, on `pc_q`): a tag hit with the counter in a "taken" state
-  predicts the stored target, so fetch continues there in the next cycle.
+  predicts the stored target, so fetch continues there in the next cycle. A jump to
+  itself (`j .`) is the exception: it is never predicted (Section 4.2, rule 1).
 * **Update** (once, when the instruction leaves execute): a taken branch or jump writes
   its entry; a new conditional branch starts weakly taken, a jump strongly taken. A
   not-taken branch decrements an existing entry and never allocates one.
@@ -903,7 +904,10 @@ Rules:
    time. A responder must therefore tie a grant to the address it accepted (the
    TileLink bridge compares the saved address; the simulation memory in
    `tb_core_isa.sv` does the same). A grant whose address no longer matches must
-   not be consumed.
+   not be consumed. The other way round, a responder may keep answering with the
+   word it returned while the address is unchanged (the bridge does), so the core
+   never accepts two words in a row from one address. That is why a jump to itself
+   is never predicted.
 2. The core ignores `inst_data_i` unless `inst_grnt_i && inst_valid_i`.
 3. There is no error response. The bridge turns a denied TileLink fetch into the
    word `0x00000000`, which the core executes as an illegal instruction

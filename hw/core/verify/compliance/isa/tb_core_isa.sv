@@ -360,6 +360,27 @@ module tb_core_isa #(
             i_rng_q <= xorshift(i_rng_q);
     end
 
+    // A memory port may keep returning the same word while the address is unchanged
+    // (tlul_core_bridge does), so the core must never accept two words in a row from one
+    // address: it would execute the old word even after memory changed.
+    logic [31:0] accepted_addr_q;
+    logic        accepted_held_q;
+
+    always @(posedge clk) begin
+        if (!arst_n) begin
+            accepted_held_q <= 1'b0;
+        end else if (u_core.fetch_accept) begin
+            if (accepted_held_q && inst_addr == accepted_addr_q) begin
+                $display("ISA_FAIL fetch: address %08x accepted twice in a row", inst_addr);
+                $fatal(1, "instruction port protocol");
+            end
+            accepted_addr_q <= inst_addr;
+            accepted_held_q <= 1'b1;
+        end else if (inst_addr != accepted_addr_q) begin
+            accepted_held_q <= 1'b0;
+        end
+    end
+
     // ------------------------------------------------------------------
     // Data port
     // ------------------------------------------------------------------

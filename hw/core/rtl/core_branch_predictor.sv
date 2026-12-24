@@ -48,8 +48,13 @@ module core_branch_predictor #(
     assign lookup_index = pc_i[IndexWidth+1:2];
     assign lookup_tag   = pc_i[31:IndexWidth+2];
 
+    // A jump to itself is never predicted. A memory port may keep answering with the
+    // word it returned while the address is unchanged (tlul_core_bridge does), so fetch
+    // must move on between two words, or a core spinning on `j .` would never see the
+    // code a loader writes there.
     assign prediction_o.taken  = valid_q[lookup_index] && tag_q[lookup_index] == lookup_tag &&
-                                 counter_q[lookup_index][1];
+                                 counter_q[lookup_index][1] &&
+                                 target_q[lookup_index] != pc_i[31:2];
     assign prediction_o.target = {target_q[lookup_index], 2'b00};
 
     assign update_index = resolve_i.pc[IndexWidth+1:2];
