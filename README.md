@@ -1,7 +1,7 @@
 # Auriga RV32IM RISC-V Core
 
 ![Status](https://img.shields.io/badge/Status-Work%20in%20Progress-orange)
-
+[![Status](https://img.shields.io/badge/status-not%20working-critical)](https://github.com/OWNER/REPO/issues)
 
 A SystemVerilog RISC-V SoC project (RV32IM) with software-toolchain and
 simulation support. The core passes the riscv-tests `rv32ui` and `rv32um` suites
