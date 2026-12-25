@@ -13,7 +13,8 @@ Organize tools by purpose:
 - `core_docs/` generates the instruction and CSR boxes of the core reference pages
   (`hw/core/doc/isa_reference.md`, `csr_reference.md`) from one table and checks every
   encoding against the GNU assembler (`gen_reference.py`), and renders the WaveDrom
-  sources in `hw/core/doc/wavedrom/` to SVG (`render_waveforms.py`).
+  sources in `hw/core/doc/wavedrom/` and
+  `hw/interconnects/tilelink/doc/wavedrom/` to SVG (`render_waveforms.py`).
 - Add other SoC-wide tools in similarly named directories when needed.
 
 Keep generated outputs in the existing build directories, not alongside tool

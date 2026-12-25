@@ -1,0 +1,20 @@
+{
+  "signal": [
+    { "name": "clk_i",       "wave": "p..........." },
+    [ "Master A channel",
+      { "name": "a_valid",   "wave": "010..10....." },
+      { "name": "opcode",    "wave": "x=x..=x.....", "data": ["PutFullData", "PutPartialData"] },
+      { "name": "mask",      "wave": "x=x..=x.....", "data": ["1111", "0001"] },
+      { "name": "a_ready",   "wave": "010..10....." }
+    ],
+    {},
+    [ "Slave D channel",
+      { "name": "d_valid",   "wave": "00.10...10.." },
+      { "name": "opcode",    "wave": "xx.=x...=x..", "data": ["AccessAck", "AccessAck"] },
+      { "name": "denied",    "wave": "0..........." },
+      { "name": "d_ready",   "wave": "1..........." }
+    ]
+  ],
+  "head": { "text": "Full and partial word writes (Put -> AccessAck)" },
+  "config": { "hscale": 1 }
+}

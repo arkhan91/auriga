@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the WaveDrom sources in wavedrom/*.json to figures/*.svg.
+"""Render WaveDrom sources in core and TileLink documentation to SVG.
 
 The SVG files are committed so the documents display on any Markdown viewer;
 run this script after editing a source.
@@ -13,17 +13,22 @@ from pathlib import Path
 
 import wavedrom
 
-DOCS = Path(__file__).resolve().parents[2] / "hw" / "core" / "doc"
+REPO = Path(__file__).resolve().parents[2]
+DOCS = (
+    REPO / "hw" / "core" / "doc",
+    REPO / "hw" / "interconnects" / "tilelink" / "doc",
+)
 
 
 def main() -> None:
-    out_dir = DOCS / "figures"
-    out_dir.mkdir(exist_ok=True)
-    for source in sorted((DOCS / "wavedrom").glob("*.json")):
-        drawing = wavedrom.render(json.dumps(json.loads(source.read_text())))
-        target = out_dir / (source.stem + ".svg")
-        drawing.saveas(str(target))
-        print("wrote", target.relative_to(DOCS))
+    for docs in DOCS:
+        out_dir = docs / "figures"
+        out_dir.mkdir(exist_ok=True)
+        for source in sorted((docs / "wavedrom").glob("*.json")):
+            drawing = wavedrom.render(json.dumps(json.loads(source.read_text())))
+            target = out_dir / (source.stem + ".svg")
+            drawing.saveas(str(target))
+            print("wrote", target.relative_to(docs))
 
 
 if __name__ == "__main__":

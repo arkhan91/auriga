@@ -1,0 +1,16 @@
+{
+  "signal": [
+    { "name": "clk_i",          "wave": "p..........." },
+    { "name": "master.a_valid", "wave": "01...0......" },
+    { "name": "master.A fields","wave": "x=...x......", "data": ["held Get"] },
+    { "name": "master.a_ready", "wave": "00010......." },
+    {},
+    { "name": "slave.a_ready",  "wave": "00010......." },
+    { "name": "slave.a_valid",  "wave": "00010......." },
+    {},
+    { "name": "slave.d_valid",  "wave": "0000010....." },
+    { "name": "master.d_ready", "wave": "1..........." }
+  ],
+  "head": { "text": "A-channel wait state: master holds request stable until the slave accepts it" },
+  "config": { "hscale": 1 }
+}

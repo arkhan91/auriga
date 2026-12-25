@@ -7,6 +7,19 @@ TileLink implementation. How the SoC uses it:
 [`doc/SOC_ARCHITECTURE.md`](../../../doc/SOC_ARCHITECTURE.md) and
 [`doc/TILELINK_SOC_GUIDE.md`](../../../doc/TILELINK_SOC_GUIDE.md).
 
+The profile includes a crossbar data-flow figure and request/response timing
+waveforms. The editable architecture source is
+[`doc/figures/tlul_crossbar.drawio`](doc/figures/tlul_crossbar.drawio); rendered
+SVGs are embedded in
+[`doc/TILELINK_UL_PROFILE.md`](doc/TILELINK_UL_PROFILE.md).
+WaveDrom sources for all master/slave communication scenarios are in
+[`doc/wavedrom/`](doc/wavedrom). Regenerate the committed SVGs from the
+repository root with:
+
+```sh
+python3 tools/core_docs/render_waveforms.py
+```
+
 ## RTL
 
 [`tilelink.f`](tilelink.f) lists the sources in compile order.

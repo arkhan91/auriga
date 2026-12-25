@@ -1,0 +1,25 @@
+{
+  "signal": [
+    { "name": "clk_i",          "wave": "p..........." },
+    [ "Master 0",
+      { "name": "a_valid",      "wave": "010........." },
+      { "name": "address",      "wave": "x=x.........", "data": ["device 0"] },
+      { "name": "a_ready",      "wave": "010........." },
+      { "name": "d_valid",      "wave": "00010......." },
+      { "name": "d_ready",      "wave": "1..........." }
+    ],
+    {},
+    [ "Master 1",
+      { "name": "a_valid",      "wave": "01...0......" },
+      { "name": "address",      "wave": "x=...x......", "data": ["device 0"] },
+      { "name": "a_ready",      "wave": "0000010....." },
+      { "name": "d_valid",      "wave": "000000010..." },
+      { "name": "d_ready",      "wave": "1..........." }
+    ],
+    {},
+    { "name": "device.a_valid", "wave": "0100010....." },
+    { "name": "round-robin",    "wave": "=.=..=......", "data": ["grant M0", "next M1"] }
+  ],
+  "head": { "text": "Two masters contend for one slave and receive round-robin service" },
+  "config": { "hscale": 1 }
+}

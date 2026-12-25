@@ -37,6 +37,100 @@ The A channel contains `opcode`, `param`, `size`, `source`, `address`, `mask`,
 `source`, `sink`, `denied`, `data`, and `corrupt`. Unused reserved fields are
 zero in the current implementation.
 
+### Master/slave communication waveforms
+
+In these diagrams, **master** means the TileLink host and **slave** means the
+selected TileLink device. Transfers occur on a rising edge where `valid` and
+`ready` are both asserted. These are implementation waveforms for the
+single-beat profile, not burst timing.
+
+#### Normal read
+
+![TileLink Get and AccessAckData](figures/tlul_get.svg)
+
+The master keeps the request valid until A handshakes. The slave later returns
+one `AccessAckData`, preserving `size` and `source`.
+
+*Source: [`wavedrom/tlul_get.json`](wavedrom/tlul_get.json).*
+
+#### Full and partial writes
+
+![TileLink full and partial writes](figures/tlul_puts.svg)
+
+Both `PutFullData` and `PutPartialData` return `AccessAck`. The mask for a full
+word is `1111`; a partial write names only the implemented byte lanes.
+
+*Source: [`wavedrom/tlul_puts.json`](wavedrom/tlul_puts.json).*
+
+#### A-channel wait state
+
+![TileLink A-channel wait state](figures/tlul_a_wait.svg)
+
+If the selected slave cannot accept a request, the grant is held and the
+master must keep `a_valid` and every A field stable.
+
+*Source: [`wavedrom/tlul_a_wait.json`](wavedrom/tlul_a_wait.json).*
+
+#### D-channel backpressure
+
+![TileLink D-channel backpressure](figures/tlul_d_wait.svg)
+
+The slave holds D and all response fields stable while `d_ready` is low. The
+interconnect keeps that device busy until the owning master accepts the
+response.
+
+*Source: [`wavedrom/tlul_d_wait.json`](wavedrom/tlul_d_wait.json).*
+
+#### Two masters contend for one slave
+
+![TileLink round-robin contention](figures/tlul_contention.svg)
+
+The selected slave serves one master at a time. The losing master keeps its A
+request stable; after the current D handshake, the next round-robin grant is
+issued.
+
+*Source: [`wavedrom/tlul_contention.json`](wavedrom/tlul_contention.json).*
+
+#### Two master/slave pairs run in parallel
+
+![Parallel TileLink transfers](figures/tlul_parallel.svg)
+
+Different masters can transfer to different slaves concurrently because each
+device has an independent arbiter and busy state.
+
+*Source: [`wavedrom/tlul_parallel.json`](wavedrom/tlul_parallel.json).*
+
+#### Denied fabric response
+
+![Denied TileLink response](figures/tlul_denied.svg)
+
+An address with no match or multiple matches receives a fabric-generated
+`denied` response. No slave port sees the A request. Reads use
+`AccessAckData` and writes use `AccessAck`.
+
+*Source: [`wavedrom/tlul_denied.json`](wavedrom/tlul_denied.json).*
+
+#### Slave-generated denied response
+
+![TileLink slave denied response](figures/tlul_slave_denied.svg)
+
+A mapped slave can accept an A request and then reject it for reasons such as a
+corrupt operation, unsupported opcode/size/mask, misalignment or an address
+inside the fabric window but outside the implemented storage. The slave must
+not perform the requested side effect and returns `denied = 1`.
+
+*Source: [`wavedrom/tlul_slave_denied.json`](wavedrom/tlul_slave_denied.json).*
+
+#### Core reset/flush during an in-flight request
+
+![TileLink bridge flush](figures/tlul_flush.svg)
+
+A core-only reset does not reset the fabric. The bridge continues accepting the
+eventual D response, then drops it because the request belonged to the old core
+state. It does not present `inst_valid` or `data_grant` to the reset core.
+
+*Source: [`wavedrom/tlul_flush.json`](wavedrom/tlul_flush.json).*
+
 ## Operations and transfer sizes
 
 | Operation | A opcode | Expected D opcode | Use |
@@ -79,6 +173,20 @@ device. Supported parameter ranges are 1-16 hosts and 1-16 devices.
 Use disjoint address windows. Conventional power-of-two windows use contiguous
 high-order mask bits. A device may have a wider fabric window than its
 implemented storage; such devices should deny out-of-range accesses.
+
+### Crossbar data flow
+
+![Auriga TileLink-UL crossbar](figures/tlul_crossbar.svg)
+
+Each host is decoded independently. A matching target feeds the corresponding
+device arbiter; a device owns at most one request and routes its response to the
+owning host. Hosts targeting different devices can transfer in parallel. No
+match or multiple matches select the denied-response path.
+
+The editable Draw.io source is
+[`figures/tlul_crossbar.drawio`](figures/tlul_crossbar.drawio). It can be opened
+in diagrams.net or the draw.io desktop app. The SVG is the rendered figure shown
+above.
 
 ## Core bridge behavior
 

@@ -1,0 +1,17 @@
+{
+  "signal": [
+    { "name": "clk_i",            "wave": "p..........." },
+    { "name": "master.a_valid",   "wave": "010........." },
+    { "name": "A address",        "wave": "x=x.........", "data": ["unmapped"] },
+    { "name": "fabric.a_ready",   "wave": "010........." },
+    {},
+    { "name": "any slave.a_valid","wave": "0..........." },
+    { "name": "master.d_ready",   "wave": "1..........." },
+    { "name": "fabric.d_valid",   "wave": "0010........" },
+    { "name": "opcode",           "wave": "xx=x........", "data": ["AccessAckData"] },
+    { "name": "denied",           "wave": "0010........" },
+    { "name": "data",             "wave": "xx=x........", "data": ["0"] }
+  ],
+  "head": { "text": "Fabric-generated denied response for an unmapped or multiply-mapped address" },
+  "config": { "hscale": 1 }
+}

@@ -1,0 +1,21 @@
+{
+  "signal": [
+    { "name": "clk_i",       "wave": "p..........." },
+    [ "Master A channel",
+      { "name": "a_valid",   "wave": "010........." },
+      { "name": "opcode",    "wave": "x=xx........", "data": ["Get"] },
+      { "name": "address",   "wave": "x=xx........", "data": ["0x1004"] },
+      { "name": "a_ready",   "wave": "010........." }
+    ],
+    {},
+    [ "Slave D channel",
+      { "name": "d_valid",   "wave": "0...10......" },
+      { "name": "opcode",    "wave": "x...=x......", "data": ["AccessAckData"] },
+      { "name": "data",      "wave": "x...=x......", "data": ["0x12345678"] },
+      { "name": "denied",    "wave": "0..........." },
+      { "name": "d_ready",   "wave": "1..........." }
+    ]
+  ],
+  "head": { "text": "Normal master-to-slave read (Get -> AccessAckData)" },
+  "config": { "hscale": 1 }
+}

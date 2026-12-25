@@ -1,0 +1,19 @@
+{
+  "signal": [
+    { "name": "clk_i",             "wave": "p..........." },
+    [ "Master 0 -> Device 0",
+      { "name": "A valid/ready",   "wave": "010........." },
+      { "name": "D valid/ready",   "wave": "00010......." }
+    ],
+    {},
+    [ "Master 1 -> Device 1",
+      { "name": "A valid/ready",   "wave": "010........." },
+      { "name": "D valid/ready",   "wave": "0....10....." }
+    ],
+    {},
+    { "name": "fabric device 0 busy", "wave": "00110......." },
+    { "name": "fabric device 1 busy", "wave": "0011110....." }
+  ],
+  "head": { "text": "Independent master/slave pairs proceed in parallel" },
+  "config": { "hscale": 1 }
+}

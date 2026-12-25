@@ -1,0 +1,16 @@
+{
+  "signal": [
+    { "name": "clk_i",          "wave": "p..........." },
+    { "name": "core inst_req_i","wave": "010........." },
+    { "name": "bridge A valid", "wave": "010........." },
+    { "name": "A ready",        "wave": "010........." },
+    { "name": "bridge wait_q",  "wave": "0011110....." },
+    {},
+    { "name": "flush_i",        "wave": "00010......." },
+    { "name": "slave d_valid",  "wave": "000010......" },
+    { "name": "bridge d_ready", "wave": "001110......" },
+    { "name": "core inst_valid","wave": "0..........." }
+  ],
+  "head": { "text": "Core-bridge flush: drain and drop an in-flight response" },
+  "config": { "hscale": 1 }
+}

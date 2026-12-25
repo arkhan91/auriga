@@ -1,0 +1,18 @@
+{
+  "signal": [
+    { "name": "clk_i",             "wave": "p..........." },
+    { "name": "master.a_valid",    "wave": "010........." },
+    { "name": "address / opcode",  "wave": "x=x.........", "data": ["mapped, invalid for slave"] },
+    { "name": "corrupt",           "wave": "010........." },
+    { "name": "slave.a_ready",     "wave": "010........." },
+    {},
+    { "name": "slave side effect", "wave": "0..........." },
+    { "name": "master.d_ready",    "wave": "1..........." },
+    { "name": "slave.d_valid",     "wave": "00010......." },
+    { "name": "opcode",            "wave": "xxx=x.......", "data": ["AccessAckData"] },
+    { "name": "denied",            "wave": "00010......." },
+    { "name": "data",              "wave": "xxx=x.......", "data": ["0"] }
+  ],
+  "head": { "text": "Mapped slave rejects a corrupt or unsupported access without side effects" },
+  "config": { "hscale": 1 }
+}
