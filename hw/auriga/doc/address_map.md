@@ -122,6 +122,7 @@ Tightly coupled memories inside the core complex. They are not on the fabric: th
 | `0x000` | `COUNT` | RW | 0x00000000 |
 | `0x004` | `COMPARE` | RW | 0x00000000 |
 | `0x008` | `CONTROL` | RW | 0x00000000 |
+| `0x00C` | `PERIOD` | RW | 0x00000000 |
 
 ## `uart` registers (base `0x40002000`)
 

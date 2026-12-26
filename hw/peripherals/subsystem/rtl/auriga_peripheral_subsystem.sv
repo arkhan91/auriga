@@ -28,6 +28,7 @@ module auriga_peripheral_subsystem (
     output logic              spi_ss_n_o,
 
     output logic              timer_irq_o,
+    output logic              pwm_o,
     output logic              uart_tx_irq_o,
     output logic              uart_rx_irq_o,
     output logic              spi_irq_o
@@ -46,7 +47,8 @@ module auriga_peripheral_subsystem (
         .arst_ni(arst_ni),
         .host_i(timer_host_i),
         .device_o(timer_device_o),
-        .timer_interrupt(timer_irq_o)
+        .timer_interrupt(timer_irq_o),
+        .pwm_o(pwm_o)
     );
 
     uart_tlul u_uart (

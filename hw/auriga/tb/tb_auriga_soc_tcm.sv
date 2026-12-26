@@ -59,6 +59,7 @@ module tb_auriga_soc_tcm #(
         .uart_tx_irq_o(),
         .uart_rx_irq_o(),
         .timer_irq_o(),
+        .pwm_o(),
         .spi_irq_o(),
         .dma_irq_o(),
         .irq_external_o(),

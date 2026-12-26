@@ -73,6 +73,7 @@ module auriga_soc #(
     output logic        uart_tx_irq_o,
     output logic        uart_rx_irq_o,
     output logic        timer_irq_o,
+    output logic        pwm_o,
     output logic        spi_irq_o,
     output logic        dma_irq_o,
     output logic        irq_external_o,
@@ -211,6 +212,7 @@ module auriga_soc #(
         .spi_miso_i(spi_miso_i),
         .spi_ss_n_o(spi_ss_n_o),
         .timer_irq_o(timer_irq_o),
+        .pwm_o(pwm_o),
         .uart_tx_irq_o(uart_tx_irq_o),
         .uart_rx_irq_o(uart_rx_irq_o),
         .spi_irq_o(spi_irq_o)

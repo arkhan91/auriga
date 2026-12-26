@@ -74,6 +74,7 @@ module tb_auriga_soc_debug;
         .uart_tx_irq_o(uart_tx_irq),
         .uart_rx_irq_o(),
         .timer_irq_o(timer_irq),
+        .pwm_o(),
         .spi_irq_o(spi_irq),
         .dma_irq_o(dma_irq),
         .irq_external_o(),
