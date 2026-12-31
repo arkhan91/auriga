@@ -5,11 +5,11 @@
     { "name": "slave.a_valid",  "wave": "010........." },
     { "name": "slave.a_ready",  "wave": "010........." },
     {},
-    { "name": "slave.d_valid",  "wave": "00011110...." },
+    { "name": "slave.d_valid",  "wave": "0..1...0...." },
     { "name": "slave.D fields", "wave": "xxx====x....", "data": ["R0", "held", "held", "held"] },
-    { "name": "master.d_ready", "wave": "00000010...." },
+    { "name": "master.d_ready", "wave": "0.....10...." },
     {},
-    { "name": "device busy_q",  "wave": "0011110....." }
+    { "name": "device busy_q",  "wave": "0.1...0....." }
   ],
   "head": { "text": "D-channel backpressure: response and owning device remain held until ready" },
   "config": { "hscale": 1 }
