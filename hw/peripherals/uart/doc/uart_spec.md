@@ -22,7 +22,7 @@ Authoritative sources:
 | SoC window | `0x40002000` to `0x40002FFF` (4 KiB) |
 | TileLink device slot | Generated `UART_INDEX`; currently slot 5 in the external-device array |
 | Clock | Main system `clk_i` |
-| Reset | Peripheral reset supplied to `auriga_peripheral_subsystem` |
+| Reset | UART domain reset supplied to `auriga_peripheral_subsystem` |
 | Serial pins | `RX` input, `TX` output |
 | Interrupt outputs | `IRQ_TX`, `IRQ_RX` |
 
@@ -263,8 +263,10 @@ Assertion of `arst_ni` asynchronously resets:
 - `CONTROL` and `BAUD` to reset values;
 - pending TileLink response state.
 
-In the SoC, this reset is the peripheral reset. It clears UART state while
-leaving the rest of the system independently controlled.
+In the SoC, the UART has its own clock and reset domain. Its reset (or the
+all-peripherals hold) clears UART state while leaving the rest of the system
+independently controlled. Wait for the line to be idle before disabling its
+clock: a frame in flight freezes.
 
 ## Known implementation limits
 

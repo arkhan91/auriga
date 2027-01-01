@@ -15,6 +15,18 @@
 // The address map and interrupt numbers come from auriga_soc_map_pkg, which is
 // generated from hw/auriga/data/auriga_soc.json. This module only connects each
 // block to its slot; it holds no addresses of its own.
+//
+// Clock and reset domains (bit in the system controller's domain registers):
+//
+//   0 core      gated while asleep in WFI; software core reset
+//   1 memory    boot ROM, main RAM, scratch TCM: clocked only for bus accesses
+//   2 DMA       software clock enable and reset hold
+//   3 GPIO   4 timer   5 UART   6 SPI
+//               software clock enable and reset hold, each; also CLOCK_CTRL and
+//               RESET_CTRL.PERIPHERAL_RESET_HOLD for all four
+//
+// Every device port (and the DMA host port) has an isolation cell: while its domain
+// is disabled or in reset, accesses are denied and the domain's interrupts are low.
 module auriga_soc #(
     parameter int unsigned ROM_WORDS = 1024,
     parameter int unsigned RAM_WORDS = 1024,
@@ -44,7 +56,10 @@ module auriga_soc #(
     // -1 keeps the profile's multiply/divide unit; 2 (DSP multiply, serial divide) suits FPGAs.
     parameter int CORE_MULDIV_STYLE = -1,
     parameter logic [31:0] CORE_TRAP_ADDR = 32'h0000_0000,
-    parameter logic [31:0] CORE_BOOT_ADDR = 32'h0000_0000
+    parameter logic [31:0] CORE_BOOT_ADDR = 32'h0000_0000,
+    // 0 leaves every domain on clk_i (the isolation and resets are unchanged), for a
+    // flow that has no clock-gate cell to put in auriga_clock_gate.
+    parameter bit ENABLE_CLOCK_GATING = 1'b1
 ) (
     input  logic        clk_i,
     input  logic        arst_ni,
@@ -86,13 +101,48 @@ module auriga_soc #(
 
     localparam int unsigned NUM_DMA_MASTERS = 1;
 
+    // Device clock/reset domains (the core's is separate); register bit is index + 1.
+    localparam int unsigned DOM_MEMORY = 0;
+    localparam int unsigned DOM_DMA    = 1;
+    localparam int unsigned DOM_GPIO   = 2;
+    localparam int unsigned DOM_TIMER  = 3;
+    localparam int unsigned DOM_UART   = 4;
+    localparam int unsigned DOM_SPI    = 5;
+    localparam int unsigned NUM_CLOCK_DOMAINS = 6;
+
+    function automatic int unsigned slot_domain(input int unsigned slot);
+        case (slot)
+            DMA_CTRL_INDEX: return DOM_DMA;
+            GPIO_INDEX:     return DOM_GPIO;
+            TIMER_INDEX:    return DOM_TIMER;
+            UART_INDEX:     return DOM_UART;
+            SPI_INDEX:      return DOM_SPI;
+            default:        return DOM_MEMORY;     // boot ROM, main RAM, scratch TCM
+        endcase
+    endfunction
+
     logic [31:0] dev_base [NUM_DEVICES];
     logic [31:0] dev_mask [NUM_DEVICES];
     tl_h2d_t     dev_host [NUM_DEVICES];     // requests leaving the fabric
     tl_d2h_t     dev_rsp [NUM_DEVICES];      // responses entering it
+    tl_h2d_t     blk_host [NUM_DEVICES];     // the same, past the isolation cells
+    tl_d2h_t     blk_rsp [NUM_DEVICES];
     tl_h2d_t     dma_host_i [NUM_DMA_MASTERS];
     tl_d2h_t     dma_host_o [NUM_DMA_MASTERS];
     tl_h2d_t     dma_request;
+    tl_d2h_t     dma_response;
+
+    logic [NUM_CLOCK_DOMAINS-1:0] domain_clk;
+    logic [NUM_CLOCK_DOMAINS-1:0] domain_reset_n;
+    logic [NUM_CLOCK_DOMAINS-1:0] domain_isolate;
+    logic [NUM_CLOCK_DOMAINS-1:0] domain_busy;
+    logic [NUM_CLOCK_DOMAINS-1:0] domain_active;
+    logic [NUM_DEVICES-1:0]       slot_busy;
+    logic [NUM_DEVICES-1:0]       slot_active;
+    logic                         dma_host_busy;
+    logic                         dma_host_active;
+
+    logic uart_tx_irq_raw, uart_rx_irq_raw, timer_irq_raw, spi_irq_raw, dma_irq_raw;
 
     logic [NUM_IRQ_SOURCES-1:0] irq_source;
 
@@ -101,7 +151,52 @@ module auriga_soc #(
         assign dev_mask[device] = auriga_soc_map_pkg::device_mask(device);
     end
 
-    assign dma_host_i[0] = dma_request;
+    for (genvar device = 0; device < NUM_DEVICES; device++) begin : gen_isolate
+        auriga_tlul_isolate u_isolate (
+            .clk_i(clk_i),
+            .arst_ni(system_reset_ni_o),
+            .isolate_i(domain_isolate[slot_domain(device)]),
+            .host_i(dev_host[device]),
+            .host_o(dev_rsp[device]),
+            .device_o(blk_host[device]),
+            .device_i(blk_rsp[device]),
+            .busy_o(slot_busy[device]),
+            .active_o(slot_active[device])
+        );
+    end
+
+    // The DMA is also a host: its requests are held off, not answered, while isolated.
+    auriga_tlul_isolate #(
+        .ERROR_RESPONSE(1'b0)
+    ) u_dma_host_isolate (
+        .clk_i(clk_i),
+        .arst_ni(system_reset_ni_o),
+        .isolate_i(domain_isolate[DOM_DMA]),
+        .host_i(dma_request),
+        .host_o(dma_response),
+        .device_o(dma_host_i[0]),
+        .device_i(dma_host_o[0]),
+        .busy_o(dma_host_busy),
+        .active_o(dma_host_active)
+    );
+
+    always_comb begin
+        domain_busy = '0;
+        domain_active = '0;
+        for (int unsigned slot = 0; slot < NUM_DEVICES; slot++) begin
+            domain_busy[slot_domain(slot)] |= slot_busy[slot];
+            domain_active[slot_domain(slot)] |= slot_active[slot];
+        end
+        domain_busy[DOM_DMA] |= dma_host_busy;
+        domain_active[DOM_DMA] |= dma_host_active;
+    end
+
+    // A stopped block cannot clear its interrupt, so isolation holds it low.
+    assign uart_tx_irq_o = uart_tx_irq_raw && !domain_isolate[DOM_UART];
+    assign uart_rx_irq_o = uart_rx_irq_raw && !domain_isolate[DOM_UART];
+    assign timer_irq_o = timer_irq_raw && !domain_isolate[DOM_TIMER];
+    assign spi_irq_o = spi_irq_raw && !domain_isolate[DOM_SPI];
+    assign dma_irq_o = dma_irq_raw && !domain_isolate[DOM_DMA];
 
     always_comb begin
         irq_source = '0;
@@ -139,7 +234,12 @@ module auriga_soc #(
         .SYSCON_ADDR_MASK(SYSCON_MASK),
         .IRQ_CTRL_BASE_ADDR(IRQ_CTRL_BASE),
         .IRQ_CTRL_ADDR_MASK(IRQ_CTRL_MASK),
-        .SOC_VERSION(SOC_VERSION)
+        .SOC_VERSION(SOC_VERSION),
+        .NUM_CLOCK_DOMAINS(NUM_CLOCK_DOMAINS),
+        .AUTO_DOMAIN_MASK(NUM_CLOCK_DOMAINS'(1 << DOM_MEMORY)),
+        .PERIPHERAL_DOMAIN_MASK(NUM_CLOCK_DOMAINS'((1 << DOM_GPIO) | (1 << DOM_TIMER) |
+                                                   (1 << DOM_UART) | (1 << DOM_SPI))),
+        .ENABLE_CLOCK_GATING(ENABLE_CLOCK_GATING)
     ) u_platform (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
@@ -154,6 +254,11 @@ module auriga_soc #(
         .core_reset_ni_o(core_reset_ni_o),
         .peripheral_reset_ni_o(peripheral_reset_ni_o),
         .peripheral_clock_enable_o(peripheral_clock_enable_o),
+        .domain_busy_i(domain_busy),
+        .domain_active_i(domain_active),
+        .domain_clk_o(domain_clk),
+        .domain_reset_no(domain_reset_n),
+        .domain_isolate_o(domain_isolate),
         .instruction_access_error_o(instruction_access_error_o),
         .data_access_error_o(data_access_error_o),
         .irq_source_i(irq_source),
@@ -182,27 +287,33 @@ module auriga_soc #(
         .TCM_WINDOW_BYTES(TCM_SIZE),
         .BOOT_ROM_INIT_FILE(BOOT_ROM_INIT_FILE)
     ) u_memory (
-        .clk_i(clk_i),
-        .arst_ni(system_reset_ni_o),
-        .rom_host_i(dev_host[BOOT_ROM_INDEX]),
-        .rom_device_o(dev_rsp[BOOT_ROM_INDEX]),
-        .ram_host_i(dev_host[MAIN_RAM_INDEX]),
-        .ram_device_o(dev_rsp[MAIN_RAM_INDEX]),
-        .tcm_host_i(dev_host[TCM_INDEX]),
-        .tcm_device_o(dev_rsp[TCM_INDEX])
+        .clk_i(domain_clk[DOM_MEMORY]),
+        .arst_ni(domain_reset_n[DOM_MEMORY]),
+        .rom_host_i(blk_host[BOOT_ROM_INDEX]),
+        .rom_device_o(blk_rsp[BOOT_ROM_INDEX]),
+        .ram_host_i(blk_host[MAIN_RAM_INDEX]),
+        .ram_device_o(blk_rsp[MAIN_RAM_INDEX]),
+        .tcm_host_i(blk_host[TCM_INDEX]),
+        .tcm_device_o(blk_rsp[TCM_INDEX])
     );
 
     auriga_peripheral_subsystem u_peripherals (
-        .clk_i(clk_i),
-        .arst_ni(peripheral_reset_ni_o),
-        .gpio_host_i(dev_host[GPIO_INDEX]),
-        .gpio_device_o(dev_rsp[GPIO_INDEX]),
-        .timer_host_i(dev_host[TIMER_INDEX]),
-        .timer_device_o(dev_rsp[TIMER_INDEX]),
-        .uart_host_i(dev_host[UART_INDEX]),
-        .uart_device_o(dev_rsp[UART_INDEX]),
-        .spi_host_i(dev_host[SPI_INDEX]),
-        .spi_device_o(dev_rsp[SPI_INDEX]),
+        .gpio_clk_i(domain_clk[DOM_GPIO]),
+        .gpio_rst_ni(domain_reset_n[DOM_GPIO]),
+        .timer_clk_i(domain_clk[DOM_TIMER]),
+        .timer_rst_ni(domain_reset_n[DOM_TIMER]),
+        .uart_clk_i(domain_clk[DOM_UART]),
+        .uart_rst_ni(domain_reset_n[DOM_UART]),
+        .spi_clk_i(domain_clk[DOM_SPI]),
+        .spi_rst_ni(domain_reset_n[DOM_SPI]),
+        .gpio_host_i(blk_host[GPIO_INDEX]),
+        .gpio_device_o(blk_rsp[GPIO_INDEX]),
+        .timer_host_i(blk_host[TIMER_INDEX]),
+        .timer_device_o(blk_rsp[TIMER_INDEX]),
+        .uart_host_i(blk_host[UART_INDEX]),
+        .uart_device_o(blk_rsp[UART_INDEX]),
+        .spi_host_i(blk_host[SPI_INDEX]),
+        .spi_device_o(blk_rsp[SPI_INDEX]),
         .gpio_out_o(gpio_out_o),
         .gpio_altfunc_o(gpio_altfunc_o),
         .uart_rx_i(uart_rx_i),
@@ -211,22 +322,22 @@ module auriga_soc #(
         .spi_mosi_o(spi_mosi_o),
         .spi_miso_i(spi_miso_i),
         .spi_ss_n_o(spi_ss_n_o),
-        .timer_irq_o(timer_irq_o),
+        .timer_irq_o(timer_irq_raw),
         .pwm_o(pwm_o),
-        .uart_tx_irq_o(uart_tx_irq_o),
-        .uart_rx_irq_o(uart_rx_irq_o),
-        .spi_irq_o(spi_irq_o)
+        .uart_tx_irq_o(uart_tx_irq_raw),
+        .uart_rx_irq_o(uart_rx_irq_raw),
+        .spi_irq_o(spi_irq_raw)
     );
 
     tlul_dma #(
         .SOURCE_ID(4'(HOST_DMA))
     ) u_dma (
-        .clk_i(clk_i),
-        .arst_ni(system_reset_ni_o),
-        .control_host_i(dev_host[DMA_CTRL_INDEX]),
-        .control_device_o(dev_rsp[DMA_CTRL_INDEX]),
+        .clk_i(domain_clk[DOM_DMA]),
+        .arst_ni(domain_reset_n[DOM_DMA]),
+        .control_host_i(blk_host[DMA_CTRL_INDEX]),
+        .control_device_o(blk_rsp[DMA_CTRL_INDEX]),
         .dma_host_o(dma_request),
-        .dma_device_i(dma_host_o[0]),
-        .irq_o(dma_irq_o)
+        .dma_device_i(dma_response),
+        .irq_o(dma_irq_raw)
     );
 endmodule : auriga_soc

@@ -26,7 +26,7 @@ implementation-wrapper concerns.
 | SoC window | `0x40000000` to `0x40000FFF` (4 KiB) |
 | TileLink device slot | Generated `GPIO_INDEX`; currently slot 3 in the external-device array |
 | Clock | Main system `clk_i` |
-| Reset | Peripheral reset supplied to `auriga_peripheral_subsystem` |
+| Reset | GPIO domain reset supplied to `auriga_peripheral_subsystem` |
 | Output data width | 32 bits |
 | Bonded GPIO pads at chip level | 24 (`gpio_out[23:0]`) |
 | Direction | Output-only |
@@ -171,9 +171,9 @@ Therefore, during reset the GPIO vector is all zero, but the chip pin mux select
 JTAG/UART functions because `ALT_FUNC` resets to one. The exact physical pad
 state also depends on the implementation's pad-cell reset behavior.
 
-In the SoC, GPIO belongs to the peripheral reset domain. A peripheral reset
-clears `OUT` and restores alternate functions while the rest of the SoC can
-remain running.
+In the SoC, GPIO has its own clock and reset domain. Its reset (or the
+all-peripherals hold) clears `OUT` and restores alternate functions while the
+rest of the SoC can remain running; disabling its clock keeps the outputs.
 
 ## Known implementation limits
 

@@ -168,7 +168,7 @@ The data travels beside it.
 | `alu_ctrl` | `alu_op`, `alu_sel`, `invert` (SUB/SRA), `xaur` | decode | ALU |
 | `branch_ctrl` | `branch_op`, `branch_sel`, `jump`, `jalr` | decode | ALU, redirect logic |
 | `mem_ctrl` | `mem_op`, `mem_sel`, `load_sel`, `store_sel` | decode | memory stage, hazard unit, forwarding unit, writeback select |
-| `csr_ctrl`, `sys_op` | CSR operation, address, write flag; `SYS_ECALL`, `SYS_EBREAK`, `SYS_MRET` (WFI and FENCE decode to no-operation) | decode | execute |
+| `csr_ctrl`, `sys_op` | CSR operation, address, write flag; `SYS_ECALL`, `SYS_EBREAK`, `SYS_MRET`, `SYS_WFI` (FENCE decodes to no-operation) | decode | execute |
 | `mul_ctrl` | `mul_op`, `mul_en` | decode | execute |
 | `operand_ctrl` | `op_mux_sel_0/1` (register, immediate, PC or zero), `rd_addr` | decode | decode, forwarding unit |
 | `reg_write_en`, `illegal_inst`, `valid` | write enable, reserved encoding, slot holds a real instruction | decode | all stages; `valid` empty slots are bubbles |
@@ -359,7 +359,8 @@ Operand selection per instruction class (`op_mux_sel_0` is operand A,
 | `LUI` | immediate (U) | zero | ALU adds: result = immediate |
 | `AUIPC` | `pc` of the instruction | immediate (U) | ALU adds |
 | `JAL` | zero | zero | link address `pc + 4` as result; target `pc` + J immediate from `sign_extended` |
-| `FENCE`, `FENCE.I`, `WFI` | - | - | nothing (no-operation) |
+| `FENCE`, `FENCE.I` | - | - | nothing (no-operation) |
+| `WFI` | - | - | sleep until `(mip & mie) != 0` or a debug halt request; no-operation if `mie = 0` |
 | CSR register forms | `rs1` | - | `csr_wdata_o` |
 | CSR immediate forms | zero-extended 5-bit literal (`imm_full`) | - | `csr_wdata_o` |
 
@@ -1323,8 +1324,10 @@ not decode compressed instructions and executes them as illegal instructions.
 
 ## 10. Reset, clock and implementation notes
 
-* One clock, `clk_i`; one asynchronous reset, `arst_ni`. No clock gating, no
-  latches, no multi-cycle paths are required by the protocol.
+* One clock, `clk_i`; one asynchronous reset, `arst_ni`. No latches or multi-cycle paths
+  are required by the protocol. While `sleep_o` is high the integrator may stop `clk_i`;
+  `sleep_o` falls combinationally on an enabled interrupt or a debug halt request, and the
+  clock must then resume. Integrators that never stop the clock can ignore `sleep_o`.
 * The single-cycle multiplier and divider are single combinational operations on
   registered operands. The divider is by far the longest path: about 100 ns in a
   7-series FPGA (336 logic levels), so `MULDIV_STYLE = 1` does not close timing at
@@ -1375,8 +1378,10 @@ not read from the diagrams.
 
 * No misaligned-access, instruction-address-misaligned, access-fault or page-fault
   exceptions; no bus error input.
-* No C, A, F, D, B extensions; no Zifencei semantics; `WFI` does not sleep. The
-  configurable core has no compressed-instruction option.
+* No C, A, F, D, B extensions; no Zifencei semantics. The configurable core has no
+  compressed-instruction option.
+* `mcycle` and the performance counters do not advance while the clock of a core asleep in
+  `WFI` is stopped.
 * Without Zicsr (smallest profile) an exception halts the core; recovery needs the
   debug interface. The halt contract is verified on the bare core, not at SoC level.
 * No supervisor or user mode, no PMP, no delegation, no `mstatush`, no `time` or user
@@ -1407,5 +1412,5 @@ is the [RISC-V Ratified Specifications Library](https://docs.riscv.org/reference
 Where Auriga deviates from or restricts these specifications it is stated in the
 section concerned and collected in Section 13: no misaligned-access or access-fault
 exceptions, no C extension, machine mode only, `misa` and several CSRs are read-only
-or WARL, `WFI` does not sleep, and the Xauriga extension and the performance-event
+or WARL, and the Xauriga extension and the performance-event
 numbering are Auriga-specific.

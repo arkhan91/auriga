@@ -74,7 +74,8 @@ make -C hw/core/verify profiles          # profile and knob matrix only
 
 1. **Clock/reset:** Connect `clk_i` to the system clock. Drive `arst_ni` from
    the system's active-low reset with asynchronous assertion and synchronized
-   release.
+   release. `sleep_o` is high while the core waits in `WFI`; a clock controller may
+   stop `clk_i` then (and must restart it when `sleep_o` falls), or ignore it.
 2. **Instruction port:** Provide a 32-bit instruction at `inst_addr_o` and
    assert `inst_grnt_i` when the request is accepted. Qualify returned
    `inst_data_i` with `inst_valid_i`. The core has no instruction error input.

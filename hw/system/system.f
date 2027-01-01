@@ -1,4 +1,6 @@
 # System blocks and the SoC platform. Paths are relative to this file.
+rtl/auriga_tlul_isolate.sv
+rtl/auriga_clock_ctrl.sv
 rtl/auriga_reset_ctrl.sv
 rtl/auriga_syscon.sv
 rtl/auriga_link_monitor.sv

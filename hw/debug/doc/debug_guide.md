@@ -165,10 +165,10 @@ Starting an access, or reading `sbdata0`, while `sbbusy` is set sets `sbbusyerro
 bits. The SBA host is the **last** host on the fabric (index 3 in the Auriga SoC) and takes
 its turn in the crossbar's round-robin arbitration like the others.
 
-A request to a peripheral that is held in reset (`RESET_CTRL.PERIPHERAL_RESET_HOLD`) is accepted
-but never answered, as it would be for the core: `sbbusy` stays set and the monitor's
-`PENDING_AGE` for that device keeps growing. Release the reset from the core or with
-a system reset.
+A request to a block that is disabled or held in reset (`CLOCK_EN`, `CLOCK_CTRL`,
+`RESET_HOLD`, `PERIPHERAL_RESET_HOLD`) is answered with `denied` by its isolation cell, so SBA
+reports `sberror` and the monitor records the error against that device. Re-enable the block
+through the system controller, which stays reachable.
 
 ## Debug monitor
 

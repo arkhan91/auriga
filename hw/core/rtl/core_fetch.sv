@@ -1,5 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 arkhan91
+
+/***************************************************************************************
+File name     : core_fetch.sv
+Project       : Auriga
+Language      : SystemVerilog
+Description   : Fetch stage: the program counter and the instruction register that
+                feeds decode, with the instruction's address and branch prediction.
+                - inst_addr_o is the PC; inst_req_o follows fetch_enable_i.
+                - A word is accepted (fetch_accept_o) when inst_grnt_i and inst_valid_i
+                  are high, fetch is enabled or a fetch is still pending, and there is
+                  no stall, flush or redirect. The PC then moves to the predicted target
+                  if the prediction is taken, else to PC + 4.
+                - The PC and instruction register are updated by, highest priority
+                  first:
+                    debug_resume_i : continue at debug_resume_pc_i.
+                    exception_i    : continue at pc_next_i (the core uses it for
+                                     traps, interrupts, MRET and halting exceptions).
+                    branch_i       : continue at branch_pc_i.
+                    flush_i        : invalidate the instruction, keep the PC.
+                    stall_i        : hold everything.
+                  Redirects and flush therefore take effect even during a stall.
+                - Without a stall, decode consumes the held instruction. If no new word
+                  is accepted in that cycle, instruction_valid_o is cleared so the
+                  instruction is not issued twice.
+                program_cnt_o is the address of the next instruction to fetch.
+                BOOT_ADDR is the PC after reset and must be word aligned.
+***************************************************************************************/
+
 import core_pkg::*;
 
 module core_fetch #(

@@ -13,7 +13,9 @@
 #   soc-tcm             full SoC with the core-local ITCM and DTCM fitted: code copied to and run
 #                       from the ITCM, data and stack in the DTCM, timed against the bus
 #   soc-tcm-debug       the TCMs debugged over JTAG: the debugger loads and reads them through
-#                       system bus access, single-steps in the ITCM and runs a program from it\n#   chip-smoke          the chip on its pad vectors (pin-function mux, no pad cells)
+#                       system bus access, single-steps in the ITCM and runs a program from it\n#   soc-clock-reset     clock gating and reset domains on the full SoC: WFI sleep and wake,
+#                       isolation of stopped blocks, DMA stop/reset mid-transfer
+#   chip-smoke          the chip on its pad vectors (pin-function mux, no pad cells)
 #   jtag-debug-test     JTAG debug module on the core: halt, resume, single-step, ebreak,
 #                       register/CSR access and system bus access (standard DMI addresses)
 #   soc-debug-test      full SoC debugged over JTAG: system bus access to peripherals,
@@ -46,12 +48,13 @@ GEN_ARGS := --package $(HW)/auriga/rtl/auriga_soc_map_pkg.sv \
 	--doc $(HW)/auriga/doc/address_map.md
 
 .PHONY: all test clean generate check-generated syscon-test irq-ctrl-test \
-	platform-smoke soc-smoke soc-irq soc-tcm soc-tcm-debug chip-smoke jtag-debug-test soc-debug-test
+	platform-smoke soc-smoke soc-irq soc-tcm soc-tcm-debug soc-clock-reset chip-smoke \
+	jtag-debug-test soc-debug-test
 
 all: test
 
 test: syscon-test irq-ctrl-test platform-smoke soc-smoke soc-irq soc-tcm soc-tcm-debug \
-	chip-smoke jtag-debug-test soc-debug-test check-generated
+	soc-clock-reset chip-smoke jtag-debug-test soc-debug-test check-generated
 
 generate:
 	$(PYTHON) $(GENERATOR) $(SOC_JSON) $(GEN_ARGS)
@@ -67,7 +70,8 @@ endef
 
 syscon-test:
 	$(call build_tb,syscon,tb_auriga_syscon,$(TL)/tlul_pkg.sv $(TL)/tlul_reg_adapter.sv \
-		$(SYS)/auriga_reset_ctrl.sv $(SYS)/auriga_syscon.sv ../tb/tb_auriga_syscon.sv)
+		$(SYS)/auriga_clock_gate.sv $(SYS)/auriga_clock_ctrl.sv $(SYS)/auriga_reset_ctrl.sv \
+		$(SYS)/auriga_tlul_isolate.sv $(SYS)/auriga_syscon.sv ../tb/tb_auriga_syscon.sv)
 	cd $(BUILD_DIR)/syscon && ./Vtb_auriga_syscon
 
 irq-ctrl-test:
@@ -101,6 +105,14 @@ soc-tcm-debug: $(CORE_SMOKE_MEM) $(TCM_PROG_MEM)
 		$(HW)/auriga/tb/tb_auriga_soc_tcm_debug.sv)
 	cd $(BUILD_DIR)/soc_tcm_debug && ./Vtb_auriga_soc_tcm_debug +firmware=$(abspath $(CORE_SMOKE_MEM)) \
 		+itcm_image=$(abspath $(TCM_PROG_MEM))
+
+soc-clock-reset:
+	$(call build_tb,soc_clock_reset,tb_auriga_soc_clock_reset,+incdir+$(HW)/debug/jtag/tb $(AURIGA_FILES) \
+		$(HW)/auriga/tb/tb_auriga_soc_clock_reset.sv)
+	cd $(BUILD_DIR)/soc_clock_reset && ./Vtb_auriga_soc_clock_reset
+	$(call build_tb,soc_clock_reset_dcache,tb_auriga_soc_clock_reset,-GUSE_DCACHE=1 \
+		+incdir+$(HW)/debug/jtag/tb $(AURIGA_FILES) $(HW)/auriga/tb/tb_auriga_soc_clock_reset.sv)
+	cd $(BUILD_DIR)/soc_clock_reset_dcache && ./Vtb_auriga_soc_clock_reset
 
 chip-smoke: $(SOC_SMOKE_MEM)
 	$(call build_tb,chip,tb_auriga_chip,$(AURIGA_FILES) $(HW)/auriga/tb/tb_auriga_chip.sv)

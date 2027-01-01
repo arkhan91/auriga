@@ -5,10 +5,17 @@
 //
 //   auriga_tlul_soc
 //   |-- auriga_core_complex   core, bridge, optional ITCM/DTCM and data cache, JTAG debug
-//   |-- auriga_syscon         reset/clock control, ID, scratch, software interrupt
+//   |-- auriga_syscon         clock and reset controllers, ID, scratch, software interrupt
 //   |-- auriga_irq_ctrl       platform interrupt controller -> core external interrupt
 //   |-- auriga_debug_monitor  link monitors, error flags, retirement history
 //   `-- tlul_interconnect     crossbar joining the hosts and all devices
+//
+// Clocks and resets: clk_i is the root clock and stays on; the fabric, system controller,
+// interrupt controller and debug logic run on it. The core has its own gated clock (it
+// sleeps in WFI) and its own reset. For the external devices the platform provides
+// NUM_CLOCK_DOMAINS clock/reset domains: the integrator clocks and resets each block from
+// its domain, puts an auriga_tlul_isolate cell on each of its bus ports, and returns the
+// cells' busy/active state. See doc/soc_clock_reset_and_power_management_specification.md.
 //
 // The platform owns policy and composition; it does not own the address map. The
 // two internal devices (system controller, interrupt controller) take fabric
@@ -64,7 +71,12 @@ module auriga_tlul_soc #(
     parameter logic [31:0] SYSCON_ADDR_MASK = 32'hFFFF_F000,
     parameter logic [31:0] IRQ_CTRL_BASE_ADDR = 32'hF000_1000,
     parameter logic [31:0] IRQ_CTRL_ADDR_MASK = 32'hFFFF_F000,
-    parameter logic [31:0] SOC_VERSION = 32'h0001_0000
+    parameter logic [31:0] SOC_VERSION = 32'h0001_0000,
+    // Device clock/reset domains, see auriga_syscon.
+    parameter int unsigned NUM_CLOCK_DOMAINS = 1,
+    parameter logic [NUM_CLOCK_DOMAINS-1:0] AUTO_DOMAIN_MASK = '0,
+    parameter logic [NUM_CLOCK_DOMAINS-1:0] PERIPHERAL_DOMAIN_MASK = '0,
+    parameter bit ENABLE_CLOCK_GATING = 1'b1
 ) (
     input  logic                       clk_i,
     input  logic                       arst_ni,
@@ -79,6 +91,11 @@ module auriga_tlul_soc #(
     output logic                       core_reset_ni_o,
     output logic                       peripheral_reset_ni_o,
     output logic                       peripheral_clock_enable_o,
+    input  logic [NUM_CLOCK_DOMAINS-1:0] domain_busy_i,
+    input  logic [NUM_CLOCK_DOMAINS-1:0] domain_active_i,
+    output logic [NUM_CLOCK_DOMAINS-1:0] domain_clk_o,
+    output logic [NUM_CLOCK_DOMAINS-1:0] domain_reset_no,
+    output logic [NUM_CLOCK_DOMAINS-1:0] domain_isolate_o,
     output logic                       instruction_access_error_o,
     output logic                       data_access_error_o,
     input  logic [NUM_IRQ_SOURCES-1:0] irq_source_i,
@@ -119,6 +136,10 @@ module auriga_tlul_soc #(
     logic              irq_external;
     logic              irq_software;
     logic              debug_halted;
+    logic              core_clk;
+    logic              core_sleep;
+    logic              core_busy;
+    logic              core_isolate;
     tlul_pkg::tl_h2d_t sba_h2d;
     tlul_pkg::tl_d2h_t sba_d2h;
     core_pkg::trace_t  core_trace;
@@ -159,8 +180,12 @@ module auriga_tlul_soc #(
         .CORE_BOOT_ADDR(CORE_BOOT_ADDR)
     ) u_core_complex (
         .clk_i(clk_i),
+        .core_clk_i(core_clk),
         .core_reset_ni_i(core_reset_ni_o),
         .system_reset_ni_i(system_reset_ni_o),
+        .core_isolate_i(core_isolate),
+        .core_sleep_o(core_sleep),
+        .core_bus_busy_o(core_busy),
         .jtag_tck_i(jtag_tck_i),
         .jtag_tms_i(jtag_tms_i),
         .jtag_tdi_i(jtag_tdi_i),
@@ -219,7 +244,11 @@ module auriga_tlul_soc #(
         .NUM_IRQ_SOURCES(NUM_IRQ_SOURCES),
         .NUM_HOSTS(NUM_HOSTS),
         .NUM_DEVICES(NUM_FABRIC_DEVICES),
-        .NUM_DMA_MASTERS(NUM_DMA_MASTERS)
+        .NUM_DMA_MASTERS(NUM_DMA_MASTERS),
+        .NUM_CLOCK_DOMAINS(NUM_CLOCK_DOMAINS),
+        .AUTO_DOMAIN_MASK(AUTO_DOMAIN_MASK),
+        .PERIPHERAL_DOMAIN_MASK(PERIPHERAL_DOMAIN_MASK),
+        .ENABLE_CLOCK_GATING(ENABLE_CLOCK_GATING)
     ) u_syscon (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
@@ -231,6 +260,15 @@ module auriga_tlul_soc #(
         .peripheral_reset_ni_o(peripheral_reset_ni_o),
         .peripheral_clock_enable_o(peripheral_clock_enable_o),
         .software_irq_o(irq_software),
+        .core_sleep_i(core_sleep),
+        .core_busy_i(core_busy),
+        .core_clk_o(core_clk),
+        .core_isolate_o(core_isolate),
+        .domain_busy_i(domain_busy_i),
+        .domain_active_i(domain_active_i),
+        .domain_clk_o(domain_clk_o),
+        .domain_reset_no(domain_reset_no),
+        .domain_isolate_o(domain_isolate_o),
         .debug_reg_addr_o(debug_reg_addr),
         .debug_reg_we_o(debug_reg_we),
         .debug_reg_wdata_o(debug_reg_wdata),

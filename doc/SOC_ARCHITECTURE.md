@@ -95,7 +95,7 @@ flowchart LR
     subgraph PLAT["auriga_tlul_soc"]
         CC["auriga_core_complex<br/>core, tlul_core_bridge,<br/>optional ITCM, DTCM, dcache,<br/>JTAG debug"]
         XB["tlul_interconnect<br/>crossbar"]
-        SC["auriga_syscon<br/>+ auriga_reset_ctrl"]
+        SC["auriga_syscon<br/>+ clock and reset controllers"]
         IC["auriga_irq_ctrl"]
         MON["auriga_debug_monitor"]
     end
@@ -107,7 +107,7 @@ flowchart LR
     XB -- "slot 0" --> SC
     XB -- "slot 1" --> IC
     XB -- "slots 2.. external devices" --> DEV["ROM, RAM, scratch RAM, GPIO,<br/>timer, UART, SPI, DMA control"]
-    SC -- "core / system / peripheral reset" --> CC
+    SC -- "clocks and resets" --> CC
     SC -- "software interrupt (MSIP)" --> CC
     IC -- "machine external (MEIP)" --> CC
     TMR["timer"] -- "machine timer (MTIP)" --> CC
@@ -175,36 +175,41 @@ Verification: `make -C hw/memory/verilator_tb test` (routing, error response,
 parallel transfers, response isolation, fairness, register adapter, generated
 fabric).
 
-## 3. System controller and reset
+## 3. System controller, clocks and resets
 
 [`auriga_syscon`](../hw/system/rtl/auriga_syscon.sv) sits at slot 0
-(`0xF000_0000`) and [`auriga_reset_ctrl`](../hw/system/rtl/auriga_reset_ctrl.sv)
-does the reset sequencing. Registers: `STATUS`, `RESET_CTRL`, `CLOCK_CTRL`,
+(`0xF000_0000`), with [`auriga_clock_ctrl`](../hw/system/rtl/auriga_clock_ctrl.sv)
+gating the clocks and [`auriga_reset_ctrl`](../hw/system/rtl/auriga_reset_ctrl.sv)
+sequencing the resets. Registers: `STATUS`, `RESET_CTRL`, `CLOCK_CTRL`,
 `RESET_CAUSE`, `SOC_ID` (`0x41555247`, "AURG"), `SOC_VERSION`, `SOC_CONFIG`,
-`SW_IRQ`, `SCRATCH0/1`; see [`hw/system/doc/README.md`](../hw/system/doc/README.md).
+`SW_IRQ`, `SCRATCH0/1`, `CLOCK_EN`, `RESET_HOLD`, `DOMAIN_STATUS`; see
+[`hw/system/doc/README.md`](../hw/system/doc/README.md).
 
 ```mermaid
 flowchart LR
-    PIN["arst_ni<br/>(external, async)"] --> SYNC["2-stage release<br/>synchronizer"]
-    SYNC --> SYSR["system reset<br/>fabric, memories, DMA,<br/>IRQ controller, JTAG logic"]
-    SYSR --> COREA{{"AND"}}
-    SOFT["soft core reset<br/>(RESET_CTRL.CORE_RESET,<br/>2 cycles, after the write response)"] --> COREA
-    COREA --> CORER["core reset<br/>core, ITCM/DTCM control, data cache<br/>(bridge: flushed)"]
-    SYSR --> PERA{{"AND"}}
-    HOLD["RESET_CTRL.PERIPHERAL_RESET_HOLD"] --> PERA
-    PERA --> PERR["peripheral reset<br/>GPIO, timer, UART, SPI"]
+    CLK["clk_i<br/>(always on)"] --> FAB["fabric, syscon,<br/>IRQ controller, debug"]
+    CLK --> G0["gate"] --> CORE["core<br/>(stops in WFI)"]
+    CLK --> G1["gate"] --> MEM["memory<br/>(bus activity)"]
+    CLK --> G2["5 gates"] --> DEV["DMA, GPIO, timer,<br/>UART, SPI<br/>(software)"]
+    PIN["arst_ni"] --> SYNC["release<br/>synchronizer"]
+    SYNC --> SYSR["1. system reset"]
+    SYSR --> DOMR["2. one reset per<br/>device domain"]
+    DOMR --> CORER["3. core reset"]
 ```
 
-- Assertion is asynchronous; release is synchronized to `clk_i` and takes two
-  rising edges. A stopped clock prevents release, and software reset needs a
-  running clock.
+- All clocks are gated copies of `clk_i`, so no block needs a synchronizer.
+- A domain that is disabled or held in reset is isolated on the bus: accesses are
+  denied instead of hanging, and requests already accepted complete first.
+- Assertion of the external reset is asynchronous; release is synchronized to
+  `clk_i`. A stopped root clock prevents release.
 - `RESET_CAUSE` and the scratch registers are reset only by the external reset,
   so firmware can tell a software core reset from a power-on after the core
   restarts. `SCRATCH0/1` carry data across it.
 - The core soft reset starts only after the response to the writing request has
   been accepted, so the response is not lost with the requester.
-- `peripheral_clock_enable_o` is a control output, not a clock gate. No RTL
-  gates or divides a clock; a real gate would be a characterized cell.
+
+The full contract is in the
+[clock and reset specification](soc_clock_reset_and_power_management_specification.md).
 
 ## 4. Interrupts
 

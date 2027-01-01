@@ -19,7 +19,7 @@ the non-standard Xauriga extension.
 | RV32I base | LUI, AUIPC, JAL, JALR, BEQ, BNE, BLT, BGE, BLTU, BGEU, LB, LH, LW, LBU, LHU, SB, SH, SW, ADDI, SLTI, SLTIU, XORI, ORI, ANDI, SLLI, SRLI, SRAI, ADD, SUB, SLL, SLT, SLTU, XOR, SRL, SRA, OR, AND | Implemented in every profile, passes riscv-tests `rv32ui`. With `RV32E_EN` only `x0`..`x15` exist (RV32E) |
 | M | MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU | `M_LEVEL = 2` (medium, performance, full profiles): all eight, passes `rv32um`. `M_LEVEL = 1` (Zmmul): the four multiplies only. `M_LEVEL = 0`: none |
 | Zicsr | CSRRW, CSRRS, CSRRC, CSRRWI, CSRRSI, CSRRCI | Implemented when `ZICSR_EN` is set (every profile except smallest), machine-mode CSR set |
-| System | ECALL, EBREAK, MRET, WFI | ECALL and EBREAK exist in every profile; MRET and WFI need Zicsr. WFI executes as a no-op. Without Zicsr ECALL and EBREAK stop the core (see [`configuration.md`](configuration.md#4-exceptions-without-zicsr)) |
+| System | ECALL, EBREAK, MRET, WFI | ECALL and EBREAK exist in every profile; MRET and WFI need Zicsr. WFI sleeps until an enabled interrupt is pending. Without Zicsr ECALL and EBREAK stop the core (see [`configuration.md`](configuration.md#4-exceptions-without-zicsr)) |
 | MISC-MEM | FENCE, FENCE.I | FENCE always, as a no-op; FENCE.I is decoded (as a no-op) only when Zicsr is present |
 | Xauriga | AUR.ABS, AUR.MIN, AUR.MAX, AUR.MINU, AUR.MAXU, AUR.CLZ, AUR.CNT, AUR.REV8 | Implemented when `XAURIGA_EN = 1` |
 | Not implemented | C (compressed), A, F, D, B, Zifencei semantics, S/U modes, SRET | Reserved encodings trap as illegal instructions |
@@ -1051,10 +1051,10 @@ Environment calls, trap return, wait-for-interrupt and the fence instructions. E
 
 | | |
 |---|---|
-| **Use** | Hint that the hart may wait for an interrupt. |
-| **Operation** | `no operation` |
-| **Cycles** | 1 |
-| **Notes** | There is no sleep state: WFI executes as a no-op, so a wait loop must poll. |
+| **Use** | Wait for an interrupt. |
+| **Operation** | sleep until `(mip & mie) != 0` or a debug halt request; `pc += 4` |
+| **Cycles** | 1 plus the time asleep |
+| **Notes** | Wakes whatever the value of `mstatus.MIE`; with it set, the interrupt is then taken with `mepc` pointing after the WFI. With `mie = 0` (or without interrupt support) nothing could wake the hart, so WFI is a no-op. Software must still poll its condition in a loop. |
 
 #### FENCE
 

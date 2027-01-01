@@ -6,4 +6,5 @@
 -F ../debug/jtag/jtag.f
 -F ../memory/memory.f
 -F ../memory/memory_sim.f
+-F system_sim.f
 -F system.f

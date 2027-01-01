@@ -5,11 +5,15 @@
 // instruction TCM, a data TCM and a data cache), and the JTAG debug transport. It presents
 // two TileLink hosts (instruction fetch and data) and takes the machine interrupt lines.
 //
-//   clk_i                    system clock; the only functional clock
+//   clk_i                    root clock, always on: bridge, TCMs, data cache, debug logic
+//   core_clk_i               the core's clock: clk_i, stopped while the core sleeps
 //   core_reset_ni_i          resets the core, the TCMs' control state and the data cache
 //                            (software-resettable); the TileLink bridge is flushed by it
 //                            instead and follows the system reset
 //   system_reset_ni_i        resets the JTAG debug logic with the rest of the system
+//   core_isolate_i           a core reset is coming: no new data cache or TCM debug request
+//   core_bus_busy_o          such a request is still outstanding; the reset must wait
+//   core_sleep_o             the core is asleep in WFI and core_clk_i may stop
 //   jtag_*                   JTAG pins; TCK is a separate asynchronous domain handled
 //                            inside auriga_jtag_debug
 //
@@ -62,8 +66,12 @@ module auriga_core_complex #(
     parameter logic [31:0] CORE_HART_ID        = 32'h0000_0000
 ) (
     input  logic              clk_i,
+    input  logic              core_clk_i,
     input  logic              core_reset_ni_i,
     input  logic              system_reset_ni_i,
+    input  logic              core_isolate_i,
+    output logic              core_sleep_o,
+    output logic              core_bus_busy_o,
     input  logic              jtag_tck_i,
     input  logic              jtag_tms_i,
     input  logic              jtag_tdi_i,
@@ -142,8 +150,9 @@ module auriga_core_complex #(
         .HART_ID(CORE_HART_ID),
         .TRACE_EN(ENABLE_TRACE)
     ) u_core (
-        .clk_i(clk_i),
+        .clk_i(core_clk_i),
         .arst_ni(core_reset_ni_i),
+        .sleep_o(core_sleep_o),
         .debug_halt_req_i(debug_halt_req),
         .debug_resume_i(debug_resume),
         .debug_resume_pc_i(debug_resume_pc),
@@ -322,20 +331,39 @@ module auriga_core_complex #(
     assign data_tcm_hit = itcm_d_hit || dtcm_d_hit;
 
     // System bus access routing (one request in flight, so at most one source has a response)
+    logic sba_tcm_hit;
+    logic sba_tcm_blocked;
+    logic sba_tcm_busy_q;
+
+    // The TCMs are reset with the core, so a debugger access to them waits while a core
+    // reset is requested or active, and one already accepted delays the reset.
+    assign sba_tcm_hit = itcm_dbg_hit || dtcm_dbg_hit;
+    assign sba_tcm_blocked = sba_tcm_hit && core_isolate_i;
+
     always_comb begin
         itcm_dbg_h = sba_req;
-        itcm_dbg_h.a_valid = sba_req.a_valid && itcm_dbg_hit;
+        itcm_dbg_h.a_valid = sba_req.a_valid && itcm_dbg_hit && !core_isolate_i;
         dtcm_dbg_h = sba_req;
-        dtcm_dbg_h.a_valid = sba_req.a_valid && dtcm_dbg_hit;
+        dtcm_dbg_h.a_valid = sba_req.a_valid && dtcm_dbg_hit && !core_isolate_i;
 
         sba_tl_o = sba_req;
-        sba_tl_o.a_valid = sba_req.a_valid && !itcm_dbg_hit && !dtcm_dbg_hit;
+        sba_tl_o.a_valid = sba_req.a_valid && !sba_tcm_hit;
 
-        sba_rsp.a_ready = itcm_dbg_hit ? itcm_dbg_d.a_ready :
-                          dtcm_dbg_hit ? dtcm_dbg_d.a_ready : sba_tl_i.a_ready;
+        sba_rsp.a_ready = (itcm_dbg_hit ? itcm_dbg_d.a_ready :
+                           dtcm_dbg_hit ? dtcm_dbg_d.a_ready : sba_tl_i.a_ready) &&
+                          !sba_tcm_blocked;
         sba_rsp.d_valid = itcm_dbg_d.d_valid || dtcm_dbg_d.d_valid || sba_tl_i.d_valid;
         sba_rsp.d = itcm_dbg_d.d_valid ? itcm_dbg_d.d :
                     dtcm_dbg_d.d_valid ? dtcm_dbg_d.d : sba_tl_i.d;
+    end
+
+    always_ff @(posedge clk_i or negedge system_reset_ni_i) begin
+        if (!system_reset_ni_i)
+            sba_tcm_busy_q <= 1'b0;
+        else if (sba_req.a_valid && sba_rsp.a_ready && sba_tcm_hit)
+            sba_tcm_busy_q <= 1'b1;
+        else if (sba_rsp.d_valid && sba_req.d_ready)
+            sba_tcm_busy_q <= 1'b0;
     end
     // ------------------------------------------------------------------
     // Everything else goes to the bridge. It always carries instruction fetch; its data
@@ -387,6 +415,9 @@ module auriga_core_complex #(
             logic        cache_ready;
             logic        cache_error;
             logic [31:0] cache_rdata;
+            logic        cache_busy;
+            tlul_pkg::tl_h2d_t cache_tl_h;
+            tlul_pkg::tl_d2h_t cache_tl_d;
 
             tlul_cache #(
                 .CACHE_SIZE_BYTES(DCACHE_SIZE_BYTES),
@@ -402,15 +433,33 @@ module auriga_core_complex #(
                 .core_ready_o(cache_ready),
                 .core_error_o(cache_error),
                 .core_rdata_o(cache_rdata),
-                .tl_o(data_tl_o),
-                .tl_i(data_tl_i)
+                .tl_o(cache_tl_h),
+                .tl_i(cache_tl_d)
             );
+
+            // The cache is reset with the core, but the fabric is not: drain it first.
+            auriga_tlul_isolate #(
+                .ERROR_RESPONSE(1'b0)
+            ) u_cache_isolate (
+                .clk_i(clk_i),
+                .arst_ni(system_reset_ni_i),
+                .isolate_i(core_isolate_i),
+                .host_i(cache_tl_h),
+                .host_o(cache_tl_d),
+                .device_o(data_tl_o),
+                .device_i(data_tl_i),
+                .busy_o(cache_busy),
+                .active_o()
+            );
+            assign core_bus_busy_o = cache_busy || sba_tcm_busy_q;
             assign bridge_data_req = 1'b0;
             assign bridge_data_tl_i = '0;
             assign mem_data_grant = cache_ready;
             assign mem_data_rdata = cache_rdata;
             assign mem_data_error = cache_error;
         end else begin : gen_no_dcache
+            // The bridge is not reset with the core, so it needs no draining.
+            assign core_bus_busy_o = sba_tcm_busy_q;
             assign bridge_data_req = data_req && !data_tcm_hit;
             assign bridge_data_tl_i = data_tl_i;
             assign data_tl_o = bridge_data_tl;

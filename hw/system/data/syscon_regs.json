@@ -1,6 +1,6 @@
 {
   "peripheral": "syscon",
-  "description": "Auriga system controller: reset and clock-enable control, reset cause, SoC identification, software interrupt and scratch registers.",
+  "description": "Auriga system controller: clock and reset control per domain, reset cause, SoC identification, software interrupt and scratch registers.",
   "bus": "tlul",
   "reg_width": 32,
   "registers": [
@@ -11,7 +11,8 @@
        {"name": "PERIPHERAL_RESET_ACTIVE", "bits": "2:2", "access": "RO"},
        {"name": "PERIPHERAL_CLOCK_ENABLE", "bits": "3:3", "access": "RO"},
        {"name": "DEBUG_HALTED", "bits": "4:4", "access": "RO"},
-       {"name": "SOFTWARE_IRQ", "bits": "5:5", "access": "RO"}
+       {"name": "SOFTWARE_IRQ", "bits": "5:5", "access": "RO"},
+       {"name": "CORE_SLEEPING", "bits": "6:6", "access": "RO", "description": "the core is asleep in WFI"}
      ]},
     {"name": "RESET_CTRL", "offset": "0x04", "access": "RW", "reset": "0x00000000",
      "fields": [
@@ -39,6 +40,31 @@
     {"name": "SW_IRQ", "offset": "0x1C", "access": "RW", "reset": "0x00000000"},
     {"name": "SCRATCH0", "offset": "0x20", "access": "RW", "reset": "0x00000000"},
     {"name": "SCRATCH1", "offset": "0x24", "access": "RW", "reset": "0x00000000"},
+    {"name": "CLOCK_EN", "offset": "0x40", "access": "RW", "reset": "0x0000007F",
+     "description": "clock enable per domain; a disabled domain is isolated and accesses to it are denied",
+     "fields": [
+       {"name": "CORE", "bits": "0:0", "access": "RO", "description": "always 1: gated by WFI"},
+       {"name": "MEMORY", "bits": "1:1", "access": "RO", "description": "always 1: gated by bus activity"},
+       {"name": "DMA", "bits": "2:2", "access": "RW"},
+       {"name": "GPIO", "bits": "3:3", "access": "RW"},
+       {"name": "TIMER", "bits": "4:4", "access": "RW"},
+       {"name": "UART", "bits": "5:5", "access": "RW"},
+       {"name": "SPI", "bits": "6:6", "access": "RW"}
+     ]},
+    {"name": "RESET_HOLD", "offset": "0x44", "access": "RW", "reset": "0x00000000",
+     "description": "hold a domain in reset; taken once its bus requests have completed",
+     "fields": [
+       {"name": "DMA", "bits": "2:2", "access": "RW"},
+       {"name": "GPIO", "bits": "3:3", "access": "RW"},
+       {"name": "TIMER", "bits": "4:4", "access": "RW"},
+       {"name": "UART", "bits": "5:5", "access": "RW"},
+       {"name": "SPI", "bits": "6:6", "access": "RW"}
+     ]},
+    {"name": "DOMAIN_STATUS", "offset": "0x48", "access": "RO",
+     "fields": [
+       {"name": "CLOCK_RUNNING", "bits": "6:0", "access": "RO", "description": "per domain, bits as in CLOCK_EN"},
+       {"name": "RESET_ACTIVE", "bits": "22:16", "access": "RO", "description": "per domain, bits as in CLOCK_EN"}
+     ]},
     {"name": "DEBUG_STATUS", "offset": "0x28", "access": "W1C", "reset": "0x00000000",
      "description": "sticky: a host or device link returned a denied response",
      "fields": [

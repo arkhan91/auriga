@@ -16,6 +16,8 @@ Description   : Auriga RISC-V core: configurable RV32I/RV32E base with optional 
                   state at the faulting PC. With Zicsr they are machine-mode traps.
                 - Hardware performance monitors, halt/resume debug interface and an
                   optional retirement trace port.
+                - WFI sleeps until an enabled interrupt is pending or the debugger
+                  halts the core; sleep_o lets the clock controller stop clk_i.
                 - Separate instruction and data request/grant ports; no memory or
                   cache inside the core.
                 PROFILE selects a preset (see core_pkg); every knob below is an integer
@@ -87,7 +89,11 @@ module core #(
     output logic         data_mem_wen_o,
 
     // Retirement trace (all zero when TRACE_EN = 0)
-    output trace_t       trace_o
+    output trace_t       trace_o,
+
+    // Asleep in WFI with the pipeline drained: clk_i may be stopped until sleep_o
+    // falls. sleep_o falls without a clock when a wake-up event arrives.
+    output logic         sleep_o
 );
 
     // ------------------------------------------------------------------
@@ -169,7 +175,7 @@ module core #(
                 core_ctrl_mem,
                 core_ctrl_wb;
 
-    assign fetch_stall = pipeline_stall | load_use_stall;
+    assign fetch_stall = pipeline_stall | load_use_stall | wfi_hold;
     // Loads forward their data from R3; every other producer forwards its ALU result.
     assign result_memory_stage = core_ctrl_mem.mem_ctrl.mem_sel ? rd_mem_data : alu_result_mem;
 
@@ -198,6 +204,11 @@ module core #(
     logic [4:0]  irq_code;
     logic        irq_take;
     logic        trap_redirect;
+    logic        wfi_armed;          // An interrupt is enabled in mie
+    logic        wfi_irq_wake;       // An enabled interrupt is pending
+    logic        wfi_wake;
+    logic        wfi_hold;           // Front end held: nothing follows the WFI into R1
+    logic        wfi_sleep_q;        // The WFI has left R1
     logic [31:0] trap_target;
     exc_cause_t  trap_cause;
     logic        exception_to_debug;
@@ -234,6 +245,30 @@ module core #(
     end
 
     assign exception_hold = exception_to_debug || exception_halt_q;
+
+    // WFI. The hart sleeps once the WFI leaves R1: the next instruction waits in the
+    // fetch register, bubbles go into R1 and older instructions drain. It wakes when an
+    // enabled interrupt is pending (whatever mstatus.MIE) or the debugger asks for a
+    // halt or step. With no interrupt enabled in mie nothing could wake it, so WFI is
+    // then a no-op.
+    assign wfi_wake = wfi_irq_wake || !wfi_armed || debug_halt_req_i || debug_stepping;
+    assign wfi_hold = !wfi_wake &&
+                      (wfi_sleep_q || (core_ctrl_dec.valid && !branch_redirect &&
+                                       core_ctrl_dec.sys_op == SYS_WFI));
+
+    always_ff @(posedge clk_i or negedge arst_ni) begin
+        if (!arst_ni)
+            wfi_sleep_q <= 1'b0;
+        else if (!wfi_hold)
+            wfi_sleep_q <= 1'b0;
+        else if (!pipeline_stall)
+            wfi_sleep_q <= 1'b1;
+    end
+
+    assign sleep_o = wfi_sleep_q && !wfi_wake && !core_ctrl_exe.valid &&
+                     !core_ctrl_mem.valid && !core_ctrl_wb.valid && !trace_o.valid &&
+                     !data_mem_req_o && !mul_busy;
+
     core_debug_control u_core_debug_control (
         .clk_i(clk_i),
         .arst_ni(arst_ni),
@@ -312,7 +347,7 @@ module core #(
         .clk_i(clk_i),
         .arst_ni(arst_ni),
         .stall_i(pipeline_stall),
-        .bubble_i(load_use_stall),
+        .bubble_i(load_use_stall || wfi_hold),
         .flush_i(branch_redirect || trap_redirect),
         .instruction_valid_i(instruction_valid),
         .instruction_i(instruction),
@@ -496,6 +531,8 @@ module core #(
             .mepc_o(csr_mepc),
             .interrupt_pending_o(irq_pending),
             .interrupt_code_o(irq_code),
+            .wfi_armed_o(wfi_armed),
+            .wfi_wake_o(wfi_irq_wake),
             .ext_interrupt_i(irq_external_i),
             .timer_interrupt_i(irq_timer_i),
             .sw_interrupt_i(irq_software_i),
@@ -511,6 +548,8 @@ module core #(
         assign csr_mepc = '0;
         assign irq_pending = 1'b0;
         assign irq_code = '0;
+        assign wfi_armed = 1'b0;
+        assign wfi_irq_wake = 1'b0;
     end
 
     // Retirement trace

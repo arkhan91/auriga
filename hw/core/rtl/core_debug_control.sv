@@ -1,5 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 arkhan91
+
+/***************************************************************************************
+File name     : core_debug_control.sv
+Project       : Auriga
+Language      : SystemVerilog
+Description   : Halt, resume and single-step controller of the core's debug interface.
+                It stops the fetch of new instructions, waits for the pipeline to drain
+                and then reports the core as halted.
+                - RUNNING    : normal execution; a halt request starts a drain.
+                - DRAINING   : new fetches are disabled. The core halts when the pipeline
+                               is empty; withdrawing the request first returns to RUNNING.
+                - HALTED     : waits for resume_i; step_i selects STEPPING or RUNNING.
+                - STEPPING   : fetch is enabled until one instruction is accepted.
+                - STEP_DRAIN : that instruction completes and the core halts again,
+                               whatever the level of halt_req_i.
+                The pipeline is empty when no stage holds a valid instruction, there is
+                no data memory request, the multiply/divide unit is idle and no
+                instruction fetch is outstanding.
+                Outputs:
+                - gpr_write_enable_o lets the debugger write registers while halted.
+                - fetch_resume_o (resume_i while halted) loads the resume address into
+                  the fetch unit.
+                - stepping_o is high in both step states; the core masks interrupts
+                  with it.
+                In core.sv, halt_req_i is also raised by exceptions that stop the core
+                in debug (see exception_hold).
+***************************************************************************************/
+
 module core_debug_control (
     input  logic        clk_i,
     input  logic        arst_ni,

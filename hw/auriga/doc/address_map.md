@@ -68,6 +68,9 @@ Tightly coupled memories inside the core complex. They are not on the fabric: th
 | `0x01C` | `SW_IRQ` | RW | 0x00000000 |
 | `0x020` | `SCRATCH0` | RW | 0x00000000 |
 | `0x024` | `SCRATCH1` | RW | 0x00000000 |
+| `0x040` | `CLOCK_EN` | RW | 0x0000007F |
+| `0x044` | `RESET_HOLD` | RW | 0x00000000 |
+| `0x048` | `DOMAIN_STATUS` | RO |  |
 | `0x028` | `DEBUG_STATUS` | W1C | 0x00000000 |
 | `0x02C` | `DEBUG_CORE` | W1C | 0x00000000 |
 | `0x030` | `DEBUG_CTRL` | WO | 0x00000000 |

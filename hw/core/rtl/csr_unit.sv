@@ -56,6 +56,11 @@ module csr_unit #(
     output logic         interrupt_pending_o,
     output logic [4:0]   interrupt_code_o,
 
+    // WFI: some interrupt is enabled in mie, and one of those is pending. Both ignore
+    // mstatus.MIE.
+    output logic         wfi_armed_o,
+    output logic         wfi_wake_o,
+
     // Interrupt request levels
     input  logic         ext_interrupt_i,
     input  logic         timer_interrupt_i,
@@ -327,6 +332,9 @@ module csr_unit #(
             end
         end
     end
+
+    assign wfi_armed_o = IRQ_EN && (mie_value != 32'h0);
+    assign wfi_wake_o = IRQ_EN && ((mip_value & mie_value) != 32'h0);
 
     assign mepc_o = {mepc_q, 2'b00};
 

@@ -463,8 +463,11 @@ module core_decoder_rv32m #(
                                     core_ctrl_d.sys_op = SYS_MRET;
                                     core_ctrl_d.illegal_inst = 1'b0;
                                 end
-                                // WFI: there is no sleep state, so it executes as a no-op.
-                                12'h105: core_ctrl_d.illegal_inst = !ZICSR_EN;
+                                // WFI: the core sleeps once it leaves execute (see core.sv).
+                                12'h105: begin
+                                    core_ctrl_d.sys_op = ZICSR_EN ? SYS_WFI : SYS_NONE;
+                                    core_ctrl_d.illegal_inst = !ZICSR_EN;
+                                end
                                 default: ;
                             endcase
                         end

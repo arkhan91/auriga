@@ -306,7 +306,8 @@ package core_pkg;
         SYS_NONE,
         SYS_ECALL,
         SYS_EBREAK,
-        SYS_MRET
+        SYS_MRET,
+        SYS_WFI
     } sys_op_t;
 
     typedef struct packed {

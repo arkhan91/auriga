@@ -9,8 +9,11 @@ Status of everything here is simulation only.
 | --- | --- | --- |
 | `auriga_tlul_soc` | [`rtl/auriga_tlul_soc.sv`](../rtl/auriga_tlul_soc.sv) | Platform: hosts, internal devices, crossbar; external device windows are inputs |
 | `auriga_core_complex` | [`rtl/auriga_core_complex.sv`](../rtl/auriga_core_complex.sv) | Core, TileLink bridge, optional core-local ITCM/DTCM and data cache, JTAG debug (halt, step, registers, CSRs, system bus access host) |
-| `auriga_syscon` | [`rtl/auriga_syscon.sv`](../rtl/auriga_syscon.sv) | TileLink registers: reset, clock enable, cause, ID, scratch, software interrupt; forwards the debug monitor window |
-| `auriga_reset_ctrl` | [`rtl/auriga_reset_ctrl.sv`](../rtl/auriga_reset_ctrl.sv) | Reset synchronizer and software reset domains |
+| `auriga_syscon` | [`rtl/auriga_syscon.sv`](../rtl/auriga_syscon.sv) | TileLink registers: clock and reset control, cause, ID, scratch, software interrupt; forwards the debug monitor window |
+| `auriga_reset_ctrl` | [`rtl/auriga_reset_ctrl.sv`](../rtl/auriga_reset_ctrl.sv) | Reset synchronizer, ordered release, one reset per domain |
+| `auriga_clock_ctrl` | [`rtl/auriga_clock_ctrl.sv`](../rtl/auriga_clock_ctrl.sv) | One gated clock per domain, from `clk_i` |
+| `auriga_clock_gate` | [`rtl/auriga_clock_gate.sv`](../rtl/auriga_clock_gate.sv) | Behavioral clock-gate cell (technology dependent, in `system_sim.f`) |
+| `auriga_tlul_isolate` | [`rtl/auriga_tlul_isolate.sv`](../rtl/auriga_tlul_isolate.sv) | Bus isolation of a stopped or reset block |
 | `auriga_irq_ctrl` | [`rtl/auriga_irq_ctrl.sv`](../rtl/auriga_irq_ctrl.sv) | PLIC-style interrupt controller |
 | `auriga_debug_monitor` | [`rtl/auriga_debug_monitor.sv`](../rtl/auriga_debug_monitor.sv) | Passive monitors on every fabric host and device, sticky error flags, retirement history; register decode |
 | `auriga_link_monitor` | [`rtl/auriga_link_monitor.sv`](../rtl/auriga_link_monitor.sv) | One TileLink link: last/first-denied request, counters, outstanding-request age, latency |
@@ -60,37 +63,14 @@ equal. Addresses of the instances are in the generated
 
 ## Clock and reset
 
-Auriga uses an externally supplied system clock `clk_i` and an active-low
-asynchronous reset `arst_ni`. The clock tree is the physical flow's job; no RTL
-creates, divides or gates a clock. `jtag_tck_i` is a separate external clock
-domain handled inside the JTAG debug block. The ASIC SDC uses a 25 ns period as a
-bring-up constraint only; it is not a characterized frequency. The clock must be
-running and stable before reset is released.
-
-`auriga_reset_ctrl` generates three resets. All of them come straight from flip-flops, so no
-glitching logic drives an asynchronous reset pin:
-
-| Reset | Released | Asserted by |
-| --- | --- | --- |
-| system (`system_reset_ni_o`) | two `clk_i` edges after `arst_ni` is released | `arst_ni` only |
-| core (`core_reset_ni_o`) | with system | system reset, or a software reset of `SOFT_RESET_CYCLES` (2) cycles |
-| peripheral (`peripheral_reset_ni_o`) | with system | system reset, or `RESET_CTRL.PERIPHERAL_RESET_HOLD` (one cycle after the write) |
-
-The system reset covers the interconnect, memories, DMA, the interrupt controller
-and the JTAG debug logic; the core reset covers the core, the core-local TCM control state (their contents are kept) and the data cache; the
-peripheral reset covers GPIO, timer, UART and SPI. The core's TileLink bridge follows the
-system reset and is only *flushed* by the core reset: a request already in the fabric is
-completed and its response is taken and dropped, because the interconnect and devices keep
-running and would otherwise wait forever for a response nobody accepts (a software core reset
-while the core was fetching used to hang the fabric this way). The optional data cache is
-reset by the core reset and has no such protection, so do not soft-reset the core with
-`ENABLE_DCACHE` while it is accessing memory. The system controller itself
-and its reset-cause and scratch registers use the external reset directly, so
-they stay readable across a core or peripheral reset. Assertion is asynchronous
-from `arst_ni`; a software reset is synchronous and needs a running clock. The
-external source must meet its electrical requirements; the synchronizer reduces
-reset-removal risk but is not a substitute for board-level power-on reset design
-or CDC analysis.
+Auriga uses one externally supplied root clock `clk_i` and an active-low asynchronous reset
+`arst_ni`. `auriga_clock_ctrl` derives a gated clock per domain (core, memory, DMA, GPIO,
+timer, UART, SPI); they are synchronous to `clk_i`. `auriga_reset_ctrl` releases the system,
+device-domain and core resets in that order, and resets a single domain on software request.
+A disabled or held domain is isolated: accesses to it are denied. The domains, the gating and
+reset rules and what an ASIC or FPGA flow must provide are specified in
+[`doc/soc_clock_reset_and_power_management_specification.md`](../../../doc/soc_clock_reset_and_power_management_specification.md).
+`jtag_tck_i` is a separate external clock domain handled inside the JTAG debug block.
 
 ## System controller registers
 
@@ -100,9 +80,9 @@ changes nothing.
 
 | Offset | Register | Access | Reset | Fields |
 | ---: | --- | --- | --- | --- |
-| `0x00` | `STATUS` | RO | `0x9` | 0 system reset released, 1 core soft reset active or pending, 2 peripheral reset active, 3 peripheral clock enable, 4 core halted by debug, 5 software interrupt |
-| `0x04` | `RESET_CTRL` | RW | 0 | 0 write 1: soft-reset the core (reads 0); 1 hold peripherals in reset |
-| `0x08` | `CLOCK_CTRL` | RW | 1 | 0 peripheral clock enable (output only) |
+| `0x00` | `STATUS` | RO | `0x9` | 0 system reset released, 1 core soft reset active or pending, 2 peripheral reset active, 3 peripheral clock enable, 4 core halted by debug, 5 software interrupt, 6 core asleep in WFI |
+| `0x04` | `RESET_CTRL` | RW | 0 | 0 write 1: soft-reset the core (reads 0); 1 hold all peripheral domains in reset |
+| `0x08` | `CLOCK_CTRL` | RW | 1 | 0 clock enable of all peripheral domains |
 | `0x0C` | `RESET_CAUSE` | W1C | 1 | 0 external reset since last cleared, 1 software core reset since last cleared |
 | `0x10` | `SOC_ID` | RO | `0x41555247` | "AURG" |
 | `0x14` | `SOC_VERSION` | RO | param | `{8'd0, major, minor, patch}` from `soc.version` |
@@ -113,6 +93,9 @@ changes nothing.
 | `0x28` | `DEBUG_STATUS` | W1C | 0 | sticky: 15:0 host h received a denied response, 31:16 device d answered with one |
 | `0x2C` | `DEBUG_CORE` | W1C | 0 | sticky: 0 instruction access error, 1 data access error |
 | `0x30` | `DEBUG_CTRL` | WO | 0 | 0 write 1: clear every monitor counter and capture |
+| `0x40` | `CLOCK_EN` | RW | `0x7F` | domain clock enable: 0 core and 1 memory (read 1), 2 DMA, 3 GPIO, 4 timer, 5 UART, 6 SPI |
+| `0x44` | `RESET_HOLD` | RW | 0 | hold a domain in reset, same bits (0 and 1 read 0) |
+| `0x48` | `DOMAIN_STATUS` | RO | | 6:0 clock running, 22:16 reset asserted, same bits |
 | `0x100 + 0x20*h` | host `h` monitor | RO | 0 | `LAST_ADDR`, `LAST_INFO`, `ACCESSES`, `ERRORS`, `ERROR_ADDR`, `ERROR_INFO`, `PENDING_AGE`, `MAX_LATENCY` |
 | `0x300 + 0x20*d` | device `d` monitor | RO | 0 | same layout, `d` = fabric slot |
 | `0x500` | `TRACE_CTRL` | RW | 1 | 0 record, 1 write 1 to empty the history |
@@ -122,14 +105,13 @@ changes nothing.
 
 Offsets `0x028`-`0x030` and `0x100` upward belong to `auriga_debug_monitor`, which the
 system controller forwards them to; the field layouts are in the
-[debug guide](../../debug/doc/debug_guide.md#debug-monitor). Other offsets above `0x24` are
-denied.
+[debug guide](../../debug/doc/debug_guide.md#debug-monitor). Offsets not listed here are
+denied. The domain bits above are those of `auriga_soc`.
 
 A core reset requested through `RESET_CTRL` starts after the response to that
-write has been accepted and lasts two cycles; it also sets `RESET_CAUSE[1]`.
+write has been accepted (and any data cache request has completed) and lasts two cycles;
+it also sets `RESET_CAUSE[1]`.
 `peripheral_clock_enable_o` is `system released && CLOCK_CTRL.0 && !peripheral hold`.
-It is a control request: the design passes `clk_i` straight through, and a real
-clock gate or PLL would be a characterized cell with its own constraints.
 
 ## Interrupt controller registers
 
@@ -170,13 +152,17 @@ make -C hw/system/verilator_tb test          # everything above + check-generate
 make -C hw/core/verify isa-soc               # riscv-tests through the SoC, every core profile
 ```
 
-- `syscon-test`: reset defaults and release sequencing, ID/version/config, status,
+- `syscon-test`: reset defaults and ordered release, ID/version/config, status,
   clock enable and peripheral reset, reset cause (power-on, software, clear),
   scratch with byte enables, software interrupt, soft core reset timing and that
   it waits for the response, scratch surviving it, denied accesses leaving no
-  trace, asynchronous assertion and two-edge release, and that an external reset
+  trace, asynchronous assertion, and that an external reset
   clears scratch and records its cause, and that the debug window (`0x028`-`0x030`,
-  `0x100` up) is forwarded and offsets the monitor rejects are denied.
+  `0x100` up) is forwarded and offsets the monitor rejects are denied; the domain
+  registers, every gated clock counted, and that resets wait for outstanding requests.
+- `soc-clock-reset`: WFI sleep and wake, isolation of stopped and held blocks, DMA
+  stop and reset mid-transfer, core resets during data cache refills (see the
+  [clock and reset specification](../../../doc/soc_clock_reset_and_power_management_specification.md#31-implemented)).
 - `jtag-debug-test`, `soc-debug-test`: JTAG halt, resume, step, `EBREAK`, register, CSR
   and system bus access, and the whole SoC debugged through JTAG with the debug monitor
   (see the [debug guide](../../debug/doc/debug_guide.md#verification)). `soc-debug-test` ends

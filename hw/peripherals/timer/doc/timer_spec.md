@@ -147,7 +147,7 @@ authoritative JSON register description includes all PWM control bits.
 | SoC window | `0x40001000` to `0x40001FFF` (4 KiB) |
 | TileLink device slot | Generated `TIMER_INDEX`; currently slot 4 in the external-device array |
 | Clock | Main system `clk_i` |
-| Reset | Peripheral reset supplied to `auriga_peripheral_subsystem` |
+| Reset | Timer domain reset supplied to `auriga_peripheral_subsystem` |
 | Outputs | `timer_interrupt`, `pwm_o` |
 | Interrupt route | Connected directly to the core's machine timer interrupt input (`mtip`); it does not pass through the external interrupt controller |
 
@@ -329,13 +329,13 @@ Assertion of `arst_ni` asynchronously resets:
 - pending TileLink response state;
 - `timer_interrupt` deasserts after the combinational enable reset.
 
-In the SoC, the timer belongs to the peripheral reset domain. A peripheral
+In the SoC, the timer has its own clock and reset domain. A timer or peripheral
 reset therefore stops and clears the timer independently of the rest of the
-system.
+system; disabling its clock freezes the count, with accesses denied meanwhile.
 
 ## Known implementation limits
 
-- The timer has no prescaler and always counts the full system clock.
+- The timer has no prescaler and always counts every cycle of its clock.
 - The elapsed counter and PWM share `COMPARE`: an independent PWM duty register
   is not available.
 - There is no prescaler, capture input, one-shot, auto-reload, or dead time.

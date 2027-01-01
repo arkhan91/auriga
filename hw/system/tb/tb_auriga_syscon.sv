@@ -16,6 +16,12 @@ module tb_auriga_syscon;
     localparam logic [31:0] REG_SW_IRQ      = BASE + 32'h1C;
     localparam logic [31:0] REG_SCRATCH0    = BASE + 32'h20;
     localparam logic [31:0] REG_SCRATCH1    = BASE + 32'h24;
+    localparam logic [31:0] REG_CLOCK_EN      = BASE + 32'h40;
+    localparam logic [31:0] REG_RESET_HOLD    = BASE + 32'h44;
+    localparam logic [31:0] REG_DOMAIN_STATUS = BASE + 32'h48;
+
+    // Domains of this bench: 0 automatic, 1 software, 2 peripheral (register bit d+1).
+    localparam int unsigned NUM_CLOCK_DOMAINS = 3;
 
     logic clk = 1'b0;
     logic arst_n = 1'b0;
@@ -32,7 +38,44 @@ module tb_auriga_syscon;
     logic [2:0] response_opcode;
     logic [3:0] source_counter = 4'd0;
 
+    logic core_sleep = 1'b0;
+    logic core_busy = 1'b0;
+    logic core_clk;
+    logic core_isolate;
+    logic [NUM_CLOCK_DOMAINS-1:0] domain_busy = '0;
+    logic [NUM_CLOCK_DOMAINS-1:0] domain_active = '0;
+    logic [NUM_CLOCK_DOMAINS-1:0] domain_clk;
+    logic [NUM_CLOCK_DOMAINS-1:0] domain_reset_n;
+    logic [NUM_CLOCK_DOMAINS-1:0] domain_isolate;
+
     always #5 clk = ~clk;
+
+    // Rising edges seen on each gated clock
+    int unsigned core_edges = 0;
+    int unsigned domain_edges [NUM_CLOCK_DOMAINS] = '{default: 0};
+    always @(posedge core_clk) core_edges++;
+    for (genvar d = 0; d < NUM_CLOCK_DOMAINS; d++) begin : gen_edges
+        always @(posedge domain_clk[d]) domain_edges[d]++;
+    end
+
+    // Over `cycles` root-clock cycles a gated clock either follows it or stays still.
+    task automatic expect_clocks(input logic core_runs,
+                                 input logic [NUM_CLOCK_DOMAINS-1:0] domains_run,
+                                 input string what);
+        int unsigned core_start;
+        int unsigned start [NUM_CLOCK_DOMAINS];
+        repeat (2) @(negedge clk);
+        core_start = core_edges;
+        start = domain_edges;
+        repeat (4) @(negedge clk);
+        if (core_edges - core_start != (core_runs ? 4 : 0))
+            $fatal(1, "%s: core clock gave %0d edges", what, core_edges - core_start);
+        for (int d = 0; d < NUM_CLOCK_DOMAINS; d++) begin
+            if (domain_edges[d] - start[d] != (domains_run[d] ? 4 : 0))
+                $fatal(1, "%s: domain %0d clock gave %0d edges", what, d,
+                       domain_edges[d] - start[d]);
+        end
+    endtask
 
     // Debug window stub: only 0x028 and 0x100 exist.
     logic [11:0] debug_reg_addr;
@@ -47,7 +90,10 @@ module tb_auriga_syscon;
         .NUM_HOSTS(4),
         .NUM_DEVICES(9),
         .NUM_DMA_MASTERS(2),
-        .SOFT_RESET_CYCLES(2)
+        .SOFT_RESET_CYCLES(2),
+        .NUM_CLOCK_DOMAINS(NUM_CLOCK_DOMAINS),
+        .AUTO_DOMAIN_MASK(3'b001),
+        .PERIPHERAL_DOMAIN_MASK(3'b100)
     ) u_syscon (
         .clk_i(clk),
         .arst_ni(arst_n),
@@ -59,6 +105,15 @@ module tb_auriga_syscon;
         .peripheral_reset_ni_o(peripheral_reset_n),
         .peripheral_clock_enable_o(peripheral_clock_enable),
         .software_irq_o(software_irq),
+        .core_sleep_i(core_sleep),
+        .core_busy_i(core_busy),
+        .core_clk_o(core_clk),
+        .core_isolate_o(core_isolate),
+        .domain_busy_i(domain_busy),
+        .domain_active_i(domain_active),
+        .domain_clk_o(domain_clk),
+        .domain_reset_no(domain_reset_n),
+        .domain_isolate_o(domain_isolate),
         .debug_reg_addr_o(debug_reg_addr),
         .debug_reg_we_o(debug_reg_we),
         .debug_reg_wdata_o(debug_reg_wdata),
@@ -128,6 +183,26 @@ module tb_auriga_syscon;
             $fatal(1, "Write of %08h was denied", address);
     endtask
 
+    // Release order after the external reset: system, then the device domains, then the core.
+    task automatic expect_ordered_release(input string what);
+        @(posedge clk);
+        #1;
+        if (system_reset_n || core_reset_n || peripheral_reset_n || |domain_reset_n)
+            $fatal(1, "%s: reset was released before the synchronizer completed", what);
+        @(posedge clk);
+        #1;
+        if (!system_reset_n || core_reset_n || peripheral_reset_n || |domain_reset_n)
+            $fatal(1, "%s: only the system reset should release first", what);
+        @(posedge clk);
+        #1;
+        if (core_reset_n || !peripheral_reset_n || !(&domain_reset_n))
+            $fatal(1, "%s: the device domains should release second", what);
+        @(posedge clk);
+        #1;
+        if (!core_reset_n || !peripheral_clock_enable)
+            $fatal(1, "%s: the core should release last", what);
+    endtask
+
     logic denied;
     logic [31:0] data;
     logic [31:0] ignored;
@@ -137,11 +212,7 @@ module tb_auriga_syscon;
         repeat (2) @(posedge clk);
         @(negedge clk);
         arst_n = 1'b1;
-        repeat (2) @(posedge clk);
-        #1;
-        if (!system_reset_n || !core_reset_n || !peripheral_reset_n ||
-            !peripheral_clock_enable)
-            $fatal(1, "Reset defaults or release sequencing failed");
+        expect_ordered_release("power-on");
 
         // Identification
         read32(REG_SOC_ID, data);
@@ -308,26 +379,109 @@ module tb_auriga_syscon;
         @(negedge clk);
         arst_n = 1'b0;
         #1;
-        if (system_reset_n || core_reset_n || peripheral_reset_n)
+        if (system_reset_n || core_reset_n || peripheral_reset_n || |domain_reset_n)
             $fatal(1, "External reset was not asserted asynchronously");
         repeat (2) @(posedge clk);
         @(negedge clk);
         arst_n = 1'b1;
-        @(posedge clk);
-        #1;
-        if (system_reset_n || core_reset_n || peripheral_reset_n)
-            $fatal(1, "Reset was released before the synchronizer completed");
-        @(posedge clk);
-        #1;
-        if (!system_reset_n || !core_reset_n || !peripheral_reset_n ||
-            !peripheral_clock_enable)
-            $fatal(1, "Reset outputs did not release synchronously");
+        expect_ordered_release("external reset");
         read32(REG_RESET_CAUSE, data);
         if (data != 32'h1)
             $fatal(1, "External reset not recorded: %08h", data);
         read32(REG_SCRATCH0, data);
         if (data != 32'h0)
             $fatal(1, "Scratch survived an external reset");
+
+        // Domain registers: core and automatic domains are fixed, the rest are enabled.
+        read32(REG_CLOCK_EN, data);
+        if (data != 32'hF)
+            $fatal(1, "CLOCK_EN reset value %08h", data);
+        write32(REG_CLOCK_EN, 32'h0);
+        read32(REG_CLOCK_EN, data);
+        if (data != 32'h3)
+            $fatal(1, "Core or automatic domain could be disabled: %08h", data);
+        write32(REG_RESET_HOLD, 32'h3);
+        read32(REG_RESET_HOLD, data);
+        if (data != 32'h0 || !domain_reset_n[0] || !core_reset_n)
+            $fatal(1, "Core or automatic domain could be held in reset: %08h", data);
+        access(TL_A_PUT_FULL, REG_DOMAIN_STATUS, 32'h0, 4'b1111, denied, ignored);
+        if (!denied)
+            $fatal(1, "Write to DOMAIN_STATUS was not denied");
+
+        // Disabled domains stop and are isolated; the automatic one runs only with work.
+        if (domain_isolate != 3'b110)
+            $fatal(1, "Disabled domains are not isolated: %b", domain_isolate);
+        expect_clocks(1'b1, 3'b000, "all domains disabled and idle");
+        domain_active = 3'b111;
+        expect_clocks(1'b1, 3'b111, "outstanding bus work keeps the clocks running");
+        domain_active = 3'b000;
+        write32(REG_CLOCK_EN, 32'hF);
+        expect_clocks(1'b1, 3'b110, "software domains enabled");
+        if (domain_isolate != 3'b000)
+            $fatal(1, "Enabled domains stayed isolated: %b", domain_isolate);
+
+        // A reset hold is isolated at once but waits for the outstanding request.
+        domain_busy = 3'b010;
+        domain_active = 3'b010;
+        write32(REG_RESET_HOLD, 32'h4);
+        repeat (3) @(negedge clk);
+        if (!domain_reset_n[1] || !domain_isolate[1])
+            $fatal(1, "Domain reset did not wait for its bus request");
+        read32(REG_DOMAIN_STATUS, data);
+        if (data != 32'h0000_000D)
+            $fatal(1, "Domain status while draining: %08h", data);
+        domain_busy = '0;
+        domain_active = '0;
+        repeat (2) @(negedge clk);
+        if (domain_reset_n != 3'b101)
+            $fatal(1, "Domain reset was not taken after the drain: %b", domain_reset_n);
+        expect_clocks(1'b1, 3'b100, "held domain stops its clock");
+        read32(REG_DOMAIN_STATUS, data);
+        if (data != 32'h0004_0009)
+            $fatal(1, "Domain status while held: %08h", data);
+        write32(REG_RESET_HOLD, 32'h0);
+        if (!domain_reset_n[1] || domain_isolate[1])
+            $fatal(1, "Domain reset did not release");
+
+        // CLOCK_CTRL and the peripheral hold act on the peripheral domain only.
+        write32(REG_CLOCK_CTRL, 32'h0);
+        expect_clocks(1'b1, 3'b010, "peripheral clocks disabled");
+        write32(REG_CLOCK_CTRL, 32'h1);
+        write32(REG_RESET_CTRL, 32'h2);
+        repeat (2) @(negedge clk);
+        if (domain_reset_n != 3'b011 || peripheral_reset_n)
+            $fatal(1, "Peripheral hold reset the wrong domains: %b", domain_reset_n);
+        write32(REG_RESET_CTRL, 32'h0);
+
+        // The core clock stops while it sleeps, and runs during a core reset.
+        core_sleep = 1'b1;
+        expect_clocks(1'b0, 3'b110, "core asleep");
+        read32(REG_STATUS, data);
+        if (!data[6])
+            $fatal(1, "Status does not show the sleeping core");
+        core_sleep = 1'b0;
+        expect_clocks(1'b1, 3'b110, "core awake");
+
+        // A core reset waits for the core's outstanding bus request.
+        core_busy = 1'b1;
+        write32(REG_RESET_CTRL, 32'h1);
+        core_sleep = 1'b1;
+        repeat (4) @(negedge clk);
+        if (!core_reset_n || !core_isolate)
+            $fatal(1, "Core reset did not wait for the bus request");
+        read32(REG_STATUS, data);
+        if (!data[1])
+            $fatal(1, "Status does not show the pending core reset");
+        core_busy = 1'b0;
+        @(posedge clk);
+        #1;
+        if (core_reset_n)
+            $fatal(1, "Core reset was not taken after the drain");
+        @(posedge core_clk);        // a sleeping core is clocked during its reset
+        core_sleep = 1'b0;
+        repeat (3) @(negedge clk);
+        if (!core_reset_n || core_isolate)
+            $fatal(1, "Core reset did not complete");
 
         $display("PASS: Auriga system controller");
         $finish;
