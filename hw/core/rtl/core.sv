@@ -140,6 +140,7 @@ module core #(
     logic        pipeline_stall;     // Global freeze (memory wait, M-extension busy, debug halt)
     logic        load_use_stall;     // Front-end hold with a bubble into the decode register
     logic        fetch_stall;
+    logic        wfi_hold;           // Front end held: nothing follows the WFI into R1
     logic        memory_stall;
     logic        branch_redirect;    // Execute found fetch on the wrong path
     logic [31:0] redirect_pc;
@@ -207,7 +208,6 @@ module core #(
     logic        wfi_armed;          // An interrupt is enabled in mie
     logic        wfi_irq_wake;       // An enabled interrupt is pending
     logic        wfi_wake;
-    logic        wfi_hold;           // Front end held: nothing follows the WFI into R1
     logic        wfi_sleep_q;        // The WFI has left R1
     logic [31:0] trap_target;
     exc_cause_t  trap_cause;

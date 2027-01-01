@@ -26,6 +26,8 @@ obj_dir/
 transcript
 work/
 
+reports/*
+
 # Synthesis outputs
 build/synth/
 *.rpt
