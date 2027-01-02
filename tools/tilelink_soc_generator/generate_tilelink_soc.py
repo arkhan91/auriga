@@ -87,8 +87,46 @@ def load_configuration(path: Path) -> dict[str, Any]:
             if not isinstance(registers, list):
                 raise ConfigurationError(f"{register_file} has no 'registers' array")
             slave["registers"] = list(registers) + list(slave.get("registers", []))
+    number_slave_irqs(config)
     validate_configuration(config)
     return config
+
+
+def number_slave_irqs(config: Any) -> None:
+    """Give interrupts that a device declares (`"irqs": {port: name}`) a number.
+
+    Names already in the top-level `irqs` list keep their entry; new ones are
+    appended with the next free id, so adding a device does not renumber the
+    existing interrupts.
+    """
+    if not isinstance(config, dict) or not isinstance(config.get("slaves"), list):
+        return
+    declared: dict[str, str] = {}
+    for index, slave in enumerate(config["slaves"]):
+        if not isinstance(slave, dict) or "irqs" not in slave:
+            continue
+        ports = slave["irqs"]
+        if not isinstance(ports, dict):
+            raise ConfigurationError(f"slaves[{index}].irqs must map a module port to an interrupt name")
+        for port, name in ports.items():
+            _identifier(port, f"slaves[{index}].irqs port")
+            _identifier(name, f"slaves[{index}].irqs.{port}")
+            if name in declared:
+                raise ConfigurationError(
+                    f"interrupt {name!r} is driven by both {declared[name]!r} and {slave.get('name')!r}"
+                )
+            declared[name] = slave.get("name")
+    if not declared:
+        return
+    irqs = config.setdefault("irqs", [])
+    if not isinstance(irqs, list) or not all(isinstance(irq, dict) for irq in irqs):
+        return  # validate_configuration reports it
+    known = {irq.get("name") for irq in irqs}
+    highest = max((irq["id"] for irq in irqs if isinstance(irq.get("id"), int)), default=0)
+    for name, slave_name in declared.items():
+        if name not in known:
+            highest += 1
+            irqs.append({"name": name, "id": highest, "description": f"Interrupt of {slave_name}"})
 
 
 def validate_configuration(config: Any) -> None:

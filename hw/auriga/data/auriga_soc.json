@@ -19,6 +19,14 @@
     "data_width": 32,
     "source_width": 4
   },
+  "clock_domains": [
+    {"name": "memory", "auto": true},
+    {"name": "dma"},
+    {"name": "gpio", "peripheral": true},
+    {"name": "timer", "peripheral": true},
+    {"name": "uart", "peripheral": true},
+    {"name": "spi", "peripheral": true}
+  ],
   "masters": [
     {
       "name": "cpu_instruction",
@@ -107,7 +115,9 @@
       "description": "GPIO outputs and pin-function select",
       "base": "0x40000000",
       "size": "0x1000",
-      "register_map": "../../peripherals/gpio/data/gpio_regs.json"
+      "register_map": "../../peripherals/gpio/data/gpio_regs.json",
+      "generate": true,
+      "pins": {"gpio_out": "gpio_out_o", "gpio_altfunc_o": "gpio_altfunc_o"}
     },
     {
       "name": "timer",
@@ -117,7 +127,10 @@
       "description": "Timer with compare interrupt",
       "base": "0x40001000",
       "size": "0x1000",
-      "register_map": "../../peripherals/timer/data/timer_regs.json"
+      "register_map": "../../peripherals/timer/data/timer_regs.json",
+      "generate": true,
+      "irqs": {"timer_interrupt": "timer"},
+      "pins": {"pwm_o": "pwm_o"}
     },
     {
       "name": "uart",
@@ -127,7 +140,10 @@
       "description": "UART",
       "base": "0x40002000",
       "size": "0x1000",
-      "register_map": "../../peripherals/uart/data/uart_regs.json"
+      "register_map": "../../peripherals/uart/data/uart_regs.json",
+      "generate": true,
+      "irqs": {"IRQ_TX": "uart_tx", "IRQ_RX": "uart_rx"},
+      "pins": {"RX": "uart_rx_i", "TX": "uart_tx_o"}
     },
     {
       "name": "spi",
@@ -137,7 +153,12 @@
       "description": "SPI master",
       "base": "0x40003000",
       "size": "0x1000",
-      "register_map": "../../peripherals/spi/data/spi_regs.json"
+      "register_map": "../../peripherals/spi/data/spi_regs.json",
+      "generate": true,
+      "parameters": {"MASTER_MODE": "1'b1"},
+      "irqs": {"IRQ": "spi"},
+      "pins": {"SCLK": "spi_sclk_o", "MOSI": "spi_mosi_o", "MISO": "spi_miso_i", "SS": "spi_ss_n_o"},
+      "tie": {"SLV_SCLK_I": "1'b0", "SLV_CS_N_I": "1'b1", "SLV_MOSI_I": "1'b0", "SLV_MISO_O": ""}
     },
     {
       "name": "dma_ctrl",
@@ -147,7 +168,9 @@
       "description": "DMA control registers",
       "base": "0x40004000",
       "size": "0x1000",
-      "register_map": "../../dma/data/dma_regs.json"
+      "register_map": "../../dma/data/dma_regs.json",
+      "clock_domain": "dma",
+      "irqs": {"irq_o": "dma"}
     }
   ],
   "core_local_memories": [
@@ -171,10 +194,10 @@
     {"name": "uart_rx", "id": 2, "description": "UART receive data"},
     {"name": "spi", "id": 3, "description": "SPI transfer done"},
     {"name": "dma", "id": 4, "description": "DMA done, error or aborted"},
-    {"name": "external0", "id": 5, "description": "External interrupt input 0"},
-    {"name": "external1", "id": 6, "description": "External interrupt input 1"},
-    {"name": "external2", "id": 7, "description": "External interrupt input 2"},
-    {"name": "external3", "id": 8, "description": "External interrupt input 3"},
+    {"name": "external0", "id": 5, "description": "External interrupt input 0", "source": "irq_external_i[0]"},
+    {"name": "external1", "id": 6, "description": "External interrupt input 1", "source": "irq_external_i[1]"},
+    {"name": "external2", "id": 7, "description": "External interrupt input 2", "source": "irq_external_i[2]"},
+    {"name": "external3", "id": 8, "description": "External interrupt input 3", "source": "irq_external_i[3]"},
     {"name": "timer", "route": "machine_timer", "description": "Timer compare, wired to the core's machine timer interrupt"}
   ]
 }

@@ -20,8 +20,8 @@
 #                       register/CSR access and system bus access (standard DMI addresses)
 #   soc-debug-test      full SoC debugged over JTAG: system bus access to peripherals,
 #                       the debug monitor (link monitors, error flags, retirement history)
-#   generate / check-generated   address map, register header and doc from
-#                       hw/auriga/data/auriga_soc.json
+#   generate / check-generated   SoC wiring, address map, register header and doc
+#                       from hw/auriga/data/auriga_soc.json (tools/socgen/gen_soc_top.py)
 #
 # Firmware images are built by sw/simple and need riscv64-unknown-elf-gcc.
 
@@ -41,11 +41,7 @@ SOC_SMOKE_MEM := $(SW)/soc_smoke.mem
 SOC_IRQ_MEM := $(SW)/soc_irq.mem
 SOC_TCM_MEM := $(SW)/soc_tcm.mem
 TCM_PROG_MEM := $(SW)/tcm_prog.mem
-GENERATOR := ../../../tools/tilelink_soc_generator/generate_tilelink_soc.py
-SOC_JSON := $(HW)/auriga/data/auriga_soc.json
-GEN_ARGS := --package $(HW)/auriga/rtl/auriga_soc_map_pkg.sv \
-	--driver-header ../../../sw/include/auriga_soc_regs.h \
-	--doc $(HW)/auriga/doc/address_map.md
+SOC_GEN := ../../../tools/socgen/gen_soc_top.py
 
 .PHONY: all test clean generate check-generated syscon-test irq-ctrl-test \
 	platform-smoke soc-smoke soc-irq soc-tcm soc-tcm-debug soc-clock-reset chip-smoke \
@@ -57,10 +53,10 @@ test: syscon-test irq-ctrl-test platform-smoke soc-smoke soc-irq soc-tcm soc-tcm
 	soc-clock-reset chip-smoke jtag-debug-test soc-debug-test check-generated
 
 generate:
-	$(PYTHON) $(GENERATOR) $(SOC_JSON) $(GEN_ARGS)
+	$(PYTHON) $(SOC_GEN)
 
 check-generated:
-	$(PYTHON) $(GENERATOR) $(SOC_JSON) $(GEN_ARGS) --check
+	$(PYTHON) $(SOC_GEN) --check
 
 # build_tb <name> <top> <verilator inputs>
 define build_tb
@@ -130,20 +126,12 @@ soc-debug-test: $(SOC_SMOKE_MEM)
 		$(HW)/auriga/tb/tb_auriga_soc_debug.sv)
 	cd $(BUILD_DIR)/soc_debug && ./Vtb_auriga_soc_debug +firmware=$(abspath $(SOC_SMOKE_MEM))
 
-$(CORE_SMOKE_MEM):
-	$(MAKE) -C $(SW) core_smoke.mem
+# Firmware is always handed to sw/simple, which rebuilds it when the sources, the
+# generated register header or the linker scripts are newer than the image.
+$(CORE_SMOKE_MEM) $(SOC_SMOKE_MEM) $(SOC_IRQ_MEM) $(SOC_TCM_MEM) $(TCM_PROG_MEM): FORCE
+	$(MAKE) --no-print-directory -C $(SW) $(@F)
 
-$(SOC_SMOKE_MEM):
-	$(MAKE) -C $(SW) soc_smoke.mem
-
-$(SOC_IRQ_MEM):
-	$(MAKE) -C $(SW) soc_irq.mem
-
-$(SOC_TCM_MEM):
-	$(MAKE) -C $(SW) soc_tcm.mem
-
-$(TCM_PROG_MEM):
-	$(MAKE) -C $(SW) tcm_prog.mem
+FORCE:
 
 clean:
 	rm -rf $(BUILD_DIR)

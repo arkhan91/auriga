@@ -190,12 +190,12 @@ make hello_ld         # Runs: riscv64-unknown-elf-gcc ...
 
 **What happens:**
 - Compiles C source with RISC-V GCC
-- Links using custom linker script (`link.ld`)
+- Links using the generated linker script (`build/ld/ram.ld`)
 - Produces ELF binary
 
 **Output:**
 ```
-[LINKER] Compiling hello_world_ld.c with link.ld...
+[LINKER] Compiling hello_world_ld.c with ram.ld...
 [LINKER] Output: hello_world_ld.elf
 ```
 

@@ -1294,7 +1294,8 @@ trap_entry:
     j       trap_entry              # replace with a handler
 ```
 
-This sequence assembles and links with [`sw/simple/link.ld`](../../../sw/simple/link.ld)
+This sequence assembles and links with the `ram.ld` that
+[`gen_linker.py`](../../../tools/swgen/gen_linker.py) generates
 (symbols `_stack_top`, `_data_lma`, `_sdata`, `_edata`, `_sbss`, `_ebss`) using
 `riscv64-unknown-elf-gcc -march=rv32im_zicsr -mabi=ilp32 -nostartfiles`.
 

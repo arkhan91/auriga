@@ -2,7 +2,9 @@
 
 [`tools/tilelink_soc_generator/generate_tilelink_soc.py`](../../../../tools/tilelink_soc_generator/generate_tilelink_soc.py)
 turns one JSON description of a SoC (hosts, device address windows, register maps
-and interrupts) into the pieces that must agree with each other:
+and interrupts) into the pieces that must agree with each other. For Auriga itself,
+run [`tools/socgen/gen_soc_top.py`](../../../../tools/README.md#soc-wiring), which
+calls this generator and also writes the module instances and top-level wiring.
 
 | Output | Flag | Used by |
 | --- | --- | --- |
@@ -19,7 +21,7 @@ complete top.
 ## Auriga's own map
 
 ```sh
-make -C hw/system/verilator_tb generate          # rewrite the three Auriga outputs
+make -C hw/system/verilator_tb generate          # rewrite the SoC wiring and the three maps (gen_soc_top.py)
 make -C hw/system/verilator_tb check-generated   # fail if any is out of date
 ```
 
@@ -60,6 +62,10 @@ are rejected.
 | `slaves[].register_map` | no (2) | Path, relative to the SoC file, to a register-map JSON whose `registers` are merged in |
 | `slaves[].registers[]` | no | `name`, word-aligned `offset`, non-empty `access`, optional `reset`; optional `count` and `stride` for an array of registers |
 | `irqs[]` | no (2) | `name` and exactly one of `id` (a controller source number, 1..31) or `route` (a direct connection); ids must be consecutive from 1 |
+| `slaves[].irqs` | no (2) | `{module port: interrupt name}`; a name not in `irqs[]` is appended with the next free id |
+
+`generate`, `pins`, `tie`, `clock_domain` on a slave, `clock_domains` and `irqs[].source`
+are read by [`gen_soc_top.py`](../../../../tools/README.md#soc-wiring).
 
 Addresses and sizes are JSON integers or strings in decimal or `0x` hexadecimal.
 Windows are power-of-two sized (at least four bytes), aligned to their size, inside

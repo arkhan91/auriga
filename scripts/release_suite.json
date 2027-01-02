@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {"name": "soc-wiring", "group": "Checks", "command": ["python3", "tools/socgen/gen_soc_top.py", "--check"]},
+    {"name": "filelists", "group": "Checks", "command": ["python3", "scripts/gen_sv_filelist.py", "--check"]},
+    {"name": "bus-matrix", "group": "Checks", "command": ["python3", "scripts/check_bus_matrix.py", "--sim"], "needs": ["verilator"]},
+    {"name": "tool-tests-reggen", "group": "Checks", "command": ["python3", "tools/reggen/test_reggen.py"]},
+    {"name": "tool-tests-socgen", "group": "Checks", "command": ["python3", "tools/socgen/test_gen_soc_top.py"]},
+    {"name": "tool-tests-tilelink", "group": "Checks", "command": ["python3", "tools/tilelink_soc_generator/test_generate_tilelink_soc.py"]},
+    {"name": "tool-tests-filelist", "group": "Checks", "command": ["python3", "tools/filelist/test_filelist.py"]},
+    {"name": "tool-tests-scripts", "group": "Checks", "command": ["python3", "scripts/test_scripts.py"]},
+
+    {"name": "core-unit", "group": "Simulation", "command": ["make", "-C", "hw/core/verify", "unit"], "needs": ["verilator"]},
+    {"name": "core-isa", "group": "Simulation", "command": ["make", "-C", "hw/core/verify", "isa"], "needs": ["verilator", "riscv64-unknown-elf-gcc"]},
+    {"name": "memory", "group": "Simulation", "command": ["make", "-C", "hw/memory/verilator_tb", "test"], "needs": ["verilator"]},
+    {"name": "dma", "group": "Simulation", "command": ["make", "-C", "hw/dma/verilator_tb", "test"], "needs": ["verilator"]},
+    {"name": "system", "group": "Simulation", "command": ["make", "-C", "hw/system/verilator_tb", "test"], "needs": ["verilator", "riscv64-unknown-elf-gcc"]},
+
+    {"name": "uvm-core", "group": "UVM", "command": ["make", "-C", "hw/core/verify/uvm", "coverage"], "needs": ["verilator", "UVM_HOME"], "coverage": "hw/core/verify/uvm/results/coverage.info"},
+    {"name": "uvm-dma", "group": "UVM", "command": ["make", "-C", "hw/dma/verify/uvm", "coverage"], "needs": ["verilator", "UVM_HOME"], "coverage": "hw/dma/verify/uvm/results/coverage.info"},
+    {"name": "uvm-spi", "group": "UVM", "command": ["make", "-C", "hw/peripherals/spi/verify/dv", "coverage"], "needs": ["verilator", "UVM_HOME"], "coverage": "hw/peripherals/spi/verify/dv/results/coverage.info"},
+
+    {"name": "emulator", "group": "Performance", "command": ["make", "-C", "emulator", "build"], "needs": ["verilator"]},
+    {"name": "benchmarks", "group": "Performance", "command": ["make", "-C", "sw/benchmarks", "report"], "needs": ["riscv64-unknown-elf-gcc"], "performance": true},
+
+    {"name": "firmware", "group": "Firmware", "command": ["make", "-C", "sw/simple", "core_smoke.elf", "soc_smoke.elf", "soc_irq.elf", "soc_tcm.elf"], "needs": ["riscv64-unknown-elf-gcc"], "firmware": ["sw/simple/core_smoke.elf", "sw/simple/soc_smoke.elf", "sw/simple/soc_irq.elf", "sw/simple/soc_tcm.elf"]}
+  ]
+}

@@ -60,16 +60,18 @@ Record: clock and reset domains; host inventory; internal and external devices;
 base/mask rules; interrupt sources and routes; DMA ownership and cache policy;
 JTAG/debug cross-domain behavior; pads; firmware boot image.
 
-### 2. Change the address map or interrupts in the JSON, not in RTL
+### 2. Change the address map, interrupts or peripherals in the JSON, not in RTL
 
 1. Edit `hw/auriga/data/auriga_soc.json` (and the register-map JSON of a device).
-2. `make -C hw/system/verilator_tb generate` rewrites
-   `hw/auriga/rtl/auriga_soc_map_pkg.sv`, `sw/include/auriga_soc_regs.h` and
-   `hw/auriga/doc/address_map.md`.
-3. `make -C hw/system/verilator_tb check-generated` must pass; never hand-edit the
-   generated files.
-4. Wire a new device in `auriga_soc` with its `*_INDEX`; add its file to the right
-   filelist.
+2. `python3 tools/socgen/gen_soc_top.py` rewrites the peripheral subsystem, the
+   `gen_soc_top` regions of `auriga_soc.sv`, `auriga_soc_map_pkg.sv`,
+   `sw/include/auriga_soc_regs.h` and `hw/auriga/doc/address_map.md`.
+3. `gen_soc_top.py --check` (or `scripts/check_bus_matrix.py`) must pass; never
+   hand-edit the generated files or regions.
+4. A new peripheral needs only its module in a filelist and a `"generate": true`
+   entry (see `tools/README.md`, "SoC wiring"); wire its pins in `auriga_chip` and
+   board wrappers by hand. Other devices are wired in `auriga_soc` with their
+   `*_INDEX`.
 5. `python3 tools/tilelink_soc_generator/test_generate_tilelink_soc.py` also checks
    that the `OFF_*` register offsets in RTL equal the register-map JSON.
 

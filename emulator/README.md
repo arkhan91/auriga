@@ -64,7 +64,7 @@ edge at `10*n+5`). It dumps every signal at each edge into `trace.vcd` (or `trac
 | Model | Behaviour |
 |-------|-----------|
 | Instruction memory | `MEM_KB` KiB at `0x0000` (default 4 KB = 1024 words), loaded with `$readmemh` from a `.mem` file. Read combinationally; the grant is always high, so every fetch completes in the cycle it is requested. |
-| Data memory | `MEM_KB` KiB starting at `MEM_KB*1024` (`0x1000..0x1FFF` by default, matching `sw/simple/link.ld`). Read combinationally, written on the rising clock edge with byte strobes. Always granted. |
+| Data memory | `MEM_KB` KiB starting at `MEM_KB*1024` (`0x1000..0x1FFF` by default, matching `sw/simple`'s `ram.ld`). Read combinationally, written on the rising clock edge with byte strobes. Always granted. |
 | Reads below the data base | Served from the instruction memory, so `.rodata` (strings, constants) is readable. Stores always go to the data memory. |
 | Console | A byte store to `0xF0000000` prints that character (a `putchar` for programs; used by the CoreMark port). It does not touch RAM. |
 | Pre-loaded data | `data_memory[1..4]` start as `DEADBEEF`, `CAFEBABE`, `12345678`, `FEDCBA98` (addresses `0x1004..0x1010`); everything else starts at 0. |
@@ -74,9 +74,8 @@ state and no peripheral: a program that touches UART or timer registers just rea
 
 Things the harness deliberately does not do:
 
-- It does not copy `.data` or clear `.bss`. The shared startup code (`sw/simple/core_smoke.S`) only
-  sets `sp` and calls `main`, so write programs that do not rely on initialised globals, or use
-  `hello_world_ld.c` as a model that copies `.data` itself.
+- It does not copy `.data` or clear `.bss`; the start-up code does. The generated
+  `crt0.S` (`tools/swgen/gen_linker.py`) does both before calling `main`.
 - The debug interface (`debug_*`) and interrupt inputs (`irq_*`) are tied to 0. To exercise them,
   drive them in the `core u_core (...)` instantiation, or use the SoC testbench and the
   [debug guide](../hw/debug/doc/debug_guide.md).
@@ -104,8 +103,9 @@ as illegal instructions (`TRAP cause=2` in the `+trace` log).
 This example adds 1..10 and stores the result (55 = `0x37`) at `0x1000`. The source is
 [sw/simple/sum_demo.c](../sw/simple/sum_demo.c).
 
-**Step 1. Write the program.** Programs use the linker script `sw/simple/link.ld` (code at
-`0x0000`, data and stack at `0x1000..0x1FFF`) and the startup code in `sw/simple/core_smoke.S`.
+**Step 1. Write the program.** Programs use the generated linker script `ram.ld` (code at
+`0x0000`, data and stack at `0x1000..0x1FFF`) and start-up code `crt0.S` (`make -C sw/simple ld`
+writes both into `sw/simple/build/ld/`).
 
 ```c
 #include <stdint.h>
@@ -131,8 +131,9 @@ The same thing by hand, which is what you do for a program of your own:
 
 ```bash
 cd sw/simple
+make ld
 riscv64-unknown-elf-gcc -march=rv32im_zicsr -mabi=ilp32 -O2 -ffreestanding -nostdlib \
-    -Wall -Wextra -Tlink.ld -o my_prog.elf core_smoke.S my_prog.c
+    -Wall -Wextra -Tbuild/ld/ram.ld -o my_prog.elf build/ld/crt0.S my_prog.c
 riscv64-unknown-elf-objcopy -O binary my_prog.elf my_prog.bin
 python3 ../../scripts/hex_to_mem.py my_prog.bin my_prog.mem
 ```

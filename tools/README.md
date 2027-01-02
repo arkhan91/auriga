@@ -12,12 +12,56 @@ Organize tools by purpose:
   and rejects missing, duplicated or looping entries. The lists are generated from
   `filelist/filelists.json` by `../scripts/gen_sv_filelist.py`.
 - `reggen/` works from the `*_regs.json` register specs; see [Register tools](#register-tools).
+- `socgen/` generates the SoC top-level wiring; see [SoC wiring](#soc-wiring).
+- `swgen/` generates linker scripts and start-up code for the fitted memories; see
+  [sw/README.md](../sw/README.md).
 - `core_docs/` generates the instruction and CSR boxes of the core reference pages
   (`hw/core/doc/isa_reference.md`, `csr_reference.md`) from one table and checks every
   encoding against the GNU assembler (`gen_reference.py`), and renders the WaveDrom
   sources in `hw/core/doc/wavedrom/` and
   `hw/interconnects/tilelink/doc/wavedrom/` to SVG (`render_waveforms.py`).
 - Add other SoC-wide tools in similarly named directories when needed.
+
+## SoC wiring
+
+```bash
+python3 tools/socgen/gen_soc_top.py            # rewrite the generated files
+python3 tools/socgen/gen_soc_top.py --check    # fail if one is stale
+python3 tools/socgen/test_gen_soc_top.py
+```
+
+From `hw/auriga/data/auriga_soc.json`, [`gen_soc_top.py`](socgen/gen_soc_top.py) writes
+the peripheral subsystem, the marked regions of `auriga_soc.sv` (peripheral pins,
+interrupt outputs, clock domains, interrupt routing, subsystem instance), the
+address-map package, the C header and `address_map.md`.
+
+To add a TileLink-UL peripheral:
+
+1. Write the module with `clk_i`, `arst_ni`, `host_i`, `device_o` and add its file
+   to `filelist/filelists.json` (`scripts/gen_sv_filelist.py`).
+2. Add one entry to `slaves` in `auriga_soc.json`, then run `gen_soc_top.py`:
+
+```json
+{"name": "i2c", "module": "i2c_tlul", "instance": "u_i2c",
+ "tilelink": {"request_port": "host_i", "response_port": "device_o"},
+ "base": "0x40005000", "size": "0x1000", "generate": true,
+ "register_map": "../../peripherals/i2c/data/i2c_regs.json",
+ "irqs": {"IRQ": "i2c"}}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `generate` | instantiate the module in the peripheral subsystem |
+| `irqs` | module output port to interrupt name; new names get the next free number |
+| `pins` | module port to `auriga_soc` pin name (default `<device>_<port>`) |
+| `tie` | module port to a constant (`""` leaves an output open) |
+| `parameters` | module parameters |
+| `clock_domain` | domain name (default: the device's own, software-gated) |
+
+`clock_domains` lists the domains in register-bit order; new ones are appended, so
+existing bits keep their number. The generator prints what stays hand-written: pins
+not yet connected in `auriga_chip.sv` and board wrappers, and domain fields to add to
+`syscon_regs.json`. The core-side crossbar needs no edit.
 
 ## Register tools
 

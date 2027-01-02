@@ -9,7 +9,8 @@
  *  - The same loop runs once from the boot ROM (fetched over the bus) and once from the
  *    ITCM; the machine cycle counter gives both times.
  *  - The same array code runs on a buffer in main RAM (over the bus) and in the DTCM.
- *  - The stack lives in the DTCM (see link_tcm.ld).
+ *  - The stack lives in the DTCM (see tcm.ld from tools/swgen/gen_linker.py; its crt0.S
+ *    also copies .itcm, so the loop below repeats that copy to show how it is done).
  *
  * The testbench (hw/auriga/tb/tb_auriga_soc_tcm.sv) reads the result block in the DTCM:
  *   [0] 0x5A = pass, or 0xE0000000 | step of the first failing check

@@ -1,6 +1,6 @@
 /* Hello World Program for Auriga RV32IMC Core
  * 
- * Uses linker script (link.ld) for proper memory layout:
+ * Uses the generated linker script (ram.ld) for proper memory layout:
  *   - Code placed at 0x00000000 (IMEM start, CPU reset vector)
  *   - Data placed at 0x00001000 (DMEM)
  *   - Stack configured at top of DMEM growing downward
@@ -12,7 +12,7 @@
 /* Forward declaration */
 int main(void);
 
-/* Linker symbols provided by link.ld */
+/* Linker symbols provided by ram.ld */
 extern uint8_t _sdata, _edata;          /* .data section */
 extern uint8_t _sbss, _ebss;            /* .bss section */
 extern uint8_t _data_lma;               /* Load address of .data */

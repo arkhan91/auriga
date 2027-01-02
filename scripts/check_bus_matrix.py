@@ -6,9 +6,9 @@ Static checks (always):
     memory overlaps a fabric window; every register fits inside its window and
     every register spec validates;
   * the fabric has at most 16 hosts and 16 devices, internal devices come first;
-  * for the repository SoC: the generated package, C header and address map are
-    current, the host order and internal slots match auriga_tlul_soc, its default
-    windows match the JSON, and auriga_soc wires every external device.
+  * for the repository SoC: every file gen_soc_top.py generates is current, the
+    host order and internal slots match auriga_tlul_soc, its default windows
+    match the JSON, and auriga_soc wires every external device.
 
 --sim builds tlul_interconnect with Verilator, then reads the first and last word
 of every window (and the words just outside) from every host, and lets all hosts
@@ -28,15 +28,14 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools/reggen"))
 sys.path.insert(0, str(REPO / "tools/tilelink_soc_generator"))
+sys.path.insert(0, str(REPO / "tools/socgen"))
 
+import gen_soc_top  # noqa: E402
 import generate_tilelink_soc as socgen  # noqa: E402
 from merge_soc_map import DEFAULT_SOC, Region, load_map  # noqa: E402
 from regspec import RegSpecError  # noqa: E402
 
 TLUL = REPO / "hw/interconnects/tilelink/rtl"
-PACKAGE = REPO / "hw/auriga/rtl/auriga_soc_map_pkg.sv"
-HEADER = REPO / "sw/include/auriga_soc_regs.h"
-DOC = REPO / "hw/auriga/doc/address_map.md"
 SOC_TOP = REPO / "hw/auriga/rtl/auriga_soc.sv"
 TLUL_SOC = REPO / "hw/system/rtl/auriga_tlul_soc.sv"
 MAX_PORTS = 16
@@ -99,16 +98,15 @@ def check_rtl(config: dict, soc_top: str, tlul_soc: str) -> list[str]:
     return errors
 
 
-def check_generated(config: dict) -> list[str]:
-    outputs = (
-        (PACKAGE, socgen.render_package(config)),
-        (HEADER, socgen.render_driver_header(config)),
-        (DOC, socgen.render_markdown(config)),
-    )
+def check_generated() -> list[str]:
+    # gen_soc_top.py writes these, so this also covers the generated SoC wiring.
+    try:
+        outputs, _ = gen_soc_top.generate(REPO)
+    except (gen_soc_top.GenerationError, gen_soc_top.FilelistError) as error:
+        return [str(error)]
     return [
-        f"{path.relative_to(REPO).as_posix()} is stale; run make -C hw/system/verilator_tb generate"
-        for path, text in outputs
-        if not path.is_file() or path.read_text(encoding="utf-8") != text
+        f"{path.relative_to(REPO).as_posix()} is stale; run tools/socgen/gen_soc_top.py"
+        for path in gen_soc_top.stale(outputs)
     ]
 
 
@@ -123,7 +121,7 @@ def static_checks(soc_json: Path) -> tuple[dict, list[Region], list[tuple[str, l
             ("RTL host order, internal slots and wiring",
              check_rtl(config, SOC_TOP.read_text(encoding="utf-8"), TLUL_SOC.read_text(encoding="utf-8")))
         )
-        results.append(("generated package, header and document", check_generated(config)))
+        results.append(("generated SoC files", check_generated()))
     return config, regions, results
 
 

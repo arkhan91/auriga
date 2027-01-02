@@ -13,6 +13,7 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
+import build_dashboard  # noqa: E402
 import check_bus_matrix  # noqa: E402
 import coverage_html  # noqa: E402
 import dump_disasm_stats  # noqa: E402
@@ -94,6 +95,34 @@ class CoverageHtmlTest(unittest.TestCase):
             coverage_html.filter_data(data, ["/uvm/src/*"], out)
             self.assertEqual(out.read_bytes().count(b"C '"), 1)
             self.assertIn(b"b.sv", out.read_bytes())
+
+
+class DashboardTest(unittest.TestCase):
+    STEPS = [{"name": "a", "group": "G"}, {"name": "b", "group": "G"}]
+    STATE = {"commit": "c", "dirty": False, "id": "c:1"}
+
+    def verdict(self, records: dict, regressions: int = 0, dirty: bool = False) -> str:
+        state = {**self.STATE, "dirty": dirty}
+        return build_dashboard.verdict(self.STEPS, records, state, regressions)[0]
+
+    def test_verdict(self):
+        passed = {"status": "PASS", "state": "c:1", "detail": "", "log": ""}
+        both = {"a": passed, "b": passed}
+        self.assertEqual(self.verdict(both), "READY")
+        self.assertEqual(self.verdict({"a": passed}), "INCOMPLETE")
+        self.assertEqual(self.verdict({**both, "b": {**passed, "state": "c:0"}}), "INCOMPLETE")
+        self.assertEqual(self.verdict({**both, "b": {**passed, "status": "SKIPPED"}}), "INCOMPLETE")
+        self.assertEqual(self.verdict(both, dirty=True), "INCOMPLETE")
+        self.assertEqual(self.verdict({**both, "b": {**passed, "status": "FAIL"}}), "BLOCKED")
+        self.assertEqual(self.verdict(both, regressions=1), "BLOCKED")
+
+    def test_step_records_failure_and_skip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            fail = {"name": "f", "command": ["python3", "-c", "raise SystemExit(3)"]}
+            self.assertEqual(build_dashboard.run_step(fail, out, self.STATE, 60)["status"], "FAIL")
+            skip = {"name": "s", "command": ["x"], "needs": ["no-such-tool"]}
+            self.assertEqual(build_dashboard.run_step(skip, out, self.STATE, 60)["status"], "SKIPPED")
 
 
 @unittest.skipIf(sys.platform == "win32" or not shutil.which("bash"), "needs bash")

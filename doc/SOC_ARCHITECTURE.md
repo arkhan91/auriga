@@ -316,7 +316,7 @@ flowchart LR
 ```
 
 ```sh
-make -C hw/system/verilator_tb generate          # regenerate all three
+make -C hw/system/verilator_tb generate          # gen_soc_top.py: SoC wiring, package, header, doc
 make -C hw/system/verilator_tb check-generated   # fail if any is stale
 python3 tools/tilelink_soc_generator/test_generate_tilelink_soc.py
 ```

@@ -92,7 +92,7 @@ access is a TCM hit. A hit is answered inside the core complex and never reaches
 bridge, the data cache or the crossbar; everything else takes the usual path. The
 crossbar does not know the TCMs, so DMA cannot reach them (an address in a TCM window is
 "unmapped" for it) and the debug monitor does not see TCM accesses. Software fills a TCM
-with ordinary stores (see `sw/simple/auriga_soc_tcm.c` and `link_tcm.ld`: code linked for the
+with ordinary stores (see `sw/simple/auriga_soc_tcm.c` and the generated `tcm.ld` and `crt0.S`: code linked for the
 ITCM is stored in the ROM image and copied at start-up). Contents survive a core reset (only
 control state is reset).
 

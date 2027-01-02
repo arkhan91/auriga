@@ -13,7 +13,7 @@ This guide demonstrates two approaches to building and linking C programs for th
 
 | Aspect | Simple | Linker Script |
 |--------|--------|---------------|
-| **Files** | `hello_world.c` | `hello_world_ld.c` + `link.ld` |
+| **Files** | `hello_world.c` | `hello_world_ld.c` + `ram.ld` |
 | **Binary Size** | 57 bytes | 165 bytes |
 | **Code Address** | 0x00010074 (wrong!) | 0x00000000 (correct!) |
 | **Entry Point** | 0x00010098 | 0x0000001a |
@@ -53,24 +53,25 @@ Section   VMA         Size
 
 ---
 
-## Linker Script Approach: `hello_world_ld.c` + `link.ld`
+## Linker Script Approach: `hello_world_ld.c` + `ram.ld`
 
 ### Key Files
 
-#### 1. Link Script (`link.ld`)
-Defines explicit memory layout:
+#### 1. Link Script (`build/ld/ram.ld`)
+Generated from the SoC address map by `tools/swgen/gen_linker.py` (`make ld`).
+For the default profile its memory layout is:
 ```ld
 MEMORY {
-    IMEM (rx)  : ORIGIN = 0x00000000, LENGTH = 4K
-    DMEM (rwx) : ORIGIN = 0x00001000, LENGTH = 4K
+    ROM (rx) : ORIGIN = 0x00000000, LENGTH = 4096
+    RAM (rw) : ORIGIN = 0x00001000, LENGTH = 4096
 }
 ```
 
 **Sections**:
-- `.text` @ 0x00000000 (IMEM, CPU reset vector)
-- `.rodata` @ follows .text (IMEM)
-- `.data` @ 0x00001000 VMA, loaded from IMEM (DMEM runtime)
-- `.bss` @ DMEM (zero-initialized)
+- `.text` @ 0x00000000 (ROM, CPU reset vector)
+- `.rodata` @ follows .text (ROM)
+- `.data` @ 0x00001000 VMA, loaded from ROM (runs in RAM)
+- `.bss` @ RAM (zero-initialized)
 
 #### 2. Startup Code (`_start` function)
 Professional embedded startup:
@@ -102,7 +103,7 @@ void _start(void) {
 ### Build Command
 ```bash
 riscv64-unknown-elf-gcc -march=rv32im_zicsr -mabi=ilp32 -O2 \
-    -ffreestanding -nostdlib -Tlink.ld -o hello_world_ld.elf hello_world_ld.c
+    -ffreestanding -nostdlib -Tbuild/ld/ram.ld -o hello_world_ld.elf hello_world_ld.c
 ```
 
 ### Memory Layout (Correct!)
@@ -319,7 +320,7 @@ PC=0x...      : Continue through program
 | `hello_world.elf` | Simple ELF binary | `sw/simple/hello_world.elf` |
 | `hello_world.mem` | Simple memory file | `sw/simple/hello_world.mem` |
 | `hello_world_ld.c` | Linker script approach | `sw/simple/hello_world_ld.c` |
-| `link.ld` | Linker script | `sw/simple/link.ld` |
+| `ram.ld` | Linker script (generated) | `sw/simple/build/ld/ram.ld` |
 | `hello_world_ld.elf` | Linker ELF binary | `sw/simple/hello_world_ld.elf` |
 | `hello_world_ld.mem` | Linker memory file | `sw/simple/hello_world_ld.mem` |
 | `Makefile` | Build system | `sw/simple/Makefile` |

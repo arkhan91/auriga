@@ -30,19 +30,39 @@ CFLAGS += -ffreestanding -nostdlib -Wall -Wextra
 # Simple approach flags (no linker script, just freestanding)
 CFLAGS_SIMPLE = $(CFLAGS)
 
+# Linker scripts and start-up code are generated for the hardware memories by
+# tools/swgen/gen_linker.py. The sizes follow the simulation profile unless the
+# AURIGA_* variables (or LD_ARGS, e.g. LD_ARGS=--profile=fpga) say otherwise.
+LD_DIR ?= build/ld
+GEN_LD := ../../tools/swgen/gen_linker.py
+RAM_LD := $(LD_DIR)/ram.ld
+TCM_LD := $(LD_DIR)/tcm.ld
+CRT0 := $(LD_DIR)/crt0.S
+
 # Linker script approach flags
-CFLAGS_LD = $(CFLAGS) -Tlink.ld
-LDFLAGS_LD = -Tlink.ld -nodefaultlibs
+CFLAGS_LD = $(CFLAGS) -T$(RAM_LD)
+LDFLAGS_LD = -T$(RAM_LD) -nodefaultlibs
 
 # ============================================
 # Default target
 # ============================================
-.PHONY: all clean run_simple run_ld run_smoke run_soc_smoke run_soc_irq run_soc_tcm help check_toolchain bench
+.PHONY: all clean run_simple run_ld run_smoke run_soc_smoke run_soc_irq run_soc_tcm help check_toolchain bench ld
 
 all: check_toolchain hello_simple hello_ld
 	@echo "✓ Build complete"
 	@echo "  - hello_world.elf (simple approach)"
 	@echo "  - hello_world_ld.elf (linker script approach)"
+
+ld: $(RAM_LD) $(TCM_LD) $(CRT0)
+
+# Regenerated only when the content changes, so make relinks only then.
+$(RAM_LD): FORCE
+	@$(PYTHON) $(GEN_LD) --out-dir $(LD_DIR) $(LD_ARGS)
+
+$(TCM_LD) $(CRT0): $(RAM_LD) ;
+
+.PHONY: FORCE
+FORCE:
 
 help:
 	@echo "Auriga RV32IM Software Build"
@@ -105,8 +125,8 @@ analyze_simple: hello_world.elf
 # Linker Script Approach
 # ============================================
 
-hello_world_ld.elf: hello_world_ld.c link.ld | check_toolchain
-	@echo "[LINKER] Compiling hello_world_ld.c with link.ld..."
+hello_world_ld.elf: hello_world_ld.c $(RAM_LD) | check_toolchain
+	@echo "[LINKER] Compiling hello_world_ld.c with ram.ld..."
 	$(CC) $(CFLAGS_LD) -o $@ hello_world_ld.c
 
 hello_ld: hello_world_ld.elf
@@ -123,9 +143,9 @@ hello_world_ld.mem: hello_world_ld.bin $(HEX2MEM)
 mem_ld: check_toolchain hello_world_ld.mem
 	@echo "✓ Memory file: $(lastword $^)"
 
-core_smoke.elf: core_smoke.c core_smoke.S link.ld | check_toolchain
+core_smoke.elf: core_smoke.c $(CRT0) $(RAM_LD) | check_toolchain
 	@echo "[SMOKE] Building RV32I core test..."
-	$(CC) $(CFLAGS_LD) -march=rv32i -o $@ core_smoke.S core_smoke.c
+	$(CC) $(CFLAGS_LD) -march=rv32i -o $@ $(CRT0) core_smoke.c
 
 core_smoke.bin: core_smoke.elf
 	$(OBJCOPY) -O binary $< $@
@@ -133,9 +153,9 @@ core_smoke.bin: core_smoke.elf
 core_smoke.mem: core_smoke.bin $(HEX2MEM)
 	python3 $(HEX2MEM) $< $@
 
-soc_smoke.elf: core_smoke.S auriga_soc_smoke.c link.ld ../include/auriga_soc_regs.h | check_toolchain
+soc_smoke.elf: auriga_soc_smoke.c $(CRT0) $(RAM_LD) ../include/auriga_soc_regs.h | check_toolchain
 	@echo "[SMOKE] Building integrated SoC test..."
-	$(CC) $(CFLAGS_LD) -march=rv32i -I../include -o $@ core_smoke.S auriga_soc_smoke.c
+	$(CC) $(CFLAGS_LD) -march=rv32i -I../include -o $@ $(CRT0) auriga_soc_smoke.c
 
 soc_smoke.bin: soc_smoke.elf
 	$(OBJCOPY) -O binary $< $@
@@ -145,9 +165,9 @@ soc_smoke.mem: soc_smoke.bin $(HEX2MEM)
 
 # Interrupt firmware: needs the CSR instructions (Zicsr) and the M extension; the
 # core has no compressed instructions, so -march must not include C.
-soc_irq.elf: core_smoke.S auriga_soc_irq.c link.ld ../include/auriga_soc_regs.h | check_toolchain
+soc_irq.elf: auriga_soc_irq.c $(CRT0) $(RAM_LD) ../include/auriga_soc_regs.h | check_toolchain
 	@echo "[IRQ] Building SoC interrupt firmware..."
-	$(CC) $(CFLAGS_LD) -I../include -o $@ core_smoke.S auriga_soc_irq.c
+	$(CC) $(CFLAGS_LD) -I../include -o $@ $(CRT0) auriga_soc_irq.c
 
 soc_irq.bin: soc_irq.elf
 	$(OBJCOPY) -O binary $< $@
@@ -156,10 +176,10 @@ soc_irq.mem: soc_irq.bin $(HEX2MEM)
 	python3 $(HEX2MEM) $< $@
 
 # Core-local TCM firmware: code linked for the ITCM is stored in the ROM image and copied
-# at start-up (link_tcm.ld). Needs Zicsr for the cycle counter.
-soc_tcm.elf: core_smoke.S auriga_soc_tcm.c link_tcm.ld ../include/auriga_soc_regs.h | check_toolchain
+# at start-up (tcm.ld). Needs Zicsr for the cycle counter.
+soc_tcm.elf: auriga_soc_tcm.c $(CRT0) $(TCM_LD) ../include/auriga_soc_regs.h | check_toolchain
 	@echo "[TCM] Building core-local TCM firmware..."
-	$(CC) $(CFLAGS) -mno-relax -Tlink_tcm.ld -I../include -o $@ core_smoke.S auriga_soc_tcm.c
+	$(CC) $(CFLAGS) -mno-relax -T$(TCM_LD) -I../include -o $@ $(CRT0) auriga_soc_tcm.c
 
 soc_tcm.bin: soc_tcm.elf
 	$(OBJCOPY) -O binary $< $@
@@ -189,12 +209,12 @@ run_soc_tcm: check_toolchain soc_tcm.mem
 run_smoke: check_toolchain core_smoke.mem
 	$(MAKE) -C ../../emulator clean all SIM_ARGS=+riscv_smoke
 
-# Benchmarks and demos share the startup code (core_smoke.S: sets sp, calls main) and link.ld.
+# Benchmarks and demos share the generated start-up (crt0.S) and ram.ld.
 # Run one with: make -C ../../emulator run SIM_ARGS="+mem=../sw/simple/<name>.mem +max_cycles=5000"
 BENCHMARKS = core_benchmark core_perf_params drystone_nostd sum_demo
 
-$(addsuffix .elf,$(BENCHMARKS)): %.elf: core_smoke.S %.c link.ld | check_toolchain
-	$(CC) $(CFLAGS_LD) -o $@ core_smoke.S $*.c
+$(addsuffix .elf,$(BENCHMARKS)): %.elf: %.c $(CRT0) $(RAM_LD) | check_toolchain
+	$(CC) $(CFLAGS_LD) -o $@ $(CRT0) $*.c
 
 $(addsuffix .bin,$(BENCHMARKS)): %.bin: %.elf
 	$(OBJCOPY) -O binary $< $@
@@ -239,6 +259,7 @@ clean:
 	rm -f soc_tcm.elf soc_tcm.bin soc_tcm.mem
 	rm -f tcm_prog.elf tcm_prog.bin tcm_prog.mem
 	rm -f $(foreach b,$(BENCHMARKS),$(b).elf $(b).bin $(b).mem)
+	rm -rf $(LD_DIR)
 	@echo "✓ Clean complete"
 
 # ============================================

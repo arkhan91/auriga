@@ -123,6 +123,17 @@ Run from the repository root.
 | `gen_sv_filelist.py [--check]` | Generates every `.f` file from `tools/filelist/filelists.json`; fails on missing, duplicated or unlisted RTL |
 | `parse_perf.py [NAME=]LOG...` | Reads benchmark, testbench, CoreMark and board logs (cycles, instret, CPI, checksum, `hpm_*`); `--save-baseline`, `--baseline` (exit 1 on regression), `--history`, `--markdown` |
 | `dump_disasm_stats.py ELF...` | Section sizes, memory use, stack headroom, largest functions and static instruction mix; memories from `auriga_soc.json` or `--region NAME:BASE:SIZE` |
+| `build_dashboard.py [--run]` | One release report (HTML and Markdown in `build/release/`): runs `release_suite.json`, records each exit status with the source state, adds UVM coverage, benchmarks against a baseline and firmware size. Verdict `READY`, `BLOCKED` or `INCOMPLETE` |
+
+```bash
+python3 scripts/build_dashboard.py --run                 # whole release suite
+python3 scripts/build_dashboard.py --run --only Checks   # some steps or groups again
+python3 scripts/build_dashboard.py --save-baseline       # accept these benchmark results
+```
+
+`--save-baseline` writes `scripts/perf_baseline.json`; commit it to gate later releases on
+performance. Steps whose tools are missing (for example no UVM source) are `SKIPPED`, and any
+skipped, missing, stale or uncommitted result makes the verdict `INCOMPLETE`.
 
 ```bash
 python3 scripts/check_bus_matrix.py --sim
