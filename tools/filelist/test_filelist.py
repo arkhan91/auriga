@@ -6,7 +6,9 @@ from pathlib import Path
 TOOL_DIR = Path(__file__).resolve().parent
 REPO = TOOL_DIR.parents[1]
 sys.path.insert(0, str(TOOL_DIR))
+sys.path.insert(0, str(REPO / "scripts"))
 
+import gen_sv_filelist  # noqa: E402
 from filelist import FilelistError, expand  # noqa: E402
 
 
@@ -74,6 +76,21 @@ class FilelistTests(unittest.TestCase):
                 text = source.read_text(encoding="utf-8", errors="ignore").lower()
                 self.assertNotIn("sky130", text, f"{source} references a technology")
                 self.assertNotIn("auriga_use_sky130_io", text, f"{source} references a technology")
+
+    def test_committed_filelists_match_the_manifest(self):
+        self.assertEqual(gen_sv_filelist.main(["--check"]), 0)
+
+    def test_generator_rejects_unlisted_rtl_and_detects_stale_lists(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.make(root, "hw/a/rtl/x.sv", "")
+            manifest = {"filelists": {"hw/a/a.f": {"comment": ["A"], "entries": ["rtl/x.sv"]}}}
+            self.assertEqual(gen_sv_filelist.validate(manifest, root), [])
+            self.assertEqual(gen_sv_filelist.stale(manifest, root), ["hw/a/a.f"])
+            self.make(root, "hw/a/a.f", gen_sv_filelist.render("hw/a/a.f", manifest["filelists"]["hw/a/a.f"]))
+            self.assertEqual(gen_sv_filelist.stale(manifest, root), [])
+            self.make(root, "hw/a/rtl/new.sv", "")
+            self.assertIn("hw/a/rtl/new.sv is in no filelist", gen_sv_filelist.validate(manifest, root)[0])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,20 @@
+{
+  "peripheral": "sem",
+  "description": "Access-type semantics fixture for test_reggen.py (see tb_reggen_sem.sv).",
+  "registers": [
+    {"name": "CTRL", "offset": "0x00", "access": "RW", "fields": [
+      {"name": "EN", "bits": "0", "access": "RW"},
+      {"name": "KICK", "bits": "1", "access": "WO"},
+      {"name": "MODE", "bits": "15:8", "access": "RW", "reset": "0xA5"}
+    ]},
+    {"name": "IRQ_STATE", "offset": "0x04", "access": "W1C", "fields": [
+      {"name": "DONE", "bits": "0", "access": "W1C"},
+      {"name": "ERR", "bits": "15:8", "access": "W1C"},
+      {"name": "BUSY", "bits": "31", "access": "RO"}
+    ]},
+    {"name": "IRQ_TEST", "offset": "0x08", "access": "RW1C", "reset": "0x0000000F"},
+    {"name": "ENABLE_SET", "offset": "0x0C", "access": "W1S"},
+    {"name": "ID", "offset": "0x10", "access": "RO"},
+    {"name": "SCRATCH", "offset": "0x20", "access": "RW", "reset": "0x11", "count": 3, "stride": 8}
+  ]
+}

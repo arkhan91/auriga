@@ -336,7 +336,10 @@ File lists (`.f`, Verilator `-F` syntax, paths relative to the list):
 | `auriga-impl: asic/auriga_asic.f` | the same design (the design lists with `memory.f`, without `memory_sim.f`) plus the Sky130 RAM array and the pad ring; kept in the implementation repository |
 
 [`tools/filelist/filelist.py`](../tools/filelist/filelist.py) expands a list, and
-rejects missing, duplicated and looping entries.
+rejects missing, duplicated and looping entries. The `.f` files are generated from
+[`tools/filelist/filelists.json`](../tools/filelist/filelists.json) by
+[`scripts/gen_sv_filelist.py`](../scripts/gen_sv_filelist.py): edit the manifest,
+not the lists.
 
 ## 8. Verification
 

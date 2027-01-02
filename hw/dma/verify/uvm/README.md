@@ -41,11 +41,15 @@ The Makefile also looks in `.deps/uvm-core`, `~/.local/share/uvm-core`,
 | `ITERATIONS` | `60` | Transfers in `dma_random_test` |
 | `BUILD_JOBS` | `4` | Parallel C++ jobs |
 
-[`scripts/run_dma_uvm_test.sh`](../../../../scripts/run_dma_uvm_test.sh) runs one test,
-writes `results/<test>.log` and `results/<test>.coverage.dat`, and fails unless the
-log contains `DMA_TEST_PASSED: <test>` (a `UVM_ERROR` does not change the simulator's
-exit status). `make coverage` also merges the Verilator coverage and writes
-`results/coverage.info`.
+[`scripts/run_test.sh`](../../../../scripts/run_test.sh) runs one test and writes
+`results/<test>.log` and `results/<test>.coverage.dat`. It fails on a non-zero exit
+status, on any `UVM_ERROR`/`UVM_FATAL` in the report (they do not change the exit
+status by themselves) and, for this bench, unless the log contains
+`DMA_TEST_PASSED: <test>`. The build is incremental ([`scripts/uvm.mk`](../../../../scripts/uvm.mk)).
+`make coverage` runs the tests, merges the Verilator coverage and writes
+`results/coverage.info` and an HTML report with a test ranking in
+`results/coverage_html/`; `make coverage-report` rebuilds the report from the data
+already in `results/`.
 
 ## Architecture
 

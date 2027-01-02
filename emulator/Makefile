@@ -75,24 +75,10 @@ GTKSAVEFILE ?=
 # All C++ source file
 CFILES	=		$(SRCDIR)/$(TB_NAME).cpp
 
-# All (System-)Verilog source files
-VFILES	=	$(RTLDIR)/core/rtl/core_pkg.sv \
-			$(RTLDIR)/core/rtl/core_regfile.sv \
-			$(RTLDIR)/core/rtl/alu.sv \
-			$(RTLDIR)/core/rtl/core_decoder_rv32m.sv \
-			$(RTLDIR)/core/rtl/core_execution.sv \
-			$(RTLDIR)/core/rtl/core_branch_predictor.sv \
-			$(RTLDIR)/core/rtl/core_fetch.sv \
-			$(RTLDIR)/core/rtl/core_mem.sv \
-			$(RTLDIR)/core/rtl/core_writeback.sv \
-			$(RTLDIR)/core/rtl/forwarding_unit.sv \
-			$(RTLDIR)/core/rtl/hazard_detection_unit.sv \
-			$(RTLDIR)/core/rtl/core_debug_control.sv \
-			$(RTLDIR)/core/rtl/mul_div_unit.sv \
-			$(RTLDIR)/core/rtl/csr_unit.sv \
-			$(RTLDIR)/core/rtl/core_trace.sv \
-			$(RTLDIR)/core/rtl/core.sv \
-			harness.sv
+# All (System-)Verilog source files; the core comes from its shared filelist.
+CORE_LIST = $(RTLDIR)/core/core.f
+VFILES	=	-F $(CORE_LIST) harness.sv
+VDEPS	=	$(CORE_LIST) $(wildcard $(RTLDIR)/core/rtl/*.sv) harness.sv
 
 .PHONY: all help compile build run smoke test wave clean
 
@@ -118,7 +104,7 @@ help:
 	@echo "Build option: MEM_KB=<n> sets the program and data memory size (default 4)"
 
 # compile verilog into C++
-compile: $(CFILES) $(VFILES)
+compile: $(CFILES) $(VDEPS)
 	@echo "\nCompiling..."
 	@echo $(CFLAGS)
 	$(VERILATOR) $(VERILATOR_FLAGS) $(OPTASS) $(VOPTS) $(VINCS) -GMEM_KB=$(MEM_KB) -CFLAGS '$(CFLAGS)' -LDFLAGS $(LDFLAGS) $(VDEFS) --top-module $(TOPLEVEL) $(VFILES) --cc --exe $(CFILES) -o V$(TB_NAME)

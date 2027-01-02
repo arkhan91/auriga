@@ -1,0 +1,145 @@
+{
+  "unlisted": {
+    "hw/common/rtl/*.sv": "library of primitives, not used by the SoC",
+    "hw/peripherals/i2c/rtl/i2c_tlul.sv": "not integrated into the SoC yet"
+  },
+  "filelists": {
+    "hw/auriga/auriga.f": {
+      "comment": [
+        "Auriga SoC and chip design files. Paths are relative to this file. The package",
+        "auriga_soc_map_pkg is generated; see data/auriga_soc.json and the Makefile."
+      ],
+      "entries": [
+        "rtl/auriga_soc_map_pkg.sv",
+        "rtl/auriga_chip_pkg.sv",
+        "rtl/auriga_soc.sv",
+        "rtl/auriga_io_mux.sv",
+        "rtl/auriga_chip.sv"
+      ]
+    },
+    "hw/auriga/auriga_sim.f": {
+      "comment": [
+        "Complete Auriga chip for simulation (behavioral memory arrays, no pad cells).",
+        "Add a top-level testbench to build it with Verilator:",
+        "  verilator --binary --timing -F hw/auriga/auriga_sim.f <testbench>"
+      ],
+      "entries": [
+        "-F ../system/platform_sim.f",
+        "-F ../dma/dma.f",
+        "-F ../peripherals/peripherals.f",
+        "-F auriga.f"
+      ]
+    },
+    "hw/core/core.f": {
+      "comment": ["RISC-V core. Paths are relative to this file; compile in this order."],
+      "entries": [
+        "rtl/core_pkg.sv",
+        "rtl/core_regfile.sv",
+        "rtl/alu.sv",
+        "rtl/core_decoder_rv32m.sv",
+        "rtl/core_execution.sv",
+        "rtl/core_branch_predictor.sv",
+        "rtl/core_fetch.sv",
+        "rtl/core_mem.sv",
+        "rtl/core_writeback.sv",
+        "rtl/forwarding_unit.sv",
+        "rtl/hazard_detection_unit.sv",
+        "rtl/core_debug_control.sv",
+        "rtl/mul_div_unit.sv",
+        "rtl/csr_unit.sv",
+        "rtl/core_trace.sv",
+        "rtl/core.sv"
+      ]
+    },
+    "hw/debug/jtag/jtag.f": {
+      "comment": ["JTAG debug transport and debug module. Paths are relative to this file."],
+      "entries": [
+        "rtl/riscv_debug_tap.sv",
+        "rtl/riscv_debug_module.sv",
+        "rtl/auriga_jtag_debug.sv"
+      ]
+    },
+    "hw/dma/dma.f": {
+      "comment": ["TileLink DMA. Paths are relative to this file."],
+      "entries": ["rtl/tlul_dma.sv"]
+    },
+    "hw/interconnects/tilelink/tilelink.f": {
+      "comment": [
+        "TileLink-UL package, crossbar, register adapter and core bridge.",
+        "Paths are relative to this file; compile in this order."
+      ],
+      "entries": [
+        "rtl/tlul_pkg.sv",
+        "rtl/tlul_reg_adapter.sv",
+        "rtl/tlul_interconnect.sv",
+        "rtl/tlul_core_bridge.sv"
+      ]
+    },
+    "hw/memory/memory.f": {
+      "comment": [
+        "TileLink memories, data cache and the memory subsystem. Paths are relative to",
+        "this file. The RAM array primitive is technology-replaceable and therefore NOT",
+        "listed here: simulation and FPGA flows add memory_sim.f, an ASIC flow adds its",
+        "own auriga_ram_array (for example from an implementation repository)."
+      ],
+      "entries": [
+        "cache/rtl/tlul_cache.sv",
+        "ram/rtl/auriga_rom_array.sv",
+        "ram/rtl/tlul_ram.sv",
+        "ram/rtl/tlul_rom.sv",
+        "tcm/rtl/tlul_tcm.sv",
+        "tcm/rtl/auriga_core_tcm.sv",
+        "subsystem/rtl/auriga_memory_subsystem.sv"
+      ]
+    },
+    "hw/memory/memory_sim.f": {
+      "comment": ["Behavioral RAM array for simulation and FPGA flows (see memory.f)."],
+      "entries": ["ram/rtl/auriga_ram_array.sv"]
+    },
+    "hw/peripherals/peripherals.f": {
+      "comment": ["Peripherals and the peripheral subsystem. Paths are relative to this file."],
+      "entries": [
+        "gpio/rtl/gpio.sv",
+        "timer/rtl/timer.sv",
+        "uart/rtl/uart_tlul.sv",
+        "spi/rtl/spi.sv",
+        "subsystem/rtl/auriga_peripheral_subsystem.sv"
+      ]
+    },
+    "hw/system/platform_sim.f": {
+      "comment": [
+        "Platform for simulation: core, debug, TileLink, memories (behavioral arrays) and",
+        "the system blocks. Add an external device and host to build a SoC around it.",
+        "Used by the platform tests; auriga_sim.f builds on it."
+      ],
+      "entries": [
+        "-F ../interconnects/tilelink/tilelink.f",
+        "-F ../core/core.f",
+        "-F ../debug/jtag/jtag.f",
+        "-F ../memory/memory.f",
+        "-F ../memory/memory_sim.f",
+        "-F system_sim.f",
+        "-F system.f"
+      ]
+    },
+    "hw/system/system.f": {
+      "comment": ["System blocks and the SoC platform. Paths are relative to this file."],
+      "entries": [
+        "rtl/auriga_tlul_isolate.sv",
+        "rtl/auriga_clock_ctrl.sv",
+        "rtl/auriga_reset_ctrl.sv",
+        "rtl/auriga_syscon.sv",
+        "rtl/auriga_link_monitor.sv",
+        "rtl/auriga_trace_buffer.sv",
+        "rtl/auriga_debug_monitor.sv",
+        "rtl/auriga_irq_ctrl.sv",
+        "rtl/auriga_core_complex.sv",
+        "rtl/auriga_tlul_soc.sv"
+      ]
+    },
+    "hw/system/system_sim.f": {
+      "comment": ["Behavioral clock-gate cell for simulation; implementations supply their own (see system.f)."],
+      "entries": ["rtl/auriga_clock_gate.sv"]
+    }
+  }
+}

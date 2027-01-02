@@ -108,10 +108,29 @@ works on paths relative to the repository root, so it can be called from any dir
 |---|---|---|
 | `run_core_isa_tests.py` | Builds and runs riscv-tests and the Auriga directed tests on the core or the SoC, with wait-state profiles, parameter variants (`--core-param`) and a non-zero boot address (`--boot-addr`) | `make -C hw/core/verify isa` / `isa-soc` / `isa-tcm` (`--dut soc-tcm`: the test runs from the core-local ITCM) |
 | `run_core_act.py` | Runs ACT4 ELF images in the core UVM testbench | `hw/core/verify/compliance/Makefile` |
-| `run_core_uvm_test.sh` | Runs one core UVM test and keeps its log and coverage file | `hw/core/verify/uvm/Makefile` |
-| `run_dma_uvm_test.sh` | Runs one DMA UVM test, keeps its log and coverage file, and fails unless the log reports `DMA_TEST_PASSED` | `hw/dma/verify/uvm/Makefile` |
-| `run_spi_uvm_test.sh` | Runs one SPI UVM test | `hw/peripherals/spi/verify/dv/Makefile` |
+| `run_test.sh` | Runs one UVM test and keeps its log and coverage file; fails on a simulator error, any `UVM_ERROR`/`UVM_FATAL`, or a missing `--pass-marker` | the core, DMA and SPI UVM Makefiles |
+| `uvm.mk` | Shared UVM build and coverage rules: incremental build (`--MMD`), `coverage`, `coverage-report` | the same Makefiles |
+| `coverage_html.py` | Merges Verilator coverage and writes an HTML report with a test ranking (UVM and Verilator sources excluded) | `uvm.mk` |
 | `hex_to_mem.py` | Converts a raw binary to a `.mem` image | `sw/simple/Makefile` |
+
+## Checks and reports
+
+Run from the repository root.
+
+| Script | Purpose |
+|---|---|
+| `check_bus_matrix.py [--sim]` | Checks the address map, register specs, fabric limits, RTL host/slot order and wiring, and that the generated files are current; `--sim` drives every window edge from every host through `tlul_interconnect` |
+| `gen_sv_filelist.py [--check]` | Generates every `.f` file from `tools/filelist/filelists.json`; fails on missing, duplicated or unlisted RTL |
+| `parse_perf.py [NAME=]LOG...` | Reads benchmark, testbench, CoreMark and board logs (cycles, instret, CPI, checksum, `hpm_*`); `--save-baseline`, `--baseline` (exit 1 on regression), `--history`, `--markdown` |
+| `dump_disasm_stats.py ELF...` | Section sizes, memory use, stack headroom, largest functions and static instruction mix; memories from `auriga_soc.json` or `--region NAME:BASE:SIZE` |
+
+```bash
+python3 scripts/check_bus_matrix.py --sim
+make -C sw/benchmarks report > perf.log
+python3 scripts/parse_perf.py suite=perf.log --save-baseline perf.json   # later: --baseline perf.json
+python3 scripts/dump_disasm_stats.py sw/simple/soc_tcm.elf
+python3 scripts/test_scripts.py                                          # tests of these scripts
+```
 
 Documentation and SoC-wide generators are in [`../tools/`](../tools/README.md).
 

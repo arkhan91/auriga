@@ -27,10 +27,15 @@ make test UVM_HOME=/path/to/uvm
 
 Individual targets are `smoke`, `memory-stall`, `load-use`, `subword-memory`,
 `m-extension`, `debug`, and `act`. Each run writes a UVM log and Verilator
-coverage data into `results/`; `make coverage` runs the directed regression,
-prints a merged Verilator summary, and writes `results/merged.coverage.dat` and
-`results/coverage.info`. The functional coverage subscriber also reports
-program-scenario and accepted-memory-transaction coverage in each UVM log.
+coverage data into `results/` and fails on any `UVM_ERROR`/`UVM_FATAL`
+([`scripts/run_test.sh`](../../../../scripts/run_test.sh)); `make coverage` runs
+the directed regression, prints a merged Verilator summary, writes
+`results/merged.coverage.dat`, `results/coverage.info` and an HTML report with a
+test ranking in `results/coverage_html/` (`make coverage-report` rebuilds it from
+existing data). The build is incremental
+([`scripts/uvm.mk`](../../../../scripts/uvm.mk)). The functional coverage
+subscriber also reports program-scenario and accepted-memory-transaction
+coverage in each UVM log.
 Use `make act ACT_PLUSARGS="+ACT_IMAGE=... +TOHOST_ADDR=..."` to run a manually
 supplied ACT image. See [`vp/verification_plan.md`](vp/verification_plan.md) for
 the verification requirements and closure criteria. `make clean` removes
